@@ -354,6 +354,10 @@ export interface Cek {
   verilenCariId?: string;
   /** true: firmamızın kendi çeki. */
   kendiCekimiz: boolean;
+  /** Çek girişi (alınan çek) işleminin islemId'si; silme/geri yükleme bağlantısı için. */
+  girisIslemId?: string;
+  /** Çek çıkışı (ciro / kendi çekimiz) işleminin islemId'si. */
+  cikisIslemId?: string;
 }
 
 /** Çek girişi: cariden çek alınır, portföye girer (cari alacaklanır). */

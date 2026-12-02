@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Link, useLocation, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
   CARI_ISLEM_ETIKET,
   FATURA_TARAF,
@@ -11,6 +11,7 @@ import {
 } from '@muhasebe/shared';
 import { Button, formatTarih } from '@/components/form';
 import { ArrowLeftIcon, BoxIcon, CashIcon, CheckIcon, InvoiceIcon, PrinterIcon, UsersIcon } from '@/components/icons';
+import { SilDugmesi } from '@/components/silme/SilmeProvider';
 import { useCariStore } from '@/data/cariStore';
 import { NotFoundPage } from '../NotFoundPage';
 import { CariAvatar, IslemSimge } from '../cari/cariUi';
@@ -21,6 +22,7 @@ export function FaturaDetayPage() {
   const { id = '' } = useParams();
   const store = useCariStore();
   const location = useLocation();
+  const navigate = useNavigate();
   const f = store.faturaById(id);
   const [bildirim, setBildirim] = useState<string | null>((location.state as { bildirim?: string } | null)?.bildirim ?? null);
 
@@ -61,10 +63,13 @@ export function FaturaDetayPage() {
           <ArrowLeftIcon className="size-4" />
           Faturalar
         </Link>
-        <Button variant="secondary" onClick={() => window.print()}>
-          <PrinterIcon className="size-4" />
-          Yazdır
-        </Button>
+        <div className="flex gap-2">
+          <SilDugmesi hedef={{ tur: 'islem', islemId: f.islemId }} onSilindi={() => navigate('/faturalar')} />
+          <Button variant="secondary" onClick={() => window.print()}>
+            <PrinterIcon className="size-4" />
+            Yazdır
+          </Button>
+        </div>
       </div>
 
       {/* Başlık */}

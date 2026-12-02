@@ -1,0 +1,362 @@
+/**
+ * Sağ tık (masaüstü) / uzun basma (mobil) bağlam menüsü ile silme.
+ *
+ * Kullanım: satıra `{...silme.hedef({ tur: 'islem', islemId })}` yayın. Sağ tıklayınca (mobilde ~0,5 sn basılı
+ * tutunca) "Sil" menüsü açılır. Silme penceresi önce neyin birlikte silineceğini gösterir, açıklama ister,
+ * ardından ayrıca onay alır. Silinen kayıtlar "Son Silinenler" sayfasından geri yüklenebilir.
+ */
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type HTMLAttributes, type ReactNode, type TouchEvent } from 'react';
+import { Link } from 'react-router-dom';
+import { formatMoney, type SilmeHedefi } from '@muhasebe/shared';
+import { useCariStore } from '@/data/cariStore';
+import { useAuth } from '@/auth/AuthContext';
+import { Modal } from '@/components/Modal';
+import { Button, Field, inputClass } from '@/components/form';
+import { TrashIcon } from '@/components/icons';
+
+interface SilmeSecenek {
+  /** Silme tamamlanınca (ör. detay sayfasından listeye dönmek için). */
+  onSilindi?: () => void;
+}
+
+interface SilmeCtx {
+  /** Satıra yayılacak sağ tık / uzun basma olayları. */
+  hedef(h: SilmeHedefi, secenek?: SilmeSecenek): HTMLAttributes<HTMLElement> & { 'data-silinebilir': '' };
+  /** Silme penceresini doğrudan açar (ör. "Sil" düğmesi). */
+  silmeyiAc(h: SilmeHedefi, secenek?: SilmeSecenek): void;
+}
+
+const Ctx = createContext<SilmeCtx | null>(null);
+
+export function useSilme(): SilmeCtx {
+  const v = useContext(Ctx);
+  if (!v) throw new Error('useSilme, SilmeProvider içinde kullanılmalı.');
+  return v;
+}
+
+const UZUN_BASMA_MS = 550;
+
+interface Acik {
+  hedef: SilmeHedefi;
+  secenek?: SilmeSecenek;
+}
+
+export function SilmeProvider({ children }: { children: ReactNode }) {
+  const [menu, setMenu] = useState<(Acik & { x: number; y: number }) | null>(null);
+  const [pencere, setPencere] = useState<Acik | null>(null);
+  const [bildirim, setBildirim] = useState<{ id: string; baslik: string } | null>(null);
+  const zamanlayici = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const baslangic = useRef<{ x: number; y: number } | null>(null);
+  const uzunBasildi = useRef(false);
+
+  const iptal = () => {
+    if (zamanlayici.current) clearTimeout(zamanlayici.current);
+    zamanlayici.current = null;
+  };
+
+  const hedef = useCallback<SilmeCtx['hedef']>(
+    (h, secenek) => ({
+      'data-silinebilir': '',
+      onContextMenu: (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        iptal();
+        setMenu({ hedef: h, secenek, x: e.clientX, y: e.clientY });
+      },
+      onTouchStart: (e: TouchEvent<HTMLElement>) => {
+        const t = e.touches[0];
+        if (!t || e.touches.length > 1) return;
+        e.stopPropagation();
+        uzunBasildi.current = false;
+        baslangic.current = { x: t.clientX, y: t.clientY };
+        iptal();
+        zamanlayici.current = setTimeout(() => {
+          uzunBasildi.current = true;
+          navigator.vibrate?.(15);
+          setMenu({ hedef: h, secenek, x: t.clientX, y: t.clientY });
+        }, UZUN_BASMA_MS);
+      },
+      onTouchMove: (e: TouchEvent<HTMLElement>) => {
+        const t = e.touches[0];
+        const b = baslangic.current;
+        if (t && b && Math.hypot(t.clientX - b.x, t.clientY - b.y) > 10) iptal();
+      },
+      onTouchEnd: (e: TouchEvent<HTMLElement>) => {
+        iptal();
+        // Uzun basmadan sonra gelen "tıklama" satırın kendi işlemini (ör. karta git) tetiklemesin.
+        if (uzunBasildi.current) {
+          e.preventDefault();
+          uzunBasildi.current = false;
+        }
+      },
+      onTouchCancel: iptal,
+    }),
+    [],
+  );
+
+  const silmeyiAc = useCallback((h: SilmeHedefi, secenek?: SilmeSecenek) => {
+    setMenu(null);
+    setPencere({ hedef: h, secenek });
+  }, []);
+
+  const bildirimiKapat = useCallback(() => setBildirim(null), []);
+  const menuyuKapat = useCallback(() => setMenu(null), []);
+  const deger = useMemo(() => ({ hedef, silmeyiAc }), [hedef, silmeyiAc]);
+
+  return (
+    <Ctx.Provider value={deger}>
+      {children}
+      {menu && <BaglamMenusu {...menu} onKapat={menuyuKapat} onSil={() => silmeyiAc(menu.hedef, menu.secenek)} />}
+      {pencere && (
+        <SilmePenceresi
+          {...pencere}
+          onKapat={() => setPencere(null)}
+          onSilindi={(id, baslik) => {
+            setPencere(null);
+            setBildirim({ id, baslik });
+            pencere.secenek?.onSilindi?.();
+          }}
+        />
+      )}
+      {bildirim && <SilindiBildirimi key={bildirim.id} {...bildirim} onKapat={bildirimiKapat} />}
+    </Ctx.Provider>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+
+function BaglamMenusu({ hedef, x, y, onKapat, onSil }: Acik & { x: number; y: number; onKapat: () => void; onSil: () => void }) {
+  const store = useCariStore();
+  const ref = useRef<HTMLDivElement>(null);
+  const [konum, setKonum] = useState({ left: x, top: y });
+  const plan = store.silmePlani(hedef);
+
+  const kapatRef = useRef(onKapat);
+  useEffect(() => {
+    kapatRef.current = onKapat;
+  });
+
+  // Menü ekran dışına taşmasın.
+  useLayoutEffect(() => {
+    const r = ref.current?.getBoundingClientRect();
+    if (r) setKonum({ left: Math.max(8, Math.min(x, window.innerWidth - r.width - 8)), top: Math.max(8, Math.min(y, window.innerHeight - r.height - 8)) });
+  }, [x, y]);
+
+  useEffect(() => {
+    const kapat = (e: Event) => {
+      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !ref.current?.contains(e.target as Node)) kapatRef.current();
+    };
+    const kaydir = () => kapatRef.current();
+    // Menüyü açan dokunuş/tıklama hemen kapatmasın diye dinleyiciler bir sonraki turda eklenir.
+    const t = setTimeout(() => {
+      document.addEventListener('pointerdown', kapat, true);
+      document.addEventListener('contextmenu', kapat, true);
+      document.addEventListener('keydown', kapat);
+      window.addEventListener('resize', kaydir);
+      document.addEventListener('scroll', kaydir, true);
+    }, 0);
+    return () => {
+      clearTimeout(t);
+      document.removeEventListener('pointerdown', kapat, true);
+      document.removeEventListener('contextmenu', kapat, true);
+      document.removeEventListener('keydown', kapat);
+      window.removeEventListener('resize', kaydir);
+      document.removeEventListener('scroll', kaydir, true);
+    };
+  }, [x, y]);
+
+  return (
+    <div
+      ref={ref}
+      role="menu"
+      style={{ left: konum.left, top: konum.top }}
+      className="fixed z-[60] w-60 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 text-sm shadow-xl shadow-slate-900/10"
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      <div className="border-b border-slate-100 px-3 py-2">
+        <p className="truncate text-xs font-semibold text-slate-700">{plan.baslik}</p>
+        {plan.ozet && <p className="truncate text-xs text-slate-400">{plan.ozet}</p>}
+      </div>
+      <button type="button" role="menuitem" onClick={onSil} className="flex w-full items-center gap-2 px-3 py-2.5 text-left font-medium text-rose-600 hover:bg-rose-50">
+        <TrashIcon className="size-4" />
+        Sil…
+      </button>
+      <Link to="/son-silinenler" role="menuitem" onClick={onKapat} className="flex w-full items-center gap-2 px-3 py-2.5 text-slate-600 hover:bg-slate-50">
+        <span aria-hidden className="w-4 text-center">↺</span>
+        Son Silinenler
+      </Link>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+
+function SilmePenceresi({ hedef, onKapat, onSilindi }: Acik & { onKapat: () => void; onSilindi: (id: string, baslik: string) => void }) {
+  const store = useCariStore();
+  const { kullanici } = useAuth();
+  const [adim, setAdim] = useState<'aciklama' | 'onay'>('aciklama');
+  const [aciklama, setAciklama] = useState('');
+  const [denendi, setDenendi] = useState(false);
+  const [hata, setHata] = useState('');
+  // Plan pencere açıldığı andaki veriyle sabitlenir; silindikten sonra "bulunamadı"ya dönmesin.
+  const [plan] = useState(() => store.silmePlani(hedef));
+  const aciklamaHata = aciklama.trim().length < 3 ? 'Silme nedenini yazın (en az 3 karakter).' : '';
+
+  const devam = () => {
+    setDenendi(true);
+    if (!aciklamaHata) setAdim('onay');
+  };
+  const sil = () => {
+    try {
+      const k = store.sil(hedef, aciklama, kullanici?.adSoyad || kullanici?.eposta || 'Bilinmeyen kullanıcı');
+      onSilindi(k.id, k.baslik);
+    } catch (e) {
+      setHata(e instanceof Error ? e.message : 'Silinemedi.');
+    }
+  };
+
+  const ikon = (
+    <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-rose-50 text-rose-600">
+      <TrashIcon className="size-5" />
+    </span>
+  );
+
+  return (
+    <Modal
+      open
+      onClose={onKapat}
+      icon={ikon}
+      title={plan.engel ? 'Silinemez' : adim === 'onay' ? 'Silmeyi onaylayın' : 'Kaydı sil'}
+      subtitle={plan.baslik}
+      footer={
+        plan.engel ? (
+          <Button variant="secondary" onClick={onKapat}>
+            Kapat
+          </Button>
+        ) : adim === 'aciklama' ? (
+          <>
+            <Button variant="secondary" onClick={onKapat}>
+              Vazgeç
+            </Button>
+            <Button variant="danger" onClick={devam}>
+              Devam
+            </Button>
+          </>
+        ) : (
+          <>
+            <Button variant="secondary" onClick={() => setAdim('aciklama')}>
+              Geri
+            </Button>
+            <Button variant="danger" onClick={sil}>
+              <TrashIcon className="size-4" />
+              Evet, sil
+            </Button>
+          </>
+        )
+      }
+    >
+      <div className="space-y-4">
+        <div className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <p className="font-medium text-slate-900">{plan.baslik}</p>
+            {plan.tutar != null && <p className="font-semibold text-slate-900 tabular-nums">{formatMoney(plan.tutar)}</p>}
+          </div>
+          {plan.ozet && <p className="mt-0.5 text-sm text-slate-500">{plan.ozet}</p>}
+          {plan.etkiler.length > 0 && (
+            <>
+              {!plan.engel && <p className="mt-3 text-xs font-semibold tracking-wide text-slate-400 uppercase">Birlikte silinecekler</p>}
+              <ul className="mt-1 space-y-1 text-sm text-slate-600">
+                {plan.etkiler.map((e) => (
+                  <li key={e} className="flex gap-2">
+                    <span className="text-slate-300">•</span>
+                    {e}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </div>
+
+        {plan.engel ? (
+          <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">{plan.engel}</p>
+        ) : adim === 'aciklama' ? (
+          <Field label="Silme açıklaması" required error={denendi && aciklamaHata} hint="Neden silindiği Son Silinenler listesinde görünür.">
+            {(id) => (
+              <textarea
+                id={id}
+                rows={3}
+                value={aciklama}
+                onChange={(e) => setAciklama(e.target.value)}
+                placeholder="Örn. Yanlış cariye girilmişti"
+                className={inputClass}
+                onKeyDown={(e) => e.key === 'Enter' && (e.metaKey || e.ctrlKey) && devam()}
+              />
+            )}
+          </Field>
+        ) : (
+          <div className="space-y-2 text-sm">
+            <p className="text-slate-700">
+              Bu kayıt ve yukarıdaki bağlı kayıtlar silinecek. Silinenler <strong>Son Silinenler</strong> bölümünden geri yüklenebilir.
+            </p>
+            <p className="rounded-xl bg-slate-50 px-3 py-2 text-slate-600">
+              <span className="text-xs font-medium text-slate-400">Açıklama: </span>
+              {aciklama.trim()}
+            </p>
+          </div>
+        )}
+        {hata && <p className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{hata}</p>}
+      </div>
+    </Modal>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+
+function SilindiBildirimi({ id, baslik, onKapat }: { id: string; baslik: string; onKapat: () => void }) {
+  const store = useCariStore();
+  const { kullanici } = useAuth();
+  const [hata, setHata] = useState('');
+  useEffect(() => {
+    const t = setTimeout(onKapat, hata ? 8000 : 6000);
+    return () => clearTimeout(t);
+  }, [onKapat, hata]);
+
+  const geriAl = () => {
+    try {
+      store.geriYukle(id, kullanici?.adSoyad || kullanici?.eposta || 'Bilinmeyen kullanıcı');
+      onKapat();
+    } catch (e) {
+      setHata(e instanceof Error ? e.message : 'Geri alınamadı.');
+    }
+  };
+
+  return (
+    <div className="fixed inset-x-4 bottom-4 z-[60] sm:left-auto sm:right-6 sm:bottom-6 sm:w-96 print:hidden" role="status">
+      <div className="rounded-2xl bg-slate-900 px-4 py-3 text-sm text-white shadow-xl">
+        <div className="flex items-center gap-3">
+          <p className="min-w-0 flex-1 truncate">
+            <span className="text-slate-400">Silindi:</span> {baslik}
+          </p>
+          <button type="button" onClick={geriAl} className="shrink-0 font-semibold text-brand-300 hover:text-brand-200">
+            Geri al
+          </button>
+          <button type="button" onClick={onKapat} aria-label="Kapat" className="shrink-0 text-slate-400 hover:text-white">
+            ✕
+          </button>
+        </div>
+        {hata && <p className="mt-2 text-xs text-rose-300">{hata}</p>}
+      </div>
+    </div>
+  );
+}
+
+/** Mobilde ve detay sayfalarında görünür "Sil" düğmesi (sağ tık olmayan cihazlar için). */
+export function SilDugmesi({ hedef, onSilindi, className = '', etiket = 'Sil' }: { hedef: SilmeHedefi; onSilindi?: () => void; className?: string; etiket?: string }) {
+  const { silmeyiAc } = useSilme();
+  return (
+    <Button variant="secondary" className={`text-rose-600 hover:bg-rose-50 ${className}`} onClick={() => silmeyiAc(hedef, { onSilindi })}>
+      <TrashIcon className="size-4" />
+      {etiket}
+    </Button>
+  );
+}

@@ -13,6 +13,7 @@ import {
 import { PageHeader } from '@/components/PageHeader';
 import { Button, formatTarih, inputClass } from '@/components/form';
 import { ArrowDownLeftIcon, ArrowUpRightIcon, BoxIcon, ChartIcon, PlusIcon, SearchIcon } from '@/components/icons';
+import { useSilme } from '@/components/silme/SilmeProvider';
 import { useCariStore } from '@/data/cariStore';
 import { cariAdi, trCompare, trLower } from '../cari/cariUi';
 import { StokFormModal } from './forms/StokFormModal';
@@ -119,6 +120,7 @@ type ParamProps = { params: URLSearchParams; setParam: (k: string, v: string | n
 
 function KartListesi({ params, setParam }: ParamProps) {
   const store = useCariStore();
+  const silme = useSilme();
   const navigate = useNavigate();
   const q = params.get('q') ?? '';
   const tur = (params.get('tur') as StokTur | null) ?? 'hepsi';
@@ -196,7 +198,7 @@ function KartListesi({ params, setParam }: ParamProps) {
                   const hizmet = s.tur === 'hizmet';
                   const kr = store.stokKritik(s.id);
                   return (
-                    <tr key={s.id} className="group cursor-pointer hover:bg-brand-50/40" onClick={() => navigate(`/stok/${s.id}`)}>
+                    <tr key={s.id} {...silme.hedef({ tur: 'stok', id: s.id })} className="group cursor-pointer hover:bg-brand-50/40" onClick={() => navigate(`/stok/${s.id}`)}>
                       <td className="py-2.5 pl-4 font-mono text-xs text-slate-500">{s.kod}</td>
                       <td className="px-3 py-2.5">
                         <Link to={`/stok/${s.id}`} onClick={(e) => e.stopPropagation()} className="block font-medium text-slate-900 group-hover:text-brand-700">
@@ -243,7 +245,7 @@ function KartListesi({ params, setParam }: ParamProps) {
               const o = store.stokHesabi(s.id).ozet;
               const kr = store.stokKritik(s.id);
               return (
-                <li key={s.id}>
+                <li key={s.id} {...silme.hedef({ tur: 'stok', id: s.id })}>
                   <Link to={`/stok/${s.id}`} className="flex items-center gap-3 px-4 py-3 active:bg-slate-50">
                     <span className={`grid size-10 shrink-0 place-items-center rounded-xl ${kr ? 'bg-amber-50 text-amber-600' : 'bg-slate-100 text-slate-500'}`}>
                       <BoxIcon className="size-5" />

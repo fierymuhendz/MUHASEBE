@@ -4,6 +4,7 @@ import { formatMoney, type CariKart, type Cek } from '@muhasebe/shared';
 import { PageHeader } from '@/components/PageHeader';
 import { Button, bugunISO, formatTarih, inputClass } from '@/components/form';
 import { ArrowDownLeftIcon, ArrowUpRightIcon, CheckIcon, ChequeIcon, SearchIcon } from '@/components/icons';
+import { useSilme } from '@/components/silme/SilmeProvider';
 import { useCariStore } from '@/data/cariStore';
 import { IslemSimge, cariAdi, trCompare, trLower } from '../cari/cariUi';
 import { CekCikisModal, CekGirisModal } from '../cari/forms/CekModal';
@@ -53,6 +54,7 @@ type Islem =
 
 export function CekPage() {
   const store = useCariStore();
+  const silme = useSilme();
   const [params, setParams] = useSearchParams();
   const [islem, setIslem] = useState<Islem | null>(null);
   const [bildirim, setBildirim] = useState<string | null>(null);
@@ -424,7 +426,7 @@ export function CekPage() {
                     </tr>
                   )}
                   {g.cekler.map((c) => (
-                    <tr key={c.id} className={`hover:bg-slate-50/60 ${dilim(c) === 'gecmis' ? 'bg-rose-50/40' : ''}`}>
+                    <tr key={c.id} {...silme.hedef({ tur: 'cek', id: c.id })} className={`hover:bg-slate-50/60 ${dilim(c) === 'gecmis' ? 'bg-rose-50/40' : ''}`}>
                       <td className="py-2.5 pl-4 whitespace-nowrap">
                         <p className="text-slate-800 tabular-nums">{formatTarih(c.vadeTarihi)}</p>
                         {acikMi(c) && <KalanGun vade={c.vadeTarihi} bugun={sinir.bugun} />}
@@ -483,7 +485,7 @@ export function CekPage() {
                   )}
                   <ul className="divide-y divide-slate-100">
                     {g.cekler.map((c) => (
-                      <li key={c.id} className={`px-4 py-3 ${dilim(c) === 'gecmis' ? 'bg-rose-50/40' : ''}`}>
+                      <li key={c.id} {...silme.hedef({ tur: 'cek', id: c.id })} className={`px-4 py-3 ${dilim(c) === 'gecmis' ? 'bg-rose-50/40' : ''}`}>
                         <div className="flex items-start gap-3">
                           <IslemSimge tur={c.kendiCekimiz ? 'cek-cikis' : 'cek-giris'} className="size-9" />
                           <div className="min-w-0 flex-1">

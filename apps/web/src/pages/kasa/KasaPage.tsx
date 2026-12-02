@@ -5,6 +5,7 @@ import { PageHeader } from '@/components/PageHeader';
 import { Button, formatTarih, inputClass } from '@/components/form';
 import { AcilisFisiModal } from '@/components/AcilisFisiModal';
 import { BankIcon, CashIcon, CheckIcon, ChequeIcon, FileIcon, PlusIcon, SearchIcon, UsersIcon } from '@/components/icons';
+import { useSilme } from '@/components/silme/SilmeProvider';
 import { useCariStore } from '@/data/cariStore';
 import { cariAdi, trLower } from '../cari/cariUi';
 import { KasaFormModal } from './forms/KasaFormModal';
@@ -80,6 +81,7 @@ function filtreUygun(h: KasaHareket, f: Filtre) {
 
 export function KasaPage() {
   const store = useCariStore();
+  const silme = useSilme();
   const [kasaId, setKasaId] = useState(() => store.varsayilanKasa?.id ?? '');
   const [aktif, setAktif] = useState<Islem | null>(null);
   const [yeniKasa, setYeniKasa] = useState(false);
@@ -174,6 +176,7 @@ export function KasaPage() {
             return (
               <button
                 key={k.id}
+                {...silme.hedef({ tur: 'kasa', id: k.id })}
                 type="button"
                 role="tab"
                 aria-selected={secili}
@@ -324,7 +327,7 @@ export function KasaPage() {
                   </tr>
                 )}
                 {gorunen.map((h) => (
-                  <tr key={h.id} className="hover:bg-slate-50/60">
+                  <tr key={h.id} {...silme.hedef({ tur: 'islem', islemId: h.islemId })} className="hover:bg-slate-50/60">
                     <td className="py-2.5 pl-4 whitespace-nowrap text-slate-600 tabular-nums">{formatTarih(h.tarih)}</td>
                     <td className="px-3 py-2.5">
                       <div className="flex items-center gap-2.5">
@@ -369,7 +372,7 @@ export function KasaPage() {
                 </li>
               )}
               {gorunen.map((h) => (
-                <li key={h.id} className="flex items-start gap-3 px-4 py-3">
+                <li key={h.id} {...silme.hedef({ tur: 'islem', islemId: h.islemId })} className="flex items-start gap-3 px-4 py-3">
                   <KasaIslemSimge tur={h.islemTuru} className="size-9" />
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-medium text-slate-900">{KASA_ISLEM_ETIKET[h.islemTuru]}</p>

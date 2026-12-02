@@ -103,3 +103,12 @@ body {
     background: #fff;
   }
 }
+
+/* Sağ tık / uzun basma ile silinebilen satırlar: dokunmatik cihazlarda uzun basınca metin seçimi ve sistem menüsü açılmasın. */
+@media (hover: none) {
+  [data-silinebilir] {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+}

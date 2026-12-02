@@ -4,6 +4,7 @@ import { CARI_ISLEM_ETIKET, FATURA_TARAF, FATURA_TURLERI, formatMoney, type Fatu
 import { PageHeader } from '@/components/PageHeader';
 import { Button, formatTarih, inputClass } from '@/components/form';
 import { ArrowDownLeftIcon, ArrowUpRightIcon, CloseIcon, InvoiceIcon, PercentIcon, PlusIcon, SearchIcon, SortIcon } from '@/components/icons';
+import { useSilme } from '@/components/silme/SilmeProvider';
 import { useCariStore } from '@/data/cariStore';
 import { IslemSimge, cariAdi, trCompare, trLower } from '../cari/cariUi';
 import { FaturaModal } from '../cari/forms/FaturaModal';
@@ -27,6 +28,7 @@ const PERAKENDE = 'perakende';
 
 export function FaturaListPage() {
   const store = useCariStore();
+  const silme = useSilme();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [yeni, setYeni] = useState<FaturaTuru | null>(null);
@@ -238,7 +240,7 @@ export function FaturaListPage() {
               {liste.map((f) => {
                 const t = faturaTaraf(f, store.cariById);
                 return (
-                  <li key={f.id}>
+                  <li key={f.id} {...silme.hedef({ tur: 'islem', islemId: f.islemId })}>
                     <Link to={`/faturalar/${f.id}`} className="flex items-center gap-3 px-4 py-3 active:bg-slate-50">
                       <IslemSimge tur={f.tur} className="size-10" />
                       <div className="min-w-0 flex-1">
@@ -281,9 +283,10 @@ export function FaturaListPage() {
 function FaturaSatiri({ f, onClick }: { f: Fatura; onClick: () => void }) {
   const store = useCariStore();
   const t = faturaTaraf(f, store.cariById);
+  const silme = useSilme();
   const mustahsil = f.tur === 'mustahsil-makbuzu';
   return (
-    <tr className="group cursor-pointer hover:bg-brand-50/40" onClick={onClick}>
+    <tr {...silme.hedef({ tur: 'islem', islemId: f.islemId })} className="group cursor-pointer hover:bg-brand-50/40" onClick={onClick}>
       <td className="py-2.5 pl-4">
         <Link to={`/faturalar/${f.id}`} onClick={(e) => e.stopPropagation()} className="font-mono text-[13px] font-medium text-slate-900 group-hover:text-brand-700">
           {f.belgeNo}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type ComponentType, type ReactNode } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   CARI_ISLEM_ETIKET,
   CEK_DURUM_ETIKET,
@@ -12,6 +12,7 @@ import {
 import { AcilisFisiModal } from '@/components/AcilisFisiModal';
 import { Button, formatTarih } from '@/components/form';
 import { ArrowLeftIcon, BankIcon, ChequeIcon, CheckIcon, InvoiceIcon, MailIcon, MapPinIcon, PencilIcon, PhoneIcon, SwapIcon, CashIcon } from '@/components/icons';
+import { SilDugmesi, useSilme } from '@/components/silme/SilmeProvider';
 import { useCariStore } from '@/data/cariStore';
 import { BankaIslemModal } from '../banka/forms/BankaIslemModal';
 import { NotFoundPage } from '../NotFoundPage';
@@ -60,6 +61,8 @@ const FILTRE_TURLERI: Record<Exclude<Filtre, 'hepsi'>, CariIslemTuru[]> = {
 export function CariKartPage() {
   const { id = '' } = useParams();
   const store = useCariStore();
+  const silme = useSilme();
+  const navigate = useNavigate();
   const cari = store.cariById(id);
   const [aktif, setAktif] = useState<Islem | null>(null);
   const [duzenle, setDuzenle] = useState(false);
@@ -145,10 +148,13 @@ export function CariKartPage() {
             <Rakam label="Toplam alacak" value={formatMoney(ozet.alacak)} />
             <Rakam label="Bakiye" value={<Bakiye kurus={ozet.bakiye} />} vurgulu className="col-span-2 border-t border-slate-200/70 pt-2 sm:col-span-1 sm:border-0 sm:pt-0" />
           </div>
-          <Button variant="secondary" onClick={() => setDuzenle(true)} className="self-start lg:self-center">
-            <PencilIcon className="size-4" />
-            Kartı düzenle
-          </Button>
+          <div className="flex gap-2 self-start lg:flex-col lg:self-center">
+            <Button variant="secondary" onClick={() => setDuzenle(true)}>
+              <PencilIcon className="size-4" />
+              Kartı düzenle
+            </Button>
+            <SilDugmesi hedef={{ tur: 'cari', id: cari.id }} etiket="Kartı sil" onSilindi={() => navigate('/cari')} />
+          </div>
         </div>
       </section>
 
@@ -258,7 +264,7 @@ export function CariKartPage() {
                     {gorunen.map((h) => {
                       const karsi = store.cariById(h.karsiCariId);
                       return (
-                        <tr key={h.id} className="hover:bg-slate-50/60">
+                        <tr key={h.id} {...silme.hedef({ tur: 'islem', islemId: h.islemId })} className="hover:bg-slate-50/60">
                           <td className="py-2.5 pl-4 whitespace-nowrap text-slate-600 tabular-nums">{formatTarih(h.tarih)}</td>
                           <td className="px-3 py-2.5">
                             <div className="flex items-center gap-2.5">
@@ -306,7 +312,7 @@ export function CariKartPage() {
                   {gorunen.map((h) => {
                     const karsi = store.cariById(h.karsiCariId);
                     return (
-                      <li key={h.id} className="flex items-start gap-3 px-4 py-3">
+                      <li key={h.id} {...silme.hedef({ tur: 'islem', islemId: h.islemId })} className="flex items-start gap-3 px-4 py-3">
                         <IslemSimge tur={h.islemTuru} className="size-9" />
                         <div className="min-w-0 flex-1">
                           <p className="text-sm font-medium text-slate-900">{CARI_ISLEM_ETIKET[h.islemTuru]}</p>
@@ -340,7 +346,7 @@ export function CariKartPage() {
               {cekler.map((c) => {
                 const giris = c.alinanCariId === id;
                 return (
-                  <li key={c.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
+                  <li key={c.id} {...silme.hedef({ tur: 'cek', id: c.id, cikis: !giris })} className="flex flex-wrap items-center gap-3 px-4 py-3">
                     <IslemSimge tur={giris ? 'cek-giris' : 'cek-cikis'} className="size-9" />
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-medium text-slate-900">

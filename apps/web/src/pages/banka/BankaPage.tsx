@@ -5,6 +5,7 @@ import { PageHeader } from '@/components/PageHeader';
 import { Button, formatTarih, inputClass } from '@/components/form';
 import { AcilisFisiModal } from '@/components/AcilisFisiModal';
 import { BankIcon, CashIcon, CheckIcon, CopyIcon, FileIcon, PercentIcon, PlusIcon, SearchIcon, SwapIcon, UsersIcon } from '@/components/icons';
+import { useSilme } from '@/components/silme/SilmeProvider';
 import { useCariStore } from '@/data/cariStore';
 import { cariAdi, trLower } from '../cari/cariUi';
 import { BankaHesapFormModal } from './forms/BankaHesapFormModal';
@@ -84,6 +85,7 @@ function filtreUygun(h: BankaHareket, f: Filtre) {
 
 export function BankaPage() {
   const store = useCariStore();
+  const silme = useSilme();
   const [hesapId, setHesapId] = useState(() => store.varsayilanBanka?.id ?? '');
   const [aktif, setAktif] = useState<Islem | null>(null);
   const [yeniHesap, setYeniHesap] = useState(false);
@@ -202,6 +204,7 @@ export function BankaPage() {
           return (
             <button
               key={b.id}
+              {...silme.hedef({ tur: 'banka-hesabi', id: b.id })}
               type="button"
               role="tab"
               aria-selected={secili}
@@ -379,7 +382,7 @@ export function BankaPage() {
                   </tr>
                 )}
                 {gorunen.map((h) => (
-                  <tr key={h.id} className="hover:bg-slate-50/60">
+                  <tr key={h.id} {...silme.hedef({ tur: 'islem', islemId: h.islemId })} className="hover:bg-slate-50/60">
                     <td className="py-2.5 pl-4 whitespace-nowrap text-slate-600 tabular-nums">{formatTarih(h.tarih)}</td>
                     <td className="px-3 py-2.5">
                       <div className="flex items-center gap-2.5">
@@ -424,7 +427,7 @@ export function BankaPage() {
                 </li>
               )}
               {gorunen.map((h) => (
-                <li key={h.id} className="flex items-start gap-3 px-4 py-3">
+                <li key={h.id} {...silme.hedef({ tur: 'islem', islemId: h.islemId })} className="flex items-start gap-3 px-4 py-3">
                   <BankaIslemSimge tur={h.islemTuru} className="size-9" />
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-medium text-slate-900">{BANKA_ISLEM_ETIKET[h.islemTuru]}</p>
