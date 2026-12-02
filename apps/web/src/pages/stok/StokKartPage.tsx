@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { STOK_TDHP, STOK_TUR_ETIKET, formatMiktar, formatMoney } from '@muhasebe/shared';
 import { Button } from '@/components/form';
 import { ArrowLeftIcon, BoxIcon, CheckIcon, PencilIcon, SwapIcon } from '@/components/icons';
+import { SilDugmesi } from '@/components/silme/SilmeProvider';
 import { useCariStore } from '@/data/cariStore';
 import { NotFoundPage } from '../NotFoundPage';
 import { cariAdi, trCompare } from '../cari/cariUi';
@@ -14,6 +15,7 @@ import { StokTurBadge } from './stokUi';
 export function StokKartPage() {
   const { id = '' } = useParams();
   const store = useCariStore();
+  const navigate = useNavigate();
   const stok = store.stokById(id);
   const [duzenle, setDuzenle] = useState(false);
   const [duzeltme, setDuzeltme] = useState(false);
@@ -62,7 +64,8 @@ export function StokKartPage() {
             {stok.barkod && <> · Barkod <span className="font-mono">{stok.barkod}</span></>}
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <SilDugmesi hedef={{ tur: 'stok', id: stok.id }} etiket="Kartı sil" onSilindi={() => navigate('/stok')} />
           <Button variant="secondary" onClick={() => setDuzenle(true)}>
             <PencilIcon className="size-4" />
             Düzenle

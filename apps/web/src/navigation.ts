@@ -39,6 +39,7 @@ export const NAVIGATION: NavGroup[] = [
   {
     title: 'Diğer',
     items: [
+      { path: '/son-silinenler', label: 'Son Silinenler', icon: '🗑️', description: 'Silinen kayıtlar, silme açıklamaları ve geri yükleme' },
       { path: '/hesap-plani', label: 'Hesap Planı', icon: '📚', description: 'Tekdüzen hesap planı' },
       { path: '/yevmiye', label: 'Yevmiye Fişleri', icon: '📒', description: 'Mahsup, tahsil ve tediye fişleri' },
       { path: '/kullanicilar', label: 'Kullanıcılar', icon: '👤', description: 'Kullanıcı ekleme ve silme (yönetici)', adminOnly: true },

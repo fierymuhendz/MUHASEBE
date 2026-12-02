@@ -2,6 +2,7 @@
 import { Link } from 'react-router-dom';
 import { STOK_HAREKET_YON, formatMoney, type StokHareket, type StokKart } from '@muhasebe/shared';
 import { formatTarih } from '@/components/form';
+import { useSilme } from '@/components/silme/SilmeProvider';
 import { useCariStore } from '@/data/cariStore';
 import { cariAdi } from '../cari/cariUi';
 import { HareketBadge, Miktar } from './stokUi';
@@ -10,6 +11,7 @@ export type TabloSatiri = StokHareket & { kalan?: number; deger?: number };
 
 export function StokHareketTablosu({ satirlar, stokSutunu = true, kalanSutunu = false }: { satirlar: TabloSatiri[]; stokSutunu?: boolean; kalanSutunu?: boolean }) {
   const store = useCariStore();
+  const silme = useSilme();
   const stok = (id: string) => store.stokById(id) as StokKart | undefined;
 
   return (
@@ -37,7 +39,7 @@ export function StokHareketTablosu({ satirlar, stokSutunu = true, kalanSutunu = 
               const cari = store.cariById(h.cariId);
               const giris = STOK_HAREKET_YON[h.hareketTuru] === 'giris';
               return (
-                <tr key={h.id} className="hover:bg-slate-50/60">
+                <tr key={h.id} {...silme.hedef({ tur: 'islem', islemId: h.islemId })} className="hover:bg-slate-50/60">
                   <td className="py-2.5 pl-4 whitespace-nowrap text-slate-600 tabular-nums">{formatTarih(h.tarih)}</td>
                   <td className="px-3 py-2.5">
                     {(() => {
@@ -95,7 +97,7 @@ export function StokHareketTablosu({ satirlar, stokSutunu = true, kalanSutunu = 
           const cari = store.cariById(h.cariId);
           const giris = STOK_HAREKET_YON[h.hareketTuru] === 'giris';
           return (
-            <li key={h.id} className="flex gap-3 px-4 py-3">
+            <li key={h.id} {...silme.hedef({ tur: 'islem', islemId: h.islemId })} className="flex gap-3 px-4 py-3">
               <span className={`mt-0.5 grid size-8 shrink-0 place-items-center rounded-xl text-sm font-semibold ${giris ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600'}`} aria-hidden>
                 {giris ? '↓' : '↑'}
               </span>
