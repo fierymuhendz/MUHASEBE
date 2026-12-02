@@ -133,14 +133,14 @@ export function nakitBakiyeRaporu(v: Veri, f: RaporFiltre): RaporSonuc {
   let bankaT = 0;
   satirlar.push({ hucreler: ['100 Kasa', '', null, null, null, null], stil: 'baslik' });
   for (const k of v.kasalar) {
-    const d = kasaDonem(v, k.id, f);
+    const d = kasaDonem(v, k.id, f, true);
     ekle(d);
     kasaT += d.bakiye;
     satirlar.push({ hucreler: [k.kod, k.ad, d.devir, d.giris, d.cikis, d.bakiye], link: '/kasa' });
   }
   satirlar.push({ hucreler: ['102 Bankalar', '', null, null, null, null], stil: 'baslik' });
   for (const b of v.bankaHesaplari) {
-    const d = bankaDonem(v, b.id, f);
+    const d = bankaDonem(v, b.id, f, true);
     ekle(d);
     bankaT += d.bakiye;
     satirlar.push({ hucreler: [b.kod, b.ad, d.devir, d.giris, d.cikis, d.bakiye], link: '/banka' });
@@ -154,7 +154,7 @@ export function nakitBakiyeRaporu(v: Veri, f: RaporFiltre): RaporSonuc {
     bolumler: [
       {
         baslik: 'Kasa ve banka bakiyeleri',
-        aciklama: 'Kasa ↔ banka transferleri ve virmanlar her iki hesapta da görünür; toplam bakiyeyi etkilemez.',
+        aciklama: 'Devreden: başlangıç tarihinden önceki bakiye ve dönem içi açılış fişleri. Kasa ↔ banka transferleri ve virmanlar her iki hesapta da görünür; toplam bakiyeyi etkilemez.',
         kolonlar: [{ baslik: 'Kod' }, { baslik: 'Hesap' }, { baslik: 'Devreden', tip: 'para' }, { baslik: 'Giriş', tip: 'para' }, { baslik: 'Çıkış', tip: 'para' }, { baslik: 'Bakiye', tip: 'para' }],
         satirlar,
         toplam: ['Toplam', '', t.devir, t.giris, t.cikis, t.bakiye],

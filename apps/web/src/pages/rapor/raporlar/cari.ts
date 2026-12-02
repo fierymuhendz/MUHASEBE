@@ -20,7 +20,7 @@ export function cariBakiyeListesi(v: Veri, f: RaporFiltre): RaporSonuc {
   let riskAsan = 0;
   const satirlar: Satir[] = [];
   for (const c of filtreliCariler(v, f)) {
-    const d = cariDonem(v, c.id, f);
+    const d = cariDonem(v, c.id, f, true);
     if (f.sadeceBakiyeli && !d.bakiye && !d.borc && !d.alacak) continue;
     tDevir += d.devir;
     tBorc += d.borc;
@@ -41,7 +41,7 @@ export function cariBakiyeListesi(v: Veri, f: RaporFiltre): RaporSonuc {
     bolumler: [
       {
         baslik: 'Cari bakiye listesi',
-        aciklama: 'Devreden: başlangıç tarihinden önceki bakiye. Bakiye: bitiş tarihi itibarıyla (B = cari borçlu, A = cari alacaklı).',
+        aciklama: 'Devreden: başlangıç tarihinden önceki bakiye ve dönem içi açılış fişleri. Bakiye: bitiş tarihi itibarıyla (B = cari borçlu, A = cari alacaklı).',
         kolonlar: [
           { baslik: 'Kod' },
           { baslik: 'Cari' },

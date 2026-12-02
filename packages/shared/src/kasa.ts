@@ -43,7 +43,7 @@ export const KASA_ISLEM_YON: Record<KasaIslemTuru, KasaYon> = {
 };
 
 export const KASA_ISLEM_ETIKET: Record<KasaIslemTuru, string> = {
-  devir: 'Açılış / Devir',
+  devir: 'Açılış Fişi / Devir',
   'cari-tahsilat': 'Cari Tahsilat',
   'cari-odeme': 'Cari Ödeme',
   'bankaya-yatirilan': 'Bankaya Yatırılan',
@@ -130,6 +130,19 @@ export interface KasaBankaIslemGirisi {
   tur: 'bankaya-yatirilan' | 'bankadan-cekilen';
   kasaId: string;
   bankaHesapId: string;
+  tarih: string;
+  belgeNo: string;
+  tutar: number;
+  aciklama: string;
+}
+
+/**
+ * Kasa açılış fişi: yalnızca bu kasaya "devir" girişi yazar (100 Kasa B / 500 Sermaye·devir A).
+ * Hiçbir cari, banka veya başka kasaya yansımaz; gelir-gider ve nakit akışına girmez.
+ * Kasa eksi bakiye veremeyeceği için açılış fişi her zaman giriştir.
+ */
+export interface KasaAcilisFisiGirisi {
+  kasaId: string;
   tarih: string;
   belgeNo: string;
   tutar: number;

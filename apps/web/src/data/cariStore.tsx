@@ -19,6 +19,7 @@ import {
   ibanGecerli,
   type BankaHareket,
   type BankaHesabi,
+  type BankaAcilisFisiGirisi,
   type BankaHesabiGirisi,
   type BankaIslemGirisi,
   type BankaIslemTuru,
@@ -27,6 +28,7 @@ import {
   CARI_ISLEM_YON,
   CARI_KOD_ONEK,
   faturaHesapla,
+  type CariAcilisFisiGirisi,
   type CariHareket,
   type CariIslemTuru,
   type CariKart,
@@ -39,6 +41,7 @@ import {
   type FaturaGirisi,
   faturaPerakendeMi,
   type Kasa,
+  type KasaAcilisFisiGirisi,
   type KasaBankaIslemGirisi,
   type KasaCariIslemGirisi,
   type KasaCekIslemGirisi,
@@ -263,6 +266,13 @@ function useCariStoreValue() {
       return `${onek}${String(max + 1).padStart(4, '0')}`;
     };
 
+    /** Açılış fişlerinde ortak doğrulama. */
+    const acilisKontrol = (g: { tarih: string; belgeNo: string; tutar: number }) => {
+      if (!(g.tutar > 0)) throw new Error('Tutar sıfırdan büyük olmalı.');
+      if (!g.belgeNo.trim()) throw new Error('Fiş no zorunlu.');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(g.tarih)) throw new Error('Geçerli bir tarih girin.');
+    };
+
     const kasaById = (id: string | undefined) => state.kasalar.find((k) => k.id === id);
     const kasaBakiyesi = (kasaId: string) => state.kasaHareketleri.reduce((t, h) => (h.kasaId === kasaId ? t + h.giris - h.cikis : t), 0);
 
@@ -410,6 +420,12 @@ function useCariStoreValue() {
       varsayilanKasa: state.kasalar.find((k) => k.varsayilan && k.aktif) ?? state.kasalar[0],
       kasaHareketleriOf: (kasaId: string) => state.kasaHareketleri.filter((h) => h.kasaId === kasaId),
 
+      /** Açılış fişi no (örn. DVR-2026-0001); seri modül bazındadır. */
+      sonrakiAcilisBelgeNo(modul: 'cari' | 'kasa' | 'banka', tarih = new Date().toISOString().slice(0, 10)) {
+        const onek = `DVR-${tarih.slice(0, 4)}-`;
+        return sonrakiSeri(onek, modul === 'cari' ? state.hareketler : modul === 'kasa' ? state.kasaHareketleri : state.bankaHareketleri);
+      },
+
       /** Kasa işlemi belge no: cari tahsilat/ödemede TF/OF serisi, diğerlerinde kasa serisi. */
       sonrakiKasaBelgeNo(tur: KasaIslemTuru, tarih = new Date().toISOString().slice(0, 10)) {
         if (tur === 'cari-tahsilat') return sonrakiBelgeNo('tahsilat', tarih);
@@ -449,6 +465,15 @@ function useCariStoreValue() {
           });
         }
         return kasa;
+      },
+
+      /**
+       * Kasa açılış fişi: yalnızca bu kasaya "devir" girişi yazar. Karşı hesap (cari/banka) yoktur;
+       * kasa defterinde ve raporlarda açılış/devir olarak görünür, nakit akışına ve gelir-gidere girmez.
+       */
+      kasaAcilisFisiKaydet(g: KasaAcilisFisiGirisi) {
+        acilisKontrol(g);
+        dispatch({ type: 'toplu', kasaHareketleri: [kasaSatiri({ ...g, aciklama: g.aciklama || 'Açılış fişi' }, 'devir', g.tutar, yeniId('i'))] });
       },
 
       /** Kasadan cari tahsilat/ödeme: kasa satırı + cari ekstresine tahsilat/ödeme fişi. */
@@ -523,6 +548,15 @@ function useCariStoreValue() {
           });
         }
         return hesap;
+      },
+
+      /**
+       * Banka hesabı açılış fişi: yalnızca bu hesaba "devir" girişi yazar. Kasaya, cariye veya başka hesaba
+       * yansımaz; hesap hareketlerinde ve raporlarda açılış/devir olarak görünür.
+       */
+      bankaAcilisFisiKaydet(g: BankaAcilisFisiGirisi) {
+        acilisKontrol(g);
+        dispatch({ type: 'toplu', bankaHareketleri: [bankaSatiri({ ...g, aciklama: g.aciklama || 'Açılış fişi' }, 'devir', g.tutar, yeniId('i'))] });
       },
 
       /** Banka modülündeki tüm işlemler tek giriş noktasından. */
@@ -627,6 +661,16 @@ function useCariStoreValue() {
         const hesap = POS_HESAPLARI.find((x) => x.id === g.hesapId);
         const aciklama = g.aciklama || `${g.tur === 'tahsilat' ? 'Tahsilat' : 'Ödeme'} · ${hesap?.ad ?? ''}`;
         dispatch({ type: 'hareket-ekle', hareketler: [tekAyak({ ...g, aciklama }, g.tur, g.tutar, islemId)] });
+      },
+
+      /**
+       * Cari açılış fişi: yalnızca bu cari kartına seçilen yönde (borç/alacak) "devir" satırı yazar.
+       * Karşı kart, kasa veya banka satırı oluşmaz.
+       */
+      cariAcilisFisiKaydet(g: CariAcilisFisiGirisi) {
+        if (!cariById(g.cariId)) throw new Error('Cari kart seçilmelidir.');
+        acilisKontrol(g);
+        dispatch({ type: 'hareket-ekle', hareketler: [tekAyak({ ...g, aciklama: g.aciklama || 'Açılış fişi' }, 'devir', g.tutar, yeniId('i'), g.yon)] });
       },
 
       /** Dekontun iki ayağı aynı anda yazılır: Σborç = Σalacak. */

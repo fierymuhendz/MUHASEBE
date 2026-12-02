@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom';
 import { BANKA_ISLEM_ETIKET, BANKA_ISLEM_YON, BANKA_MASRAF_ETIKET, formatMoney, kasaYuruyenBakiye, type BankaHareket, type BankaIslemTuru } from '@muhasebe/shared';
 import { PageHeader } from '@/components/PageHeader';
 import { Button, formatTarih, inputClass } from '@/components/form';
-import { BankIcon, CashIcon, CheckIcon, CopyIcon, PercentIcon, PlusIcon, SearchIcon, SwapIcon, UsersIcon } from '@/components/icons';
+import { AcilisFisiModal } from '@/components/AcilisFisiModal';
+import { BankIcon, CashIcon, CheckIcon, CopyIcon, FileIcon, PercentIcon, PlusIcon, SearchIcon, SwapIcon, UsersIcon } from '@/components/icons';
 import { useCariStore } from '@/data/cariStore';
 import { cariAdi, trLower } from '../cari/cariUi';
 import { BankaHesapFormModal } from './forms/BankaHesapFormModal';
@@ -11,7 +12,17 @@ import { BankaIslemModal, type BankaIslem } from './forms/BankaIslemModal';
 import { BankaIslemSimge, BankaTutar, bankaRenk } from './bankaUi';
 
 type Yon = 'giris' | 'cikis' | 'transfer';
-const ISLEM_GRUPLARI: { baslik: string; aciklama: string; icon: ComponentType<{ className?: string }>; tone: string; islemler: [BankaIslem, string, Yon, string][] }[] = [
+/** Banka sayfasındaki işlem düğmeleri: banka işlem formları + yalnızca bu hesabı etkileyen açılış fişi. */
+type Islem = BankaIslem | 'acilis-fisi';
+
+const ISLEM_GRUPLARI: { baslik: string; aciklama: string; icon: ComponentType<{ className?: string }>; tone: string; islemler: [Islem, string, Yon, string][] }[] = [
+  {
+    baslik: 'Hesap İşlemleri',
+    aciklama: 'Yalnızca bu hesaba yazılır',
+    icon: FileIcon,
+    tone: 'from-sky-500 to-indigo-500',
+    islemler: [['acilis-fisi', 'Açılış fişi', 'giris', 'Açılış bakiyesi · karşı hesap yok']],
+  },
   {
     baslik: 'Kasa',
     aciklama: 'Kasa defterine de yazılır',
@@ -74,7 +85,7 @@ function filtreUygun(h: BankaHareket, f: Filtre) {
 export function BankaPage() {
   const store = useCariStore();
   const [hesapId, setHesapId] = useState(() => store.varsayilanBanka?.id ?? '');
-  const [aktif, setAktif] = useState<BankaIslem | null>(null);
+  const [aktif, setAktif] = useState<Islem | null>(null);
   const [yeniHesap, setYeniHesap] = useState(false);
   const [filtre, setFiltre] = useState<Filtre>('hepsi');
   const [baslangic, setBaslangic] = useState('');
@@ -265,7 +276,7 @@ export function BankaPage() {
       </section>
 
       {/* Yeni işlem */}
-      <section aria-label="Yeni banka işlemi" className="mt-5 grid gap-3 sm:grid-cols-2 2xl:grid-cols-4">
+      <section aria-label="Yeni banka işlemi" className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
         {ISLEM_GRUPLARI.map((g) => (
           <div key={g.baslik} className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm">
             <div className="mb-3 flex items-center gap-3">
@@ -437,7 +448,19 @@ export function BankaPage() {
         )}
       </section>
 
-      {aktif && <BankaIslemModal tur={aktif} bankaHesapId={hesap.id} onClose={kapat} onSaved={kaydedildi} />}
+      {aktif && aktif !== 'acilis-fisi' && <BankaIslemModal tur={aktif} bankaHesapId={hesap.id} onClose={kapat} onSaved={kaydedildi} />}
+      {aktif === 'acilis-fisi' && (
+        <AcilisFisiModal
+          hesap={`${hesap.ad} · ${hesap.kod}`}
+          mevcutBakiye={store.bankaBakiyesi(hesap.id)}
+          belgeNoUret={(t) => store.sonrakiAcilisBelgeNo('banka', t)}
+          kaydet={(d) => {
+            store.bankaAcilisFisiKaydet({ bankaHesapId: hesap.id, tarih: d.tarih, belgeNo: d.belgeNo, tutar: d.tutar, aciklama: d.aciklama });
+            kaydedildi(`Açılış fişi kaydedildi · ${formatMoney(d.tutar)}`);
+          }}
+          onClose={kapat}
+        />
+      )}
       {yeniHesap && <BankaHesapFormModal onClose={() => setYeniHesap(false)} onSaved={(h, m) => hesapEklendi(h.id, m)} />}
 
       {bildirim && (

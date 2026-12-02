@@ -58,7 +58,7 @@ export const BANKA_ISLEM_YON: Record<BankaIslemTuru, BankaYon> = {
 };
 
 export const BANKA_ISLEM_ETIKET: Record<BankaIslemTuru, string> = {
-  devir: 'Açılış / Devir',
+  devir: 'Açılış Fişi / Devir',
   'para-yatirma': 'Para Yatırma',
   'para-cekme': 'Para Çekme',
   'virman-gelen': 'Gelen Virman',
@@ -156,6 +156,19 @@ export interface BankaHesabiGirisi {
   acilisBakiyesi?: number;
   acilisTarihi?: string;
   varsayilan?: boolean;
+}
+
+/**
+ * Banka hesabı açılış fişi: yalnızca bu hesaba "devir" girişi yazar (102 Bankalar B / 500 Sermaye·devir A).
+ * Kasaya, cariye veya başka hesaba yansımaz; gelir-gider ve nakit akışına girmez.
+ * Vadesiz hesap eksi bakiye veremeyeceği için açılış fişi her zaman giriştir.
+ */
+export interface BankaAcilisFisiGirisi {
+  bankaHesapId: string;
+  tarih: string;
+  belgeNo: string;
+  tutar: number;
+  aciklama: string;
 }
 
 /** Ortak alanlar; isteğe bağlı masraf, aynı işlemde ayrı masraf satırı olarak yazılır. */

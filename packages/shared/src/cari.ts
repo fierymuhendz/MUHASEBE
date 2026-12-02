@@ -97,7 +97,7 @@ export const CARI_ISLEM_YON: Record<CariIslemTuru, CariYon> = {
 };
 
 export const CARI_ISLEM_ETIKET: Record<CariIslemTuru, string> = {
-  devir: 'Devir',
+  devir: 'Açılış Fişi / Devir',
   tahsilat: 'Tahsilat Fişi',
   odeme: 'Ödeme Fişi',
   'borc-dekontu': 'Borç Dekontu',
@@ -164,6 +164,20 @@ export interface DekontGirisi {
   tur: 'borc-dekontu' | 'alacak-dekontu';
   cariId: string;
   karsiCariId: string;
+  tarih: string;
+  belgeNo: string;
+  tutar: number;
+  aciklama: string;
+}
+
+/**
+ * Cari açılış fişi: yalnızca bu cari kartına seçilen yönde "devir" satırı yazar
+ * (borç → cari bize borçlu, alacak → biz cariye borçluyuz). Karşı kart, kasa veya
+ * bankaya yansımaz; gelir-gider ve nakit akışına girmez. Raporlarda devir olarak görünür.
+ */
+export interface CariAcilisFisiGirisi {
+  cariId: string;
+  yon: CariYon;
   tarih: string;
   belgeNo: string;
   tutar: number;
