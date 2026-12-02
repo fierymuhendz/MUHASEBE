@@ -10,8 +10,9 @@ import {
   type FaturaTuru,
 } from '@muhasebe/shared';
 import { Button, formatTarih } from '@/components/form';
-import { ArrowLeftIcon, ChequeIcon, CheckIcon, InvoiceIcon, MailIcon, MapPinIcon, PencilIcon, PhoneIcon, SwapIcon, CashIcon } from '@/components/icons';
+import { ArrowLeftIcon, BankIcon, ChequeIcon, CheckIcon, InvoiceIcon, MailIcon, MapPinIcon, PencilIcon, PhoneIcon, SwapIcon, CashIcon } from '@/components/icons';
 import { useCariStore } from '@/data/cariStore';
+import { BankaIslemModal } from '../banka/forms/BankaIslemModal';
 import { NotFoundPage } from '../NotFoundPage';
 import { Bakiye, CariAvatar, IslemSimge, TurBadge, cariAdi } from './cariUi';
 import { CariFormModal } from './forms/CariFormModal';
@@ -20,16 +21,21 @@ import { DekontModal } from './forms/DekontModal';
 import { FaturaModal } from './forms/FaturaModal';
 import { TahsilatOdemeModal } from './forms/TahsilatOdemeModal';
 
-type Islem = Exclude<CariIslemTuru, 'devir'>;
+type Havale = 'gelen-havale' | 'giden-havale';
+/** Cari işlem türleri + banka modülüyle ortak gelen/giden havale (ekstreye tahsilat/ödeme fişi olarak yazılır). */
+type Islem = Exclude<CariIslemTuru, 'devir'> | Havale;
+const HAVALE_ETIKET: Record<Havale, string> = { 'gelen-havale': 'Gelen havale', 'giden-havale': 'Giden havale' };
+const islemEtiketi = (t: Islem) => (t === 'gelen-havale' || t === 'giden-havale' ? HAVALE_ETIKET[t] : (KISA_ETIKET[t] ?? CARI_ISLEM_ETIKET[t]));
 
 const ISLEM_GRUPLARI: { baslik: string; aciklama: string; icon: ComponentType<{ className?: string }>; tone: string; islemler: Islem[] }[] = [
   { baslik: 'Fişler', aciklama: 'Kasa / banka', icon: CashIcon, tone: 'from-emerald-400 to-teal-500', islemler: ['tahsilat', 'odeme'] },
+  { baslik: 'Havale / EFT', aciklama: 'Banka hesabı üzerinden', icon: BankIcon, tone: 'from-sky-400 to-cyan-500', islemler: ['gelen-havale', 'giden-havale'] },
   { baslik: 'Dekontlar', aciklama: 'Kartlar arası virman', icon: SwapIcon, tone: 'from-indigo-500 to-violet-500', islemler: ['borc-dekontu', 'alacak-dekontu'] },
   { baslik: 'Faturalar', aciklama: 'Satış, alış, iade, perakende, müstahsil', icon: InvoiceIcon, tone: 'from-brand-500 to-sky-500', islemler: [...FATURA_TURLERI] },
   { baslik: 'Çekler', aciklama: 'Portföy giriş / çıkış', icon: ChequeIcon, tone: 'from-fuchsia-500 to-pink-500', islemler: ['cek-giris', 'cek-cikis'] },
 ];
 
-const KISA_ETIKET: Partial<Record<Islem, string>> = {
+const KISA_ETIKET: Partial<Record<CariIslemTuru, string>> = {
   'cek-giris': 'Çek girişi',
   'cek-cikis': 'Çek çıkışı',
   'satis-iade-faturasi': 'Satış iade',
@@ -142,7 +148,7 @@ export function CariKartPage() {
       </section>
 
       {/* Yeni işlem */}
-      <section aria-label="Yeni işlem" className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <section aria-label="Yeni işlem" className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
         {ISLEM_GRUPLARI.map((g) => (
           <div key={g.baslik} className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm">
             <div className="mb-3 flex items-center gap-3">
@@ -163,7 +169,7 @@ export function CariKartPage() {
                   className="inline-flex items-center gap-1.5 rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700 ring-1 ring-slate-200 transition ring-inset hover:bg-white hover:text-brand-700 hover:ring-brand-500/40"
                 >
                   <span aria-hidden className="text-slate-400">+</span>
-                  {KISA_ETIKET[t] ?? CARI_ISLEM_ETIKET[t]}
+                  {islemEtiketi(t)}
                 </button>
               ))}
             </div>
@@ -371,6 +377,7 @@ export function CariKartPage() {
       {aktif && (FATURA_TURLERI as string[]).includes(aktif) && <FaturaModal tur={aktif as FaturaTuru} {...formProps} />}
       {aktif === 'cek-giris' && <CekGirisModal {...formProps} />}
       {aktif === 'cek-cikis' && <CekCikisModal {...formProps} />}
+      {(aktif === 'gelen-havale' || aktif === 'giden-havale') && <BankaIslemModal tur={aktif} cariId={cari.id} onClose={kapat} onSaved={kaydedildi} />}
       <CariFormModal open={duzenle} onClose={() => setDuzenle(false)} cari={cari} onSaved={() => setBildirim('Kart bilgileri güncellendi')} />
 
       {/* Bildirim */}
