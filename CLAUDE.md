@@ -16,6 +16,8 @@ Veritabanı: PostgreSQL 17 (`docker-compose.yml`), ORM henüz seçilmedi (Prisma
 - `apps/web/src/router.tsx` → rotalar. `/` = `HomePage` (yan menüsüz), `/giris` = `AuthLayout`, diğerleri `AppLayout` içinde; henüz yazılmamış sayfalar `PlaceholderPage`.
 - `apps/web/src/pages/` → her ekran bir `XxxPage.tsx`. `components/` ortak bileşenler (`PageHeader`, `icons.tsx` satır içi SVG simgeler, `Brand`).
 - `apps/web/src/data/sampleData.ts` → backend gelene kadar örnek veriler (tutarlar kuruş).
+- Cari modülü: `pages/cari/` (`CariListPage`, `CariKartPage`, `forms/` işlem modalları), veri `data/cariData.ts` + `data/cariStore.tsx` (context deposu, `main.tsx`'te sarılı), tipler/hesaplar `packages/shared/src/cari.ts` (`faturaHesapla`, `CARI_ISLEM_YON`).
+- Ortak form bileşenleri: `components/Modal.tsx`, `components/form.tsx` (`Field`, `Button`, `inputClass`, tarih yardımcıları), `components/MoneyInput.tsx` (kuruş döner; `parseKurus`).
 - `apps/web/src/lib/api.ts` → `api<T>(path)` fetch sarmalayıcı, `/api` Vite proxy ile `localhost:4000`'e gider.
 - `apps/web/src/index.css` → Tailwind teması (`brand-*` renkleri) ve animasyonlar.
 - `apps/api/src/app.ts` → Express kurulumu; `modules/index.ts` → `MODULES` listesi, her biri `/api/<path>`; yazılmamışlar `placeholder.ts` ile 501 döner.

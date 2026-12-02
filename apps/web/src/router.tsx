@@ -6,10 +6,13 @@ import { LoginPage } from './pages/LoginPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
 import { ALL_NAV_ITEMS } from './navigation';
+import { CariKartPage } from './pages/cari/CariKartPage';
+import { CariListPage } from './pages/cari/CariListPage';
 
-// Henüz geliştirilmemiş sayfalar (Cari, Kasa, Banka, Çek, Fatura, Raporlar ve diğerleri)
+// Henüz geliştirilmemiş sayfalar (Kasa, Banka, Çek, Fatura, Raporlar ve diğerleri)
 // yer tutucu ile açılır. Her sayfa geliştirildikçe buradaki eşleme gerçek bileşenle değiştirilecek.
-const placeholderRoutes = ALL_NAV_ITEMS.filter((item) => item.path !== '/').map((item) => ({
+const GERCEK_SAYFALAR = new Set(['/', '/cari']);
+const placeholderRoutes = ALL_NAV_ITEMS.filter((item) => !GERCEK_SAYFALAR.has(item.path)).map((item) => ({
   path: item.path.slice(1),
   element: <PlaceholderPage item={item} />,
 }));
@@ -24,6 +27,11 @@ export const router = createBrowserRouter([
   // Modül sayfaları: modüller arası hızlı geçiş için yan menülü düzen.
   {
     element: <AppLayout />,
-    children: [...placeholderRoutes, { path: '*', element: <NotFoundPage /> }],
+    children: [
+      { path: 'cari', element: <CariListPage /> },
+      { path: 'cari/:id', element: <CariKartPage /> },
+      ...placeholderRoutes,
+      { path: '*', element: <NotFoundPage /> },
+    ],
   },
 ]);
