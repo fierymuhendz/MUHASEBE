@@ -15,6 +15,7 @@ import { Modal } from '@/components/Modal';
 import { MoneyInput } from '@/components/MoneyInput';
 import { Button, Field, bugunISO, inputClass } from '@/components/form';
 import { useCariStore, type BankaBelgeTuru } from '@/data/cariStore';
+import { cariAdi } from '../../cari/cariUi';
 import { CariSecici } from '../../cari/forms/CariSecici';
 import { BakiyeEtkisi } from '../../cari/forms/ortak';
 import { BankaIslemSimge } from '../bankaUi';
@@ -59,20 +60,24 @@ const SIMGE: Record<BankaIslem, BankaIslemTuru> = {
 
 interface Props {
   tur: BankaIslem;
-  bankaHesapId: string;
+  /** Ön seçili banka hesabı; verilmezse ilk aktif hesap. */
+  bankaHesapId?: string;
+  /** Cari kartından açıldığında sabit cari (havalede cari seçici gizlenir). */
+  cariId?: string;
   onClose: () => void;
   onSaved: (mesaj: string) => void;
 }
 
 /** Banka işlem fişi: para yatırma/çekme (kasa), virman, gelen/giden havale (cari), masraf/komisyon. */
-export function BankaIslemModal({ tur, bankaHesapId: ilkHesap, onClose, onSaved }: Props) {
+export function BankaIslemModal({ tur, bankaHesapId, cariId: sabitCariId, onClose, onSaved }: Props) {
   const store = useCariStore();
   const hesaplar = store.bankaHesaplari.filter((b) => b.aktif);
+  const ilkHesap = bankaHesapId ?? hesaplar[0]?.id ?? '';
   const kasalar = store.kasalar.filter((k) => k.aktif);
   const [hesapId, setHesapId] = useState(ilkHesap);
   const [hedefId, setHedefId] = useState(() => hesaplar.find((b) => b.id !== ilkHesap)?.id ?? '');
   const [kasaId, setKasaId] = useState(store.varsayilanKasa?.id ?? '');
-  const [cariId, setCariId] = useState<string | null>(null);
+  const [cariId, setCariId] = useState<string | null>(sabitCariId ?? null);
   const [masrafTuru, setMasrafTuru] = useState<BankaMasrafTuru>('havale-eft');
   const [tarih, setTarih] = useState(bugunISO());
   const [belgeNo, setBelgeNo] = useState(() => store.sonrakiBankaBelgeNo(tur));
@@ -159,7 +164,7 @@ export function BankaIslemModal({ tur, bankaHesapId: ilkHesap, onClose, onSaved 
       onClose={onClose}
       size={havale || tur === 'masraf' ? 'lg' : 'md'}
       title={BASLIK[tur]}
-      subtitle={ALT_BASLIK[tur]}
+      subtitle={sabitCariId && cari ? `${cariAdi(cari)} · ${cari.kod} — ${ALT_BASLIK[tur]}` : ALT_BASLIK[tur]}
       icon={<BankaIslemSimge tur={SIMGE[tur]} className="size-10" />}
       footer={
         <>
@@ -173,8 +178,8 @@ export function BankaIslemModal({ tur, bankaHesapId: ilkHesap, onClose, onSaved 
     >
       <div className="space-y-4">
         <div className="grid grid-cols-2 gap-3">
-          <Field label={tur === 'virman' ? 'Gönderen hesap' : 'Banka hesabı'} required className="col-span-2">
-            {hesapSecim(hesapId, (v) => {
+          <Field label={tur === 'virman' ? 'Gönderen hesap' : tur === 'gelen-havale' ? 'Paranın geldiği banka hesabı' : tur === 'giden-havale' ? 'Paranın gönderildiği banka hesabı' : 'Banka hesabı'} required className="col-span-2">
+            {hesaplar.length === 0 ? () => <p className="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-500">Önce Banka modülünden bir banka hesabı açın.</p> : hesapSecim(hesapId, (v) => {
               setHesapId(v);
               if (v === hedefId) setHedefId(hesaplar.find((b) => b.id !== v)?.id ?? '');
             })}
@@ -205,7 +210,7 @@ export function BankaIslemModal({ tur, bankaHesapId: ilkHesap, onClose, onSaved 
           </Field>
         </div>
 
-        {havale && (
+        {havale && !sabitCariId && (
           <div>
             <p className="mb-1.5 text-xs font-medium text-slate-600">
               {tur === 'gelen-havale' ? 'Gönderen cari' : 'Alıcı cari'}
