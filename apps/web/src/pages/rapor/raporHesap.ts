@@ -63,13 +63,17 @@ export const satisFaturasiMi = (f: Fatura) => FATURA_TARAF[f.tur].taraf === 'sat
 /* ------------------------------------------------------------------ */
 
 /** Bir carinin tarih aralığındaki devreden / borç / alacak / bakiye özeti. */
-export function cariDonem(v: Veri, cariId: string, f: Pick<RaporFiltre, 'bas' | 'bit'>) {
+/**
+ * Dönem özeti. `acilisDevirde` true ise dönem içindeki açılış fişleri (devir) borç/alacak yerine
+ * Devreden sütununa yazılır (bakiye listeleri). Ekstrelerde false kalır; açılış fişi satır olarak görünür.
+ */
+export function cariDonem(v: Veri, cariId: string, f: Pick<RaporFiltre, 'bas' | 'bit'>, acilisDevirde = false) {
   let devir = 0;
   let borc = 0;
   let alacak = 0;
   for (const h of v.hareketler) {
     if (h.cariId !== cariId || h.tarih > f.bit) continue;
-    if (h.tarih < f.bas) devir += h.borc - h.alacak;
+    if (h.tarih < f.bas || (acilisDevirde && h.islemTuru === 'devir')) devir += h.borc - h.alacak;
     else {
       borc += h.borc;
       alacak += h.alacak;
@@ -139,13 +143,14 @@ export function cariHesapGrubu(c: CariKart, bakiye: number): { kod: string; ad: 
 /* Kasa / banka                                                         */
 /* ------------------------------------------------------------------ */
 
-export function kasaDonem(v: Veri, kasaId: string, f: Pick<RaporFiltre, 'bas' | 'bit'>) {
+/** Bkz. `cariDonem`: `acilisDevirde` dönem içi açılış fişlerini Devreden'e yazar. */
+export function kasaDonem(v: Veri, kasaId: string, f: Pick<RaporFiltre, 'bas' | 'bit'>, acilisDevirde = false) {
   let devir = 0;
   let giris = 0;
   let cikis = 0;
   for (const h of v.kasaHareketleri) {
     if (h.kasaId !== kasaId || h.tarih > f.bit) continue;
-    if (h.tarih < f.bas) devir += h.giris - h.cikis;
+    if (h.tarih < f.bas || (acilisDevirde && h.islemTuru === 'devir')) devir += h.giris - h.cikis;
     else {
       giris += h.giris;
       cikis += h.cikis;
@@ -154,13 +159,14 @@ export function kasaDonem(v: Veri, kasaId: string, f: Pick<RaporFiltre, 'bas' | 
   return { devir, giris, cikis, bakiye: devir + giris - cikis };
 }
 
-export function bankaDonem(v: Veri, hesapId: string, f: Pick<RaporFiltre, 'bas' | 'bit'>) {
+/** Bkz. `cariDonem`: `acilisDevirde` dönem içi açılış fişlerini Devreden'e yazar. */
+export function bankaDonem(v: Veri, hesapId: string, f: Pick<RaporFiltre, 'bas' | 'bit'>, acilisDevirde = false) {
   let devir = 0;
   let giris = 0;
   let cikis = 0;
   for (const h of v.bankaHareketleri) {
     if (h.bankaHesapId !== hesapId || h.tarih > f.bit) continue;
-    if (h.tarih < f.bas) devir += h.giris - h.cikis;
+    if (h.tarih < f.bas || (acilisDevirde && h.islemTuru === 'devir')) devir += h.giris - h.cikis;
     else {
       giris += h.giris;
       cikis += h.cikis;

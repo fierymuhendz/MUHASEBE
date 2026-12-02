@@ -3,14 +3,26 @@ import { Link } from 'react-router-dom';
 import { KASA_ISLEM_ETIKET, KASA_ISLEM_YON, formatMoney, kasaYuruyenBakiye, type KasaHareket, type KasaIslemTuru } from '@muhasebe/shared';
 import { PageHeader } from '@/components/PageHeader';
 import { Button, formatTarih, inputClass } from '@/components/form';
-import { BankIcon, CashIcon, CheckIcon, ChequeIcon, PlusIcon, SearchIcon, UsersIcon } from '@/components/icons';
+import { AcilisFisiModal } from '@/components/AcilisFisiModal';
+import { BankIcon, CashIcon, CheckIcon, ChequeIcon, FileIcon, PlusIcon, SearchIcon, UsersIcon } from '@/components/icons';
 import { useCariStore } from '@/data/cariStore';
 import { cariAdi, trLower } from '../cari/cariUi';
 import { KasaFormModal } from './forms/KasaFormModal';
 import { KasaIslemModal, type KasaIslem } from './forms/KasaIslemModal';
 import { KasaIslemSimge, KasaTutar } from './kasaUi';
 
-const ISLEM_GRUPLARI: { baslik: string; aciklama: string; icon: ComponentType<{ className?: string }>; tone: string; islemler: [KasaIslem, string][] }[] = [
+/** Kasa sayfasındaki işlem düğmeleri: kasa işlem formları + yalnızca bu kasayı etkileyen açılış fişi. */
+type Islem = KasaIslem | 'acilis-fisi';
+const islemYonu = (t: Islem) => (t === 'acilis-fisi' ? 'giris' : KASA_ISLEM_YON[t]);
+
+const ISLEM_GRUPLARI: { baslik: string; aciklama: string; icon: ComponentType<{ className?: string }>; tone: string; islemler: [Islem, string][] }[] = [
+  {
+    baslik: 'Kasa İşlemleri',
+    aciklama: 'Yalnızca bu kasaya yazılır',
+    icon: FileIcon,
+    tone: 'from-amber-400 to-orange-500',
+    islemler: [['acilis-fisi', 'Açılış fişi']],
+  },
   {
     baslik: 'Cari',
     aciklama: 'Cari ekstresine de yansır',
@@ -69,7 +81,7 @@ function filtreUygun(h: KasaHareket, f: Filtre) {
 export function KasaPage() {
   const store = useCariStore();
   const [kasaId, setKasaId] = useState(() => store.varsayilanKasa?.id ?? '');
-  const [aktif, setAktif] = useState<KasaIslem | null>(null);
+  const [aktif, setAktif] = useState<Islem | null>(null);
   const [yeniKasa, setYeniKasa] = useState(false);
   const [filtre, setFiltre] = useState<Filtre>('hepsi');
   const [baslangic, setBaslangic] = useState('');
@@ -211,7 +223,7 @@ export function KasaPage() {
       </section>
 
       {/* Yeni işlem */}
-      <section aria-label="Yeni kasa işlemi" className="mt-5 grid gap-3 sm:grid-cols-3">
+      <section aria-label="Yeni kasa işlemi" className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {ISLEM_GRUPLARI.map((g) => (
           <div key={g.baslik} className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm">
             <div className="mb-3 flex items-center gap-3">
@@ -223,9 +235,9 @@ export function KasaPage() {
                 <p className="text-xs text-slate-500">{g.aciklama}</p>
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-2">
+            <div className={`grid gap-2 ${g.islemler.length > 1 ? 'grid-cols-2' : 'grid-cols-1'}`}>
               {g.islemler.map(([t, etiket]) => {
-                const giris = KASA_ISLEM_YON[t] === 'giris';
+                const giris = islemYonu(t) === 'giris';
                 return (
                   <button
                     key={t}
@@ -238,7 +250,7 @@ export function KasaPage() {
                     </span>
                     <span>
                       {etiket}
-                      <span className="block text-[10px] font-normal text-slate-400">{giris ? 'Kasaya giriş' : 'Kasadan çıkış'}</span>
+                      <span className="block text-[10px] font-normal text-slate-400">{t === 'acilis-fisi' ? 'Açılış bakiyesi · karşı hesap yok' : giris ? 'Kasaya giriş' : 'Kasadan çıkış'}</span>
                     </span>
                   </button>
                 );
@@ -381,7 +393,19 @@ export function KasaPage() {
         )}
       </section>
 
-      {aktif && <KasaIslemModal tur={aktif} kasaId={kasa.id} onClose={kapat} onSaved={kaydedildi} />}
+      {aktif && aktif !== 'acilis-fisi' && <KasaIslemModal tur={aktif} kasaId={kasa.id} onClose={kapat} onSaved={kaydedildi} />}
+      {aktif === 'acilis-fisi' && (
+        <AcilisFisiModal
+          hesap={`${kasa.ad} · ${kasa.kod}`}
+          mevcutBakiye={store.kasaBakiyesi(kasa.id)}
+          belgeNoUret={(t) => store.sonrakiAcilisBelgeNo('kasa', t)}
+          kaydet={(d) => {
+            store.kasaAcilisFisiKaydet({ kasaId: kasa.id, tarih: d.tarih, belgeNo: d.belgeNo, tutar: d.tutar, aciklama: d.aciklama });
+            kaydedildi(`Açılış fişi kaydedildi · ${formatMoney(d.tutar)}`);
+          }}
+          onClose={kapat}
+        />
+      )}
       {yeniKasa && (
         <KasaFormModal
           onClose={() => setYeniKasa(false)}

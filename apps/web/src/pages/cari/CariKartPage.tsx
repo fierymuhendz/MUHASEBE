@@ -9,6 +9,7 @@ import {
   type CariIslemTuru,
   type FaturaTuru,
 } from '@muhasebe/shared';
+import { AcilisFisiModal } from '@/components/AcilisFisiModal';
 import { Button, formatTarih } from '@/components/form';
 import { ArrowLeftIcon, BankIcon, ChequeIcon, CheckIcon, InvoiceIcon, MailIcon, MapPinIcon, PencilIcon, PhoneIcon, SwapIcon, CashIcon } from '@/components/icons';
 import { useCariStore } from '@/data/cariStore';
@@ -22,20 +23,24 @@ import { FaturaModal } from './forms/FaturaModal';
 import { TahsilatOdemeModal } from './forms/TahsilatOdemeModal';
 
 type Havale = 'gelen-havale' | 'giden-havale';
-/** Cari işlem türleri + banka modülüyle ortak gelen/giden havale (ekstreye tahsilat/ödeme fişi olarak yazılır). */
-type Islem = Exclude<CariIslemTuru, 'devir'> | Havale;
+/**
+ * Cari işlem türleri + banka modülüyle ortak gelen/giden havale (ekstreye tahsilat/ödeme fişi olarak yazılır).
+ * `devir` = açılış fişi: yalnızca bu kartın açılış bakiyesi, karşı hesabı yoktur.
+ */
+type Islem = CariIslemTuru | Havale;
 const HAVALE_ETIKET: Record<Havale, string> = { 'gelen-havale': 'Gelen havale', 'giden-havale': 'Giden havale' };
 const islemEtiketi = (t: Islem) => (t === 'gelen-havale' || t === 'giden-havale' ? HAVALE_ETIKET[t] : (KISA_ETIKET[t] ?? CARI_ISLEM_ETIKET[t]));
 
 const ISLEM_GRUPLARI: { baslik: string; aciklama: string; icon: ComponentType<{ className?: string }>; tone: string; islemler: Islem[] }[] = [
   { baslik: 'Fişler', aciklama: 'Kasa / banka', icon: CashIcon, tone: 'from-emerald-400 to-teal-500', islemler: ['tahsilat', 'odeme'] },
   { baslik: 'Havale / EFT', aciklama: 'Banka hesabı üzerinden', icon: BankIcon, tone: 'from-sky-400 to-cyan-500', islemler: ['gelen-havale', 'giden-havale'] },
-  { baslik: 'Dekontlar', aciklama: 'Kartlar arası virman', icon: SwapIcon, tone: 'from-indigo-500 to-violet-500', islemler: ['borc-dekontu', 'alacak-dekontu'] },
+  { baslik: 'Dekontlar', aciklama: 'Virman ve açılış fişi', icon: SwapIcon, tone: 'from-indigo-500 to-violet-500', islemler: ['borc-dekontu', 'alacak-dekontu', 'devir'] },
   { baslik: 'Faturalar', aciklama: 'Satış, alış, iade, perakende, müstahsil', icon: InvoiceIcon, tone: 'from-brand-500 to-sky-500', islemler: [...FATURA_TURLERI] },
   { baslik: 'Çekler', aciklama: 'Portföy giriş / çıkış', icon: ChequeIcon, tone: 'from-fuchsia-500 to-pink-500', islemler: ['cek-giris', 'cek-cikis'] },
 ];
 
 const KISA_ETIKET: Partial<Record<CariIslemTuru, string>> = {
+  devir: 'Açılış fişi',
   'cek-giris': 'Çek girişi',
   'cek-cikis': 'Çek çıkışı',
   'satis-iade-faturasi': 'Satış iade',
@@ -47,7 +52,7 @@ const KISA_ETIKET: Partial<Record<CariIslemTuru, string>> = {
 type Filtre = 'hepsi' | 'fis' | 'dekont' | 'fatura' | 'cek';
 const FILTRE_TURLERI: Record<Exclude<Filtre, 'hepsi'>, CariIslemTuru[]> = {
   fis: ['tahsilat', 'odeme'],
-  dekont: ['borc-dekontu', 'alacak-dekontu'],
+  dekont: ['borc-dekontu', 'alacak-dekontu', 'devir'],
   fatura: FATURA_TURLERI,
   cek: ['cek-giris', 'cek-cikis'],
 };
@@ -375,6 +380,20 @@ export function CariKartPage() {
       {(aktif === 'tahsilat' || aktif === 'odeme') && <TahsilatOdemeModal tur={aktif} {...formProps} />}
       {(aktif === 'borc-dekontu' || aktif === 'alacak-dekontu') && <DekontModal tur={aktif} {...formProps} />}
       {aktif && (FATURA_TURLERI as string[]).includes(aktif) && <FaturaModal tur={aktif as FaturaTuru} {...formProps} />}
+      {aktif === 'devir' && (
+        <AcilisFisiModal
+          hesap={`${cariAdi(cari)} · ${cari.kod}`}
+          mevcutBakiye={ozet.bakiye}
+          bakiyeGoster={(k) => <Bakiye kurus={k} />}
+          yonlu
+          belgeNoUret={(t) => store.sonrakiAcilisBelgeNo('cari', t)}
+          kaydet={(d) => {
+            store.cariAcilisFisiKaydet({ cariId: cari.id, yon: d.yon, tarih: d.tarih, belgeNo: d.belgeNo, tutar: d.tutar, aciklama: d.aciklama });
+            kaydedildi(`Açılış fişi kaydedildi · ${d.yon === 'borc' ? 'borç' : 'alacak'} ${formatMoney(d.tutar)}`);
+          }}
+          onClose={kapat}
+        />
+      )}
       {aktif === 'cek-giris' && <CekGirisModal {...formProps} />}
       {aktif === 'cek-cikis' && <CekCikisModal {...formProps} />}
       {(aktif === 'gelen-havale' || aktif === 'giden-havale') && <BankaIslemModal tur={aktif} cariId={cari.id} onClose={kapat} onSaved={kaydedildi} />}
