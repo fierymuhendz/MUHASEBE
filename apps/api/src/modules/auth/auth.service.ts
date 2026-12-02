@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import {
   epostaNormal,
+  girisEslesir,
   type GirisYanit,
   type Kullanici,
   type KullaniciOlusturIstek,
@@ -34,6 +35,12 @@ function hazirla(): Promise<void> {
 function disaAktar(k: KullaniciKayit): Kullanici {
   const { sifreOzet: _s, tokenSurum: _t, ...kullanici } = k;
   return kullanici;
+}
+
+/** Giriş için: tam e-posta ya da "@" öncesi kısım. Birden çok kullanıcıya uyuyorsa eşleşme yok sayılır. */
+function girisIcinBul(girdi: string): KullaniciKayit | undefined {
+  const uyanlar = [...kullanicilar.values()].filter((k) => girisEslesir(girdi, k.eposta));
+  return uyanlar.length === 1 ? uyanlar[0] : undefined;
 }
 
 function epostaIleBul(eposta: string): KullaniciKayit | undefined {
@@ -103,7 +110,7 @@ export const authService = {
     await hazirla();
     const anahtar = epostaNormal(eposta);
     kilitKontrol(anahtar);
-    const k = epostaIleBul(anahtar);
+    const k = girisIcinBul(anahtar);
     // Kullanıcı yoksa da özet hesaplanır ki yanıt süresi kullanıcı varlığını ele vermesin.
     const dogru = k ? await sifreDogrula(sifre, k.sifreOzet) : (await sifreOzetle(sifre), false);
     if (!k || !dogru) {

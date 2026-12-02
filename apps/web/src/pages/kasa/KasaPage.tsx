@@ -115,7 +115,7 @@ export function KasaPage() {
   const toplamGiris = gorunen.reduce((t, h) => t + h.giris, 0);
   const toplamCikis = gorunen.reduce((t, h) => t + h.cikis, 0);
 
-  const bakiye = hareketler.at(-1)?.bakiye ?? 0;
+  const bakiye = hareketler[hareketler.length - 1]?.bakiye ?? 0;
   const tumGiris = hareketler.reduce((t, h) => t + h.giris, 0);
   const tumCikis = hareketler.reduce((t, h) => t + h.cikis, 0);
   const bugun = new Date().toISOString().slice(0, 10);
@@ -361,7 +361,7 @@ export function KasaPage() {
                   <td className="px-3 py-3 text-right text-emerald-700 tabular-nums">{formatMoney(toplamGiris)}</td>
                   <td className="px-3 py-3 text-right text-rose-700 tabular-nums">{formatMoney(toplamCikis)}</td>
                   <td className="py-3 pr-4 text-right">
-                    <KasaTutar kurus={aralikta.at(-1)?.bakiye ?? devreden ?? 0} />
+                    <KasaTutar kurus={aralikta[aralikta.length - 1]?.bakiye ?? devreden ?? 0} />
                   </td>
                 </tr>
               </tfoot>

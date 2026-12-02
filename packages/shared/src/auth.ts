@@ -45,7 +45,17 @@ export interface KullaniciOlusturIstek {
   rol: KullaniciRol;
 }
 
-/** E-postayı karşılaştırma için normalleştirir. */
+/** E-postayı karşılaştırma için normalleştirir (baştaki/sondaki boşluk, büyük harf). */
 export function epostaNormal(eposta: string): string {
   return eposta.trim().toLocaleLowerCase('en-US');
+}
+
+/**
+ * Giriş ekranındaki girdi bu e-postaya mı ait? Tam e-posta ya da yalnızca "@" öncesi
+ * (ör. "admin") kabul edilir; mobil klavyelerde e-posta yazmak zahmetli olduğu için.
+ */
+export function girisEslesir(girdi: string, eposta: string): boolean {
+  const g = epostaNormal(girdi);
+  if (!g) return false;
+  return g.includes('@') ? g === eposta : eposta.split('@')[0] === g;
 }
