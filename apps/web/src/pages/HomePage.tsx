@@ -8,6 +8,7 @@ import {
   ArrowRightIcon,
   ArrowUpRightIcon,
   BankIcon,
+  BoxIcon,
   CashIcon,
   ChartIcon,
   ChequeIcon,
@@ -72,19 +73,21 @@ const MODULE_STYLE: Record<string, { icon: ComponentType<{ className?: string }>
   '/banka': { icon: BankIcon, gradient: 'from-sky-400 to-cyan-500', glow: 'group-hover:shadow-sky-500/20' },
   '/cek': { icon: ChequeIcon, gradient: 'from-violet-500 to-fuchsia-500', glow: 'group-hover:shadow-violet-500/20' },
   '/faturalar': { icon: InvoiceIcon, gradient: 'from-emerald-400 to-teal-500', glow: 'group-hover:shadow-emerald-500/20' },
+  '/stok': { icon: BoxIcon, gradient: 'from-lime-400 to-green-600', glow: 'group-hover:shadow-green-500/20' },
   '/raporlar': { icon: ChartIcon, gradient: 'from-rose-400 to-pink-500', glow: 'group-hover:shadow-rose-500/20' },
 };
 
 function ModuleGrid() {
   return (
-    <nav aria-label="Modüller" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    <nav aria-label="Modüller" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
       {MAIN_MODULES.map((m, i) => {
         const { icon: Icon, gradient, glow } = MODULE_STYLE[m.path] ?? MODULE_STYLE['/cari']!;
         return (
           <Link
             key={m.path}
             to={m.path}
-            className="login-enter group relative flex min-h-36 flex-col sm:min-h-44 overflow-hidden rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm transition duration-200 outline-none hover:-translate-y-1 hover:border-slate-300 hover:shadow-xl focus-visible:ring-4 focus-visible:ring-brand-500/25"
+            // Son kart (Raporlar) ızgaradaki boşluğu doldurmak için iki sütun kaplar.
+            className={`${i === MAIN_MODULES.length - 1 ? 'sm:col-span-2 ' : ''}login-enter group relative flex min-h-36 flex-col sm:min-h-44 overflow-hidden rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm transition duration-200 outline-none hover:-translate-y-1 hover:border-slate-300 hover:shadow-xl focus-visible:ring-4 focus-visible:ring-brand-500/25`}
             style={{ animationDelay: `${i * 50}ms` }}
           >
             {/* Köşedeki yumuşak renk lekesi */}
