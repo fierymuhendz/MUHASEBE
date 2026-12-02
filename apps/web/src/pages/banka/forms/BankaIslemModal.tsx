@@ -64,27 +64,40 @@ interface Props {
   bankaHesapId?: string;
   /** Cari kartından açıldığında sabit cari (havalede cari seçici gizlenir). */
   cariId?: string;
+  /** Düzenleme: mevcut işlemin değerleri (form dolu açılır). */
+  duzenle?: {
+    tarih: string;
+    belgeNo: string;
+    tutar: number;
+    aciklama: string;
+    kasaId?: string;
+    hedefBankaHesapId?: string;
+    cariId?: string;
+    masraf?: number;
+    bsmv: boolean;
+    masrafTuru?: BankaMasrafTuru;
+  };
   onClose: () => void;
   onSaved: (mesaj: string) => void;
 }
 
 /** Banka işlem fişi: para yatırma/çekme (kasa), virman, gelen/giden havale (cari), masraf/komisyon. */
-export function BankaIslemModal({ tur, bankaHesapId, cariId: sabitCariId, onClose, onSaved }: Props) {
+export function BankaIslemModal({ tur, bankaHesapId, cariId: sabitCariId, duzenle, onClose, onSaved }: Props) {
   const store = useCariStore();
   const hesaplar = store.bankaHesaplari.filter((b) => b.aktif);
   const ilkHesap = bankaHesapId ?? hesaplar[0]?.id ?? '';
   const kasalar = store.kasalar.filter((k) => k.aktif);
   const [hesapId, setHesapId] = useState(ilkHesap);
-  const [hedefId, setHedefId] = useState(() => hesaplar.find((b) => b.id !== ilkHesap)?.id ?? '');
-  const [kasaId, setKasaId] = useState(store.varsayilanKasa?.id ?? '');
-  const [cariId, setCariId] = useState<string | null>(sabitCariId ?? null);
-  const [masrafTuru, setMasrafTuru] = useState<BankaMasrafTuru>('havale-eft');
-  const [tarih, setTarih] = useState(bugunISO());
-  const [belgeNo, setBelgeNo] = useState(() => store.sonrakiBankaBelgeNo(tur));
-  const [tutar, setTutar] = useState<number | null>(null);
-  const [masraf, setMasraf] = useState<number | null>(null);
-  const [bsmv, setBsmv] = useState(true);
-  const [aciklama, setAciklama] = useState('');
+  const [hedefId, setHedefId] = useState(() => duzenle?.hedefBankaHesapId ?? hesaplar.find((b) => b.id !== ilkHesap)?.id ?? '');
+  const [kasaId, setKasaId] = useState(duzenle?.kasaId ?? store.varsayilanKasa?.id ?? '');
+  const [cariId, setCariId] = useState<string | null>(sabitCariId ?? duzenle?.cariId ?? null);
+  const [masrafTuru, setMasrafTuru] = useState<BankaMasrafTuru>(duzenle?.masrafTuru ?? 'havale-eft');
+  const [tarih, setTarih] = useState(duzenle?.tarih ?? bugunISO());
+  const [belgeNo, setBelgeNo] = useState(() => duzenle?.belgeNo ?? store.sonrakiBankaBelgeNo(tur));
+  const [tutar, setTutar] = useState<number | null>(duzenle?.tutar ?? null);
+  const [masraf, setMasraf] = useState<number | null>(duzenle?.masraf ?? null);
+  const [bsmv, setBsmv] = useState(duzenle?.bsmv ?? true);
+  const [aciklama, setAciklama] = useState(duzenle?.aciklama ?? '');
   const [denendi, setDenendi] = useState(false);
   const [kayitHatasi, setKayitHatasi] = useState('');
 
@@ -135,7 +148,7 @@ export function BankaIslemModal({ tur, bankaHesapId, cariId: sabitCariId, onClos
       setKayitHatasi(e instanceof Error ? e.message : String(e));
       return;
     }
-    onSaved(`${BASLIK[tur]} kaydedildi · ${formatMoney(t)}`);
+    onSaved(`${BASLIK[tur]} ${duzenle ? 'güncellendi' : 'kaydedildi'} · ${formatMoney(t)}`);
   }
 
   const hesapSecim = (deger: string, set: (v: string) => void, haric?: string) => (id: string) => (
@@ -163,7 +176,7 @@ export function BankaIslemModal({ tur, bankaHesapId, cariId: sabitCariId, onClos
       open
       onClose={onClose}
       size={havale || tur === 'masraf' ? 'lg' : 'md'}
-      title={BASLIK[tur]}
+      title={duzenle ? `${BASLIK[tur]} · düzenle` : BASLIK[tur]}
       subtitle={sabitCariId && cari ? `${cariAdi(cari)} · ${cari.kod} — ${ALT_BASLIK[tur]}` : ALT_BASLIK[tur]}
       icon={<BankaIslemSimge tur={SIMGE[tur]} className="size-10" />}
       footer={
@@ -172,7 +185,7 @@ export function BankaIslemModal({ tur, bankaHesapId, cariId: sabitCariId, onClos
           <Button variant="secondary" onClick={onClose}>
             Vazgeç
           </Button>
-          <Button onClick={kaydet}>{KAYDET[tur]}</Button>
+          <Button onClick={kaydet}>{duzenle ? 'Değişiklikleri kaydet' : KAYDET[tur]}</Button>
         </>
       }
     >

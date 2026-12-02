@@ -12,7 +12,13 @@ type Hesap = { id: string; ad: string };
 const hesaplarFn = (kasalar: Hesap[], bankalar: Hesap[], pos: Hesap[]) => (s: OdemeSekli): Hesap[] =>
   s === 'nakit' ? kasalar : s === 'banka' ? bankalar : pos;
 
-export function TahsilatOdemeModal({ tur, cari, onClose, onSaved }: IslemFormProps & { tur: 'tahsilat' | 'odeme' }) {
+export function TahsilatOdemeModal({
+  tur,
+  cari,
+  duzenle,
+  onClose,
+  onSaved,
+}: IslemFormProps & { tur: 'tahsilat' | 'odeme'; duzenle?: { tarih: string; belgeNo: string; odemeSekli: OdemeSekli; hesapId: string; tutar: number; aciklama: string } }) {
   const store = useCariStore();
   const kasalar = store.kasalar
     .filter((k) => k.aktif)
@@ -23,12 +29,12 @@ export function TahsilatOdemeModal({ tur, cari, onClose, onSaved }: IslemFormPro
     .sort((a, b) => Number(b.varsayilan) - Number(a.varsayilan))
     .map((b) => ({ id: b.id, ad: `${b.ad} · bakiye ${formatMoney(store.bankaBakiyesi(b.id))}` }));
   const hesaplar = hesaplarFn(kasalar, bankalar, store.posHesaplari);
-  const [tarih, setTarih] = useState(bugunISO());
-  const [belgeNo, setBelgeNo] = useState(() => store.sonrakiBelgeNo(tur));
-  const [sekil, setSekil] = useState<OdemeSekli>('nakit');
-  const [hesapId, setHesapId] = useState(hesaplar('nakit')[0]?.id ?? '');
-  const [tutar, setTutar] = useState<number | null>(null);
-  const [aciklama, setAciklama] = useState('');
+  const [tarih, setTarih] = useState(duzenle?.tarih ?? bugunISO());
+  const [belgeNo, setBelgeNo] = useState(() => duzenle?.belgeNo ?? store.sonrakiBelgeNo(tur));
+  const [sekil, setSekil] = useState<OdemeSekli>(duzenle?.odemeSekli ?? 'nakit');
+  const [hesapId, setHesapId] = useState(duzenle?.hesapId ?? hesaplar('nakit')[0]?.id ?? '');
+  const [tutar, setTutar] = useState<number | null>(duzenle?.tutar ?? null);
+  const [aciklama, setAciklama] = useState(duzenle?.aciklama ?? '');
   const [denendi, setDenendi] = useState(false);
   const [kayitHatasi, setKayitHatasi] = useState('');
 
@@ -49,7 +55,7 @@ export function TahsilatOdemeModal({ tur, cari, onClose, onSaved }: IslemFormPro
       setKayitHatasi(e instanceof Error ? e.message : String(e));
       return;
     }
-    onSaved(`${CARI_ISLEM_ETIKET[tur]} kaydedildi · ${formatMoney(tutar)}`);
+    onSaved(`${CARI_ISLEM_ETIKET[tur]} ${duzenle ? 'güncellendi' : 'kaydedildi'} · ${formatMoney(tutar)}`);
   }
 
   const tahsilat = tur === 'tahsilat';
@@ -57,7 +63,7 @@ export function TahsilatOdemeModal({ tur, cari, onClose, onSaved }: IslemFormPro
     <Modal
       open
       onClose={onClose}
-      title={CARI_ISLEM_ETIKET[tur]}
+      title={duzenle ? `${CARI_ISLEM_ETIKET[tur]} · düzenle` : CARI_ISLEM_ETIKET[tur]}
       subtitle={`${cariAdi(cari)} · ${cari.kod}`}
       icon={<IslemSimge tur={tur} className="size-10" />}
       footer={
@@ -65,7 +71,7 @@ export function TahsilatOdemeModal({ tur, cari, onClose, onSaved }: IslemFormPro
           <Button variant="secondary" onClick={onClose}>
             Vazgeç
           </Button>
-          <Button onClick={kaydet}>{tahsilat ? 'Tahsilatı kaydet' : 'Ödemeyi kaydet'}</Button>
+          <Button onClick={kaydet}>{duzenle ? 'Değişiklikleri kaydet' : tahsilat ? 'Tahsilatı kaydet' : 'Ödemeyi kaydet'}</Button>
         </>
       }
     >

@@ -74,35 +74,52 @@ interface Props {
   cari?: CariKart;
   onClose: () => void;
   onSaved: (mesaj: string, fatura: Fatura) => void;
+  /** Düzenleme: mevcut fatura (form dolu açılır). */
+  duzenle?: Fatura;
 }
+
+const sayiYaz = (n: number | undefined) => (n ? String(n).replace('.', ',') : '');
 
 /** Stok seçim listesindeki görünen metin. */
 const stokEtiket = (s: StokKart) => `${s.kod} · ${s.ad}`;
 
-export function FaturaModal({ tur: ilkTur, cari: sabitCari, onClose, onSaved }: Props) {
+export function FaturaModal({ tur: ilkTur, cari: sabitCari, duzenle, onClose, onSaved }: Props) {
   const store = useCariStore();
   const [tur, setTur] = useState<FaturaTuru>(ilkTur);
   const mustahsil = tur === 'mustahsil-makbuzu';
   const perakende = faturaPerakendeMi(tur);
-  const [cariId, setCariId] = useState<string | null>(sabitCari?.id ?? null);
+  const [cariId, setCariId] = useState<string | null>(sabitCari?.id ?? duzenle?.cariId ?? null);
   const cari = sabitCari ?? store.cariById(cariId ?? undefined);
-  const [cariSecAcik, setCariSecAcik] = useState(!sabitCari && !faturaPerakendeMi(ilkTur));
-  const [tahsilat, setTahsilat] = useState<Tahsilat>('pesin');
+  const [cariSecAcik, setCariSecAcik] = useState(!sabitCari && !duzenle && !faturaPerakendeMi(ilkTur));
+  const [tahsilat, setTahsilat] = useState<Tahsilat>(duzenle && faturaPerakendeMi(duzenle.tur) && !duzenle.kasaId ? 'acik' : 'pesin');
   const aktifKasalar = store.kasalar.filter((k) => k.aktif);
-  const [kasaId, setKasaId] = useState(store.varsayilanKasa?.id ?? '');
-  const [musteriAdi, setMusteriAdi] = useState('');
-  const [musteriVergiNo, setMusteriVergiNo] = useState('');
+  const [kasaId, setKasaId] = useState(duzenle?.kasaId ?? store.varsayilanKasa?.id ?? '');
+  const [musteriAdi, setMusteriAdi] = useState(duzenle?.musteriAdi ?? '');
+  const [musteriVergiNo, setMusteriVergiNo] = useState(duzenle?.musteriVergiNo ?? '');
   const pesin = perakende && tahsilat === 'pesin';
-  const [tarih, setTarih] = useState(bugunISO());
-  const [vadeTarihi, setVadeTarihi] = useState(gunEkle(bugunISO(), sabitCari?.vadeGun ?? 0));
+  const [tarih, setTarih] = useState(duzenle?.tarih ?? bugunISO());
+  const [vadeTarihi, setVadeTarihi] = useState(duzenle?.vadeTarihi ?? gunEkle(duzenle?.tarih ?? bugunISO(), sabitCari?.vadeGun ?? 0));
   const [kayitHatasi, setKayitHatasi] = useState('');
-  const [belgeNo, setBelgeNo] = useState(() => store.sonrakiBelgeNo(ilkTur));
-  const [belgeNoElle, setBelgeNoElle] = useState(false);
-  const [iadeFaturaNo, setIadeFaturaNo] = useState('');
-  const [aciklama, setAciklama] = useState('');
-  const [satirlar, setSatirlar] = useState<SatirForm[]>(() => [bosSatir(mustahsil ? 0 : 20)]);
-  const [stopajOrani, setStopajOrani] = useState(2);
-  const [sgkOrani, setSgkOrani] = useState('1');
+  const [belgeNo, setBelgeNo] = useState(() => duzenle?.belgeNo ?? store.sonrakiBelgeNo(ilkTur));
+  const [belgeNoElle, setBelgeNoElle] = useState(!!duzenle);
+  const [iadeFaturaNo, setIadeFaturaNo] = useState(duzenle?.iadeFaturaNo ?? '');
+  const [aciklama, setAciklama] = useState(duzenle?.aciklama ?? '');
+  const [satirlar, setSatirlar] = useState<SatirForm[]>(() =>
+    duzenle
+      ? duzenle.satirlar.map((s) => ({
+          key: satirKey++,
+          stokId: s.stokId,
+          aciklama: s.aciklama,
+          miktar: sayiYaz(s.miktar),
+          birim: s.birim,
+          birimFiyat: s.birimFiyat,
+          iskonto: sayiYaz(s.iskontoOrani),
+          kdvOrani: s.kdvOrani,
+        }))
+      : [bosSatir(mustahsil ? 0 : 20)],
+  );
+  const [stopajOrani, setStopajOrani] = useState(duzenle?.stopajOrani ?? 2);
+  const [sgkOrani, setSgkOrani] = useState(duzenle?.sgkKesintiOrani != null ? sayiYaz(duzenle.sgkKesintiOrani) || '0' : '1');
   const [denendi, setDenendi] = useState(false);
 
   const girisSatirlari: FaturaSatiri[] = useMemo(
@@ -217,7 +234,7 @@ export function FaturaModal({ tur: ilkTur, cari: sabitCari, onClose, onSaved }: 
       setKayitHatasi(e instanceof Error ? e.message : 'Fatura kaydedilemedi.');
       return;
     }
-    onSaved(`${CARI_ISLEM_ETIKET[tur]} kaydedildi · ${formatMoney(toplam.cariTutar)}`, fatura);
+    onSaved(`${CARI_ISLEM_ETIKET[tur]} ${duzenle ? 'güncellendi' : 'kaydedildi'} · ${formatMoney(toplam.cariTutar)}`, fatura);
   }
 
   const yon = CARI_ISLEM_YON[tur];
@@ -227,7 +244,7 @@ export function FaturaModal({ tur: ilkTur, cari: sabitCari, onClose, onSaved }: 
       open
       onClose={onClose}
       size="xl"
-      title={CARI_ISLEM_ETIKET[tur]}
+      title={duzenle ? `${CARI_ISLEM_ETIKET[tur]} · düzenle` : CARI_ISLEM_ETIKET[tur]}
       subtitle={cari ? `${cariAdi(cari)} · ${cari.kod}` : perakende ? musteriAdi.trim() || 'Perakende müşteri' : 'Cari seçilmedi'}
       icon={<IslemSimge tur={tur} className="size-10" />}
       footer={
@@ -236,7 +253,9 @@ export function FaturaModal({ tur: ilkTur, cari: sabitCari, onClose, onSaved }: 
           <Button variant="secondary" onClick={onClose}>
             Vazgeç
           </Button>
-          <Button onClick={kaydet}>Kaydet · {formatMoney(toplam.cariTutar)}</Button>
+          <Button onClick={kaydet}>
+            {duzenle ? 'Değişiklikleri kaydet' : 'Kaydet'} · {formatMoney(toplam.cariTutar)}
+          </Button>
         </>
       }
     >

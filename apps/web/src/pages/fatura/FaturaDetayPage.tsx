@@ -11,7 +11,7 @@ import {
 } from '@muhasebe/shared';
 import { Button, formatTarih } from '@/components/form';
 import { ArrowLeftIcon, BoxIcon, CashIcon, CheckIcon, InvoiceIcon, PrinterIcon, UsersIcon } from '@/components/icons';
-import { SilDugmesi } from '@/components/silme/SilmeProvider';
+import { DuzenleDugmesi, SilDugmesi } from '@/components/silme/SilmeProvider';
 import { useCariStore } from '@/data/cariStore';
 import { NotFoundPage } from '../NotFoundPage';
 import { CariAvatar, IslemSimge } from '../cari/cariUi';
@@ -63,7 +63,8 @@ export function FaturaDetayPage() {
           <ArrowLeftIcon className="size-4" />
           Faturalar
         </Link>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
+          <DuzenleDugmesi hedef={{ tur: 'islem', islemId: f.islemId }} />
           <SilDugmesi hedef={{ tur: 'islem', islemId: f.islemId }} onSilindi={() => navigate('/faturalar')} />
           <Button variant="secondary" onClick={() => window.print()}>
             <PrinterIcon className="size-4" />

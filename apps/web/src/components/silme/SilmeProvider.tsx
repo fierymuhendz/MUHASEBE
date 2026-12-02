@@ -6,17 +6,20 @@
  * ardından ayrıca onay alır. Silinen kayıtlar "Son Silinenler" sayfasından geri yüklenebilir.
  */
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type HTMLAttributes, type ReactNode, type TouchEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { formatMoney, type SilmeHedefi } from '@muhasebe/shared';
 import { useCariStore } from '@/data/cariStore';
 import { useAuth } from '@/auth/AuthContext';
 import { Modal } from '@/components/Modal';
 import { Button, Field, inputClass } from '@/components/form';
-import { TrashIcon } from '@/components/icons';
+import { CheckIcon, PencilIcon, TrashIcon } from '@/components/icons';
+import { DuzenlePenceresi, type Ekran } from './DuzenlePenceresi';
 
 interface SilmeSecenek {
   /** Silme tamamlanınca (ör. detay sayfasından listeye dönmek için). */
   onSilindi?: () => void;
+  /** Düzenleme kaydedilince (faturada güncel fatura ile). */
+  onDuzenlendi?: () => void;
 }
 
 interface SilmeCtx {
@@ -24,6 +27,8 @@ interface SilmeCtx {
   hedef(h: SilmeHedefi, secenek?: SilmeSecenek): HTMLAttributes<HTMLElement> & { 'data-silinebilir': '' };
   /** Silme penceresini doğrudan açar (ör. "Sil" düğmesi). */
   silmeyiAc(h: SilmeHedefi, secenek?: SilmeSecenek): void;
+  /** Kaydın düzenleme formunu doğrudan açar (ör. "Düzenle" düğmesi). */
+  duzenlemeyiAc(h: SilmeHedefi, secenek?: SilmeSecenek): void;
 }
 
 const Ctx = createContext<SilmeCtx | null>(null);
@@ -45,6 +50,15 @@ export function SilmeProvider({ children }: { children: ReactNode }) {
   const [menu, setMenu] = useState<(Acik & { x: number; y: number }) | null>(null);
   const [pencere, setPencere] = useState<Acik | null>(null);
   const [bildirim, setBildirim] = useState<{ id: string; baslik: string } | null>(null);
+  const [duzenle, setDuzenle] = useState<Acik | null>(null);
+  const [mesaj, setMesaj] = useState<string | null>(null);
+  const { pathname } = useLocation();
+  const ekran: Ekran = (['cari', 'kasa', 'banka', 'stok', 'cek'] as const).find((e) => pathname.startsWith(`/${e}`)) ?? (pathname.startsWith('/faturalar') ? 'fatura' : 'diger');
+  useEffect(() => {
+    if (!mesaj) return;
+    const t = setTimeout(() => setMesaj(null), 3500);
+    return () => clearTimeout(t);
+  }, [mesaj]);
   const zamanlayici = useRef<ReturnType<typeof setTimeout> | null>(null);
   const baslangic = useRef<{ x: number; y: number } | null>(null);
   const uzunBasildi = useRef(false);
@@ -101,12 +115,38 @@ export function SilmeProvider({ children }: { children: ReactNode }) {
 
   const bildirimiKapat = useCallback(() => setBildirim(null), []);
   const menuyuKapat = useCallback(() => setMenu(null), []);
-  const deger = useMemo(() => ({ hedef, silmeyiAc }), [hedef, silmeyiAc]);
+  const duzenlemeyiAc = useCallback((h: SilmeHedefi, secenek?: SilmeSecenek) => {
+    setMenu(null);
+    setDuzenle({ hedef: h, secenek });
+  }, []);
+  const deger = useMemo(() => ({ hedef, silmeyiAc, duzenlemeyiAc }), [hedef, silmeyiAc, duzenlemeyiAc]);
 
   return (
     <Ctx.Provider value={deger}>
       {children}
-      {menu && <BaglamMenusu {...menu} onKapat={menuyuKapat} onSil={() => silmeyiAc(menu.hedef, menu.secenek)} />}
+      {menu && (
+        <BaglamMenusu {...menu} onKapat={menuyuKapat} onSil={() => silmeyiAc(menu.hedef, menu.secenek)} onDuzenle={() => duzenlemeyiAc(menu.hedef, menu.secenek)} />
+      )}
+      {duzenle && (
+        <DuzenlePenceresi
+          hedef={duzenle.hedef}
+          ekran={ekran}
+          onClose={() => setDuzenle(null)}
+          onSaved={(m) => {
+            setDuzenle(null);
+            setMesaj(m);
+            duzenle.secenek?.onDuzenlendi?.();
+          }}
+        />
+      )}
+      {mesaj && (
+        <div role="status" className="login-enter fixed bottom-5 left-1/2 z-[60] flex -translate-x-1/2 items-center gap-2 rounded-full bg-slate-900 px-4 py-2.5 text-sm font-medium text-white shadow-xl print:hidden">
+          <span className="grid size-5 place-items-center rounded-full bg-emerald-500">
+            <CheckIcon className="size-3.5" />
+          </span>
+          {mesaj}
+        </div>
+      )}
       {pencere && (
         <SilmePenceresi
           {...pencere}
@@ -125,7 +165,7 @@ export function SilmeProvider({ children }: { children: ReactNode }) {
 
 /* ------------------------------------------------------------------ */
 
-function BaglamMenusu({ hedef, x, y, onKapat, onSil }: Acik & { x: number; y: number; onKapat: () => void; onSil: () => void }) {
+function BaglamMenusu({ hedef, x, y, onKapat, onSil, onDuzenle }: Acik & { x: number; y: number; onKapat: () => void; onSil: () => void; onDuzenle: () => void }) {
   const store = useCariStore();
   const ref = useRef<HTMLDivElement>(null);
   const [konum, setKonum] = useState({ left: x, top: y });
@@ -177,6 +217,10 @@ function BaglamMenusu({ hedef, x, y, onKapat, onSil }: Acik & { x: number; y: nu
         <p className="truncate text-xs font-semibold text-slate-700">{plan.baslik}</p>
         {plan.ozet && <p className="truncate text-xs text-slate-400">{plan.ozet}</p>}
       </div>
+      <button type="button" role="menuitem" onClick={onDuzenle} className="flex w-full items-center gap-2 px-3 py-2.5 text-left font-medium text-slate-700 hover:bg-slate-50">
+        <PencilIcon className="size-4" />
+        Düzenle…
+      </button>
       <button type="button" role="menuitem" onClick={onSil} className="flex w-full items-center gap-2 px-3 py-2.5 text-left font-medium text-rose-600 hover:bg-rose-50">
         <TrashIcon className="size-4" />
         Sil…
@@ -356,6 +400,17 @@ export function SilDugmesi({ hedef, onSilindi, className = '', etiket = 'Sil' }:
   return (
     <Button variant="secondary" className={`text-rose-600 hover:bg-rose-50 ${className}`} onClick={() => silmeyiAc(hedef, { onSilindi })}>
       <TrashIcon className="size-4" />
+      {etiket}
+    </Button>
+  );
+}
+
+/** Detay sayfaları için görünür "Düzenle" düğmesi. */
+export function DuzenleDugmesi({ hedef, onDuzenlendi, className = '', etiket = 'Düzenle' }: { hedef: SilmeHedefi; onDuzenlendi?: () => void; className?: string; etiket?: string }) {
+  const { duzenlemeyiAc } = useSilme();
+  return (
+    <Button variant="secondary" className={className} onClick={() => duzenlemeyiAc(hedef, { onDuzenlendi })}>
+      <PencilIcon className="size-4" />
       {etiket}
     </Button>
   );
