@@ -3,9 +3,13 @@ import { NavLink, Outlet } from 'react-router-dom';
 import { NAVIGATION } from '@/navigation';
 import { ApiStatus } from '@/components/ApiStatus';
 import { Brand } from '@/components/Brand';
+import { useAuth } from '@/auth/AuthContext';
+import { KullaniciMenu, SifreUyarisi } from '@/auth/OturumParcalari';
 
 export function AppLayout() {
   const [open, setOpen] = useState(false);
+  const { kullanici } = useAuth();
+  const yonetici = kullanici?.rol === 'admin';
 
   return (
     <div className="flex h-full">
@@ -24,7 +28,7 @@ export function AppLayout() {
           {NAVIGATION.map((group) => (
             <div key={group.title} className="mb-4">
               <p className="px-3 pb-1 text-xs font-semibold tracking-wide text-slate-400 uppercase">{group.title}</p>
-              {group.items.map((item) => (
+              {group.items.filter((item) => !item.adminOnly || yonetici).map((item) => (
                 <NavLink
                   key={item.path}
                   to={item.path}
@@ -55,15 +59,16 @@ export function AppLayout() {
           >
             ☰
           </button>
-          <div className="text-sm text-slate-500">Demo Firma A.Ş. · 2026 Dönemi</div>
+          <div className="hidden text-sm text-slate-500 sm:block">Demo Firma A.Ş. · 2026 Dönemi</div>
           <div className="flex items-center gap-3">
-            <ApiStatus />
-            <NavLink to="/giris" className="text-sm text-slate-600 hover:text-slate-900">
-              Çıkış
-            </NavLink>
+            <span className="hidden sm:block">
+              <ApiStatus />
+            </span>
+            <KullaniciMenu />
           </div>
         </header>
         <main className="flex-1 overflow-y-auto p-4 lg:p-8 print:overflow-visible print:p-0">
+          <SifreUyarisi className="mb-4" />
           <Outlet />
         </main>
       </div>

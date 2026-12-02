@@ -67,6 +67,8 @@ docker compose up -d # PostgreSQL (backend aşamasında)
 | Sayfa | Rota | API |
 | --- | --- | --- |
 | Giriş | `/giris` | `/api/auth` |
+| Hesabım (şifre değiştirme) | `/hesap` | `/api/auth/sifre-degistir` |
+| Kullanıcılar (yönetici) | `/kullanicilar` | `/api/auth/kullanicilar` |
 | Ana Ekran (özet şeridi + modül kartları) | `/` | `/api/raporlar` |
 | Cari Hesaplar | `/cari` | `/api/cari` |
 | Kasa | `/kasa` | `/api/kasa-banka` |
@@ -81,5 +83,30 @@ docker compose up -d # PostgreSQL (backend aşamasında)
 
 Ana ekranda yan menü yoktur; modül sayfaları modüller arası geçiş için yan menülü düzende açılır.
 
-Şu an sadece `/api/health` çalışır; diğer modüller `501 NOT_IMPLEMENTED` döner.
+Şu an `/api/health` ve `/api/auth` çalışır; diğer modüller oturum ister ve `501 NOT_IMPLEMENTED` döner.
+
+## Giriş ve kullanıcılar
+
+Kayıt ekranı yoktur; kullanıcıları yönetici **Kullanıcılar** sayfasından ekler. API ilk açılışta bir yönetici hesabı oluşturur:
+
+| E-posta | Şifre |
+| --- | --- |
+| `admin@muhasebe.local` | `123456` |
+
+> ⚠️ `123456` yalnızca test içindir. Üretimde `ADMIN_EPOSTA`, `ADMIN_SIFRE` ve en az 32 karakterlik `AUTH_SECRET`
+> ortam değişkenlerini tanımlayın ve ilk girişte şifreyi **Hesabım** sayfasından değiştirin. Varsayılan/geçici şifreyle
+> giriş yapan kullanıcıya her sayfada uyarı gösterilir. Kullanıcılar şimdilik bellekte tutulur (API yeniden başlayınca
+> yönetici dışındakiler sıfırlanır); veritabanı aşamasında kalıcı olacak.
+
+- Şifreler `scrypt` (tuzlu) ile özetlenir, oturum HMAC-SHA256 imzalı JWT ile tutulur (`Authorization: Bearer`).
+- Şifre değişince eski tokenlar geçersiz olur. Art arda 5 hatalı denemede hesap 1 dakika kilitlenir.
+
+### Herkese açık demo (GitHub Pages)
+
+`.github/workflows/demo-pages.yml`, web uygulamasını **sunucusuz demo modunda** (`VITE_DEMO_AUTH=true`) derleyip
+`gh-pages` dalına yayınlar. İlk seferde bir kez **Settings → Pages → Source: Deploy from a branch → `gh-pages` / (root)**
+seçilmelidir. Adres: `https://<kullanıcı>.github.io/MUHASEBE/`.
+
+Demo modunda backend yoktur: kullanıcılar ve şifre değişiklikleri yalnızca o tarayıcının `localStorage`'ında tutulur
+(PBKDF2 özetli). Bu mod gerçek güvenlik sağlamaz; yalnızca arayüzü denemek içindir.
 Geliştirme sırası için [docs/YOL_HARITASI.md](docs/YOL_HARITASI.md) dosyasına bakın.

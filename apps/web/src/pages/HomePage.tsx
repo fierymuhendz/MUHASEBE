@@ -13,13 +13,14 @@ import {
   ChartIcon,
   ChequeIcon,
   InvoiceIcon,
-  LogoutIcon,
   SettingsIcon,
   UsersIcon,
 } from '@/components/icons';
 import { MODULE_STATS, SUMMARY, type SummaryFigure } from '@/data/sampleData';
 import { useCariStore } from '@/data/cariStore';
 import { MAIN_MODULES } from '@/navigation';
+import { useAuth } from '@/auth/AuthContext';
+import { KullaniciMenu, SifreUyarisi } from '@/auth/OturumParcalari';
 
 /* ------------------------------------------------------------------ */
 /* Özet şeridi                                                          */
@@ -139,6 +140,8 @@ function greeting(date: Date) {
 export function HomePage() {
   const now = new Date();
   const today = new Intl.DateTimeFormat('tr-TR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(now);
+  const { kullanici } = useAuth();
+  const ad = kullanici?.adSoyad.split(/\s+/)[0];
 
   return (
     <div className="relative min-h-full overflow-hidden bg-slate-50">
@@ -161,22 +164,17 @@ export function HomePage() {
             >
               <SettingsIcon className="size-5" />
             </Link>
-            <Link
-              to="/giris"
-              className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-            >
-              <LogoutIcon className="size-4" />
-              <span className="hidden sm:inline">Çıkış</span>
-            </Link>
+            <KullaniciMenu />
           </div>
         </div>
       </header>
 
       <main className="relative z-10 mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
+        <SifreUyarisi className="mb-4" />
         <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
           <div>
             <p className="text-sm text-slate-500 first-letter:uppercase">{today}</p>
-            <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{greeting(now)} 👋</h1>
+            <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{greeting(now)}{ad ? `, ${ad}` : ''} 👋</h1>
           </div>
           <p className="text-xs text-slate-400">Örnek veriler gösteriliyor</p>
         </div>

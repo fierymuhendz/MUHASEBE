@@ -7,6 +7,8 @@ export interface NavItem {
   label: string;
   icon: string;
   description: string;
+  /** Yalnızca yöneticilere gösterilir. */
+  adminOnly?: boolean;
 }
 
 export interface NavGroup {
@@ -39,7 +41,9 @@ export const NAVIGATION: NavGroup[] = [
     items: [
       { path: '/hesap-plani', label: 'Hesap Planı', icon: '📚', description: 'Tekdüzen hesap planı' },
       { path: '/yevmiye', label: 'Yevmiye Fişleri', icon: '📒', description: 'Mahsup, tahsil ve tediye fişleri' },
-      { path: '/ayarlar', label: 'Ayarlar', icon: '⚙️', description: 'Firma bilgileri, kullanıcılar, dönemler' },
+      { path: '/kullanicilar', label: 'Kullanıcılar', icon: '👤', description: 'Kullanıcı ekleme ve silme (yönetici)', adminOnly: true },
+      { path: '/hesap', label: 'Hesabım', icon: '🔑', description: 'Profil ve şifre değiştirme' },
+      { path: '/ayarlar', label: 'Ayarlar', icon: '⚙️', description: 'Firma bilgileri, dönemler' },
     ],
   },
 ];
