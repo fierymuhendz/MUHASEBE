@@ -15,10 +15,12 @@ import { StokPage } from './pages/stok/StokPage';
 import { CekPage } from './pages/cek/CekPage';
 import { FaturaDetayPage } from './pages/fatura/FaturaDetayPage';
 import { FaturaListPage } from './pages/fatura/FaturaListPage';
+import { RaporlarPage } from './pages/rapor/RaporlarPage';
+import { RaporPage } from './pages/rapor/RaporPage';
 
-// Henüz geliştirilmemiş sayfalar (Raporlar ve diğerleri)
+// Henüz geliştirilmemiş sayfalar (Hesap planı, yevmiye, ayarlar)
 // yer tutucu ile açılır. Her sayfa geliştirildikçe buradaki eşleme gerçek bileşenle değiştirilecek.
-const GERCEK_SAYFALAR = new Set(['/', '/cari', '/kasa', '/banka', '/stok', '/cek', '/faturalar']);
+const GERCEK_SAYFALAR = new Set(['/', '/cari', '/kasa', '/banka', '/stok', '/cek', '/faturalar', '/raporlar']);
 const placeholderRoutes = ALL_NAV_ITEMS.filter((item) => !GERCEK_SAYFALAR.has(item.path)).map((item) => ({
   path: item.path.slice(1),
   element: <PlaceholderPage item={item} />,
@@ -44,6 +46,8 @@ export const router = createBrowserRouter([
       { path: 'cek', element: <CekPage /> },
       { path: 'faturalar', element: <FaturaListPage /> },
       { path: 'faturalar/:id', element: <FaturaDetayPage /> },
+      { path: 'raporlar', element: <RaporlarPage /> },
+      { path: 'raporlar/:id', element: <RaporPage /> },
       ...placeholderRoutes,
       { path: '*', element: <NotFoundPage /> },
     ],
