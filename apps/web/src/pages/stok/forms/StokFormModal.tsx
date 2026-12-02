@@ -2,11 +2,12 @@ import { useState } from 'react';
 import { KDV_ORANLARI, STOK_TDHP, STOK_TURLERI, STOK_TUR_ETIKET, formatMoney, type StokKart, type StokTur } from '@muhasebe/shared';
 import { Modal } from '@/components/Modal';
 import { MoneyInput } from '@/components/MoneyInput';
-import { Button, Field, bugunISO, inputClass } from '@/components/form';
+import { Button, Field, inputClass } from '@/components/form';
 import { BoxIcon } from '@/components/icons';
 import { BIRIMLER } from '@/data/cariData';
 import { useCariStore } from '@/data/cariStore';
 import { STOK_TUR_STIL, parseMiktar } from '../stokUi';
+import { islemTarihi, yilAraligi } from '@/data/calismaYili';
 
 interface Props {
   open: boolean;
@@ -34,7 +35,7 @@ function StokFormInner({ onClose, stok, onSaved }: Props) {
     kritik: stok?.kritikSeviye?.toString().replace('.', ',') ?? '',
     aciklama: stok?.aciklama ?? '',
     acilisMiktari: '',
-    acilisTarihi: bugunISO(),
+    acilisTarihi: islemTarihi(),
   });
   const [kdv, setKdv] = useState(stok?.kdvOrani ?? 20);
   const [alis, setAlis] = useState<number | null>(stok?.alisFiyati ?? null);
@@ -214,7 +215,7 @@ function StokFormInner({ onClose, stok, onSaved }: Props) {
               <Field label="Birim maliyet" hint="Boşsa alış fiyatı">
                 {(id) => <MoneyInput id={id} value={acilisMaliyeti} onChange={setAcilisMaliyeti} />}
               </Field>
-              <Field label="Tarih">{(id) => <input id={id} type="date" className={inputClass} value={f.acilisTarihi} onChange={set('acilisTarihi')} />}</Field>
+              <Field label="Tarih">{(id) => <input id={id} type="date" className={inputClass} {...yilAraligi()} value={f.acilisTarihi} onChange={set('acilisTarihi')} />}</Field>
               <div className="flex flex-col justify-end pb-2 text-right">
                 <p className="text-[11px] text-slate-500">Açılış değeri</p>
                 <p className="font-semibold text-slate-900 tabular-nums">{formatMoney(acilisTutar)}</p>

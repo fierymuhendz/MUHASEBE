@@ -2,11 +2,12 @@ import { useState } from 'react';
 import { CARI_ISLEM_ETIKET, ODEME_SEKLI_ETIKET, formatMoney, type OdemeSekli } from '@muhasebe/shared';
 import { Modal } from '@/components/Modal';
 import { MoneyInput } from '@/components/MoneyInput';
-import { Button, Field, bugunISO, inputClass } from '@/components/form';
+import { Button, Field, inputClass } from '@/components/form';
 import { useCariStore } from '@/data/cariStore';
 import { useBelgeAlani } from '@/components/belge/belgeAlani';
 import { IslemSimge, cariAdi } from '../cariUi';
 import { BakiyeEtkisi, Segment, type IslemFormProps } from './ortak';
+import { islemTarihi, yilAraligi } from '@/data/calismaYili';
 
 type Hesap = { id: string; ad: string };
 /** Nakitte aktif kasalar, bankada aktif banka hesapları (varsayılan önce), kredi kartında POS hesapları. */
@@ -30,7 +31,7 @@ export function TahsilatOdemeModal({
     .sort((a, b) => Number(b.varsayilan) - Number(a.varsayilan))
     .map((b) => ({ id: b.id, ad: `${b.ad} · bakiye ${formatMoney(store.bankaBakiyesi(b.id))}` }));
   const hesaplar = hesaplarFn(kasalar, bankalar, store.posHesaplari);
-  const [tarih, setTarih] = useState(duzenle?.tarih ?? bugunISO());
+  const [tarih, setTarih] = useState(duzenle?.tarih ?? islemTarihi());
   const [belgeNo, setBelgeNo] = useState(() => duzenle?.belgeNo ?? store.sonrakiBelgeNo(tur));
   const [sekil, setSekil] = useState<OdemeSekli>(duzenle?.odemeSekli ?? 'nakit');
   const [hesapId, setHesapId] = useState(duzenle?.hesapId ?? hesaplar('nakit')[0]?.id ?? '');
@@ -80,7 +81,7 @@ export function TahsilatOdemeModal({
       <div className="space-y-4">
         <div className="grid grid-cols-2 gap-3">
           <Field label="Tarih" required>
-            {(id) => <input id={id} type="date" className={inputClass} value={tarih} onChange={(e) => setTarih(e.target.value)} />}
+            {(id) => <input id={id} type="date" className={inputClass} {...yilAraligi()} value={tarih} onChange={(e) => setTarih(e.target.value)} />}
           </Field>
           <Field label="Belge no" required>
             {(id) => <input id={id} className={`${inputClass} font-mono`} value={belgeNo} onChange={(e) => setBelgeNo(e.target.value)} />}

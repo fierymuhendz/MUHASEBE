@@ -5,6 +5,7 @@ import { ApiStatus } from '@/components/ApiStatus';
 import { Brand } from '@/components/Brand';
 import { useAuth } from '@/auth/AuthContext';
 import { KullaniciMenu, SifreUyarisi } from '@/auth/OturumParcalari';
+import { CalismaYiliRozeti } from '@/components/devir/CalismaYiliRozeti';
 import { SilmeProvider } from '@/components/silme/SilmeProvider';
 
 export function AppLayout() {
@@ -61,7 +62,7 @@ export function AppLayout() {
             >
               ☰
             </button>
-            <div className="hidden text-sm text-slate-500 sm:block">Demo Firma A.Ş. · 2026 Dönemi</div>
+            <CalismaYiliRozeti className="mr-auto lg:mr-0" />
             <div className="flex items-center gap-3">
               <span className="hidden sm:block">
                 <ApiStatus />

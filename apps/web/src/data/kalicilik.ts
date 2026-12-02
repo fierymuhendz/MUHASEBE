@@ -5,10 +5,13 @@
  * kayıtlar korunur. Depo şeması değişirse veriyi silmeyin; `SURUM`'u bir artırıp `TASIMALAR`'a
  * eski sürümden yenisine dönüştüren bir adım ekleyin. Yeni eklenen dizi alanları otomatik boş başlar.
  */
+import type { State } from './cariStore';
+import { donemlereAyir } from './donemler';
 
 /** Saklanan verinin şema sürümü. Şema değişince artırın ve TASIMALAR'a adım ekleyin. */
-export const SURUM = 2;
+export const SURUM = 3;
 const ANAHTAR = 'muhasebe.demo.veri';
+
 
 interface Kayit<T> {
   surum: number;
@@ -17,6 +20,9 @@ interface Kayit<T> {
 }
 
 type Tasima = (veri: Record<string, unknown>) => Record<string, unknown>;
+
+/** Yıllara ayırırken eksik dizi alanlarını boş dizi kabul eder (eski sürümlerde olmayan alanlar). */
+const DIZI_ALANLARI = ['cariler', 'hareketler', 'cekler', 'kasalar', 'kasaHareketleri', 'bankaHesaplari', 'bankaHareketleri', 'stoklar', 'stokHareketleri', 'faturalar', 'silinenler', 'belgeler', 'faturaOdemeleri', 'devredenFaturalar', 'devirler'];
 
 /**
  * TASIMALAR[n]: sürüm n verisini sürüm n+1'e çevirir.
@@ -39,7 +45,27 @@ const TASIMALAR: Record<number, Tasima> = {
         })
       : v.faturalar,
   }),
+  /**
+   * 2 → 3 (çalışma yılları): tek depo `{ yillar: { [yil]: depo } }` biçimine geçer. Kayıtlar tarihlerine göre
+   * yıllara dağıtılır (genelde hepsi tek yıl, ör. 2026); hiçbir kayıt silinmez (bkz. `donemlereAyir`).
+   */
+  3: (v) => {
+    const tam: Record<string, unknown> = { ...v };
+    for (const k of DIZI_ALANLARI) if (!Array.isArray(tam[k])) tam[k] = [];
+    return { yillar: donemlereAyir(tam as unknown as State, new Date().getFullYear()) };
+  },
 };
+
+/** Saklı bir yılın verisini varsayılanla birleştirir: yeni eklenen alanlar varsayılandan (boş) gelir. */
+export function durumTamamla<T extends object>(varsayilan: T, veri: Record<string, unknown> | undefined): T {
+  const sonuc = { ...varsayilan } as Record<string, unknown>;
+  for (const [k, v] of Object.entries(veri ?? {})) {
+    // Varsayılanda dizi olan alanlar saklı veride de dizi olmalı; değilse varsayılan kalır.
+    const beklenen = (varsayilan as Record<string, unknown>)[k];
+    if (beklenen === undefined || Array.isArray(beklenen) === Array.isArray(v)) sonuc[k] = v;
+  }
+  return sonuc as T;
+}
 
 /**
  * Saklı veriyi okur, gerekirse taşır ve `varsayilan` ile birleştirir (yeni alanlar varsayılandan gelir).
@@ -56,17 +82,19 @@ export function veriOku<T extends object>(varsayilan: T): T {
   try {
     const kayit = JSON.parse(ham) as Kayit<Record<string, unknown>>;
     let veri = kayit.veri;
+    if (kayit.surum < SURUM) {
+      // Şema taşımasından önce eski biçimin bir kopyası saklanır (eski sürüm açık kalmış bir sekme yazsa da kayıp olmaz).
+      try {
+        localStorage.setItem(`${ANAHTAR}.yedek-surum${kayit.surum}`, ham);
+      } catch {
+        /* yer yoksa yedek alınamaz */
+      }
+    }
     for (let s = kayit.surum; s < SURUM; s++) {
       const adim = TASIMALAR[s + 1];
       if (adim) veri = adim(veri);
     }
-    const sonuc = { ...varsayilan } as Record<string, unknown>;
-    for (const [k, v] of Object.entries(veri)) {
-      // Varsayılanda dizi olan alanlar saklı veride de dizi olmalı; değilse varsayılan kalır.
-      const beklenen = (varsayilan as Record<string, unknown>)[k];
-      if (beklenen === undefined || Array.isArray(beklenen) === Array.isArray(v)) sonuc[k] = v;
-    }
-    return sonuc as T;
+    return durumTamamla(varsayilan, veri);
   } catch (e) {
     console.error('Saklı veri okunamadı; yedeği alınıp boş veriyle devam ediliyor', e);
     try {

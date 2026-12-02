@@ -240,3 +240,17 @@ export const ChevronRightIcon = ({ className }: IconProps) => (
     <path d="m9 6 6 6-6 6" />
   </svg>
 );
+
+export const CalendarIcon = ({ className }: IconProps) => (
+  <svg {...base} className={className}>
+    <rect x="3" y="4.5" width="18" height="16" rx="2.5" />
+    <path d="M3 9.5h18M8 2.5v4M16 2.5v4" />
+  </svg>
+);
+
+/** Devir: bir yıldan diğerine aktarma. */
+export const TransferIcon = ({ className }: IconProps) => (
+  <svg {...base} className={className}>
+    <path d="M4 8h13l-3.5-3.5M20 16H7l3.5 3.5" />
+  </svg>
+);

@@ -8,7 +8,7 @@
  * API bağlandığında
  * aynı giriş tipleri (`@muhasebe/shared`) istek gövdesi olarak gönderilecek.
  */
-import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   BANKA_ISLEM_ETIKET,
   BANKA_ISLEM_YON,
@@ -78,7 +78,9 @@ import { ORNEK_CARILER, ORNEK_CEKLER, ORNEK_HAREKETLER, POS_HESAPLARI } from './
 import { ORNEK_FATURALAR, PERAKENDE_CARI_HAREKETLERI, PERAKENDE_KASA_HAREKETLERI, PERAKENDE_STOK_HAREKETLERI } from './faturaData';
 import { ORNEK_KASALAR, ORNEK_KASA_HAREKETLERI } from './kasaData';
 import { ORNEK_STOKLAR, ORNEK_STOK_HAREKETLERI } from './stokData';
-import { veriOku, veriYaz } from './kalicilik';
+import { durumTamamla, veriOku, veriYaz } from './kalicilik';
+import { aktifYil, aktifYilAyarla, yilDisiHatasi } from './calismaYili';
+import { devirUygula, donemlereAyir, yeniYilDurumu, type DevirKaydi, type DevirSecimi, type Donemler } from './donemler';
 import { belgeSilmePlani, geriYuklemeEngeli, hedefIslemId, silmePlaniOlustur, sonBakiyeEngeli } from './silme';
 
 export interface State {
@@ -99,6 +101,10 @@ export interface State {
   belgeler: BelgeKaydi[];
   /** Vade takibi: faturalara düşülen ödeme işaretleri (kısmi/tam). Hareket oluşturmaz; `faturaId` ile bağlı. */
   faturaOdemeleri: FaturaOdemeIsareti[];
+  /** Önceki çalışma yılından devredilen vadeli / açık hesap faturalar (yalnızca vade takibi; hareket yok). */
+  devredenFaturalar: Fatura[];
+  /** Bu yıla yapılan devirlerin özeti (tekrar devirde önceki devir bulunur). */
+  devirler: DevirKaydi[];
 }
 
 export type Action =
@@ -272,6 +278,34 @@ export const BELGE_ONEK: Record<CariIslemTuru, string> = {
 const cariAdiKisa = (c: Pick<CariKart, 'ad' | 'soyad'>) => (c.soyad ? `${c.ad} ${c.soyad}` : c.ad);
 
 let seq = 0;
+/** İşlem tarihi seçili çalışma yılının dışındaysa hata fırlatır (vade tarihleri kontrol edilmez). */
+function yilKontrol(tarih: string | undefined) {
+  const h = yilDisiHatasi(tarih);
+  if (h) throw new Error(h);
+}
+
+/** Bir aksiyonun yazdığı işlem tarihleri (çek ve fatura vadeleri hariç). */
+function aksiyonTarihleri(a: Action): string[] {
+  switch (a.type) {
+    case 'toplu':
+      return [
+        ...(a.hareketler ?? []).map((x) => x.tarih),
+        ...(a.kasaHareketleri ?? []).map((x) => x.tarih),
+        ...(a.bankaHareketleri ?? []).map((x) => x.tarih),
+        ...(a.stokHareketleri ?? []).map((x) => x.tarih),
+        ...(a.fatura ? [a.fatura.tarih] : []),
+      ];
+    case 'hareket-ekle':
+      return a.hareketler.map((x) => x.tarih);
+    case 'odeme-isaretle':
+      return [a.isaret.tarih];
+    case 'duzenle':
+      return a.aksiyonlar.flatMap(aksiyonTarihleri);
+    default:
+      return [];
+  }
+}
+
 const yeniId = (p: string) => `${p}-${Date.now().toString(36)}-${(seq++).toString(36)}`;
 
 /** Tek ayaklı hareket (yönü işlem türünden gelir). */
@@ -299,7 +333,7 @@ function tekAyak(
 
 /**
  * VITE_BOS_VERI=true ise (test/demo yayını) uygulama örnek veriler olmadan açılır ve girilen veriler tarayıcıda
- * kalıcı saklanır. İlk açılışta yalnızca varsayılan "Merkez Kasa" (bakiyesiz) vardır.
+ * kalıcı saklanır (her çalışma yılı ayrı). İlk açılışta yalnızca varsayılan "Merkez Kasa" (bakiyesiz) vardır.
  */
 export const BOS_VERI = import.meta.env.VITE_BOS_VERI === 'true';
 
@@ -321,6 +355,8 @@ const ORNEK_DURUM: State = {
   silinenler: [],
   belgeler: [],
   faturaOdemeleri: [],
+  devredenFaturalar: [],
+  devirler: [],
 };
 
 const BOS_DURUM: State = {
@@ -337,6 +373,8 @@ const BOS_DURUM: State = {
   silinenler: [],
   belgeler: [],
   faturaOdemeleri: [],
+  devredenFaturalar: [],
+  devirler: [],
 };
 
 /** Depo arayüzü: verilen duruma göre okuma yardımcıları ve kayıt fonksiyonları (yazmalar `dispatch` ile). */
@@ -368,6 +406,7 @@ function apiOlustur(state: State, dispatch: (a: Action) => void) {
       if (!(g.tutar > 0)) throw new Error('Tutar sıfırdan büyük olmalı.');
       if (!g.belgeNo.trim()) throw new Error('Fiş no zorunlu.');
       if (!/^\d{4}-\d{2}-\d{2}$/.test(g.tarih)) throw new Error('Geçerli bir tarih girin.');
+      yilKontrol(g.tarih);
     };
 
     const kasaById = (id: string | undefined) => state.kasalar.find((k) => k.id === id);
@@ -539,6 +578,7 @@ function apiOlustur(state: State, dispatch: (a: Action) => void) {
       },
 
       kasaKaydet(g: KasaGirisi) {
+        if (g.acilisBakiyesi && g.acilisBakiyesi > 0) yilKontrol(g.acilisTarihi);
         if (!g.ad.trim()) throw new Error('Kasa adı zorunlu.');
         if (state.kasalar.some((k) => k.kod === g.kod)) throw new Error('Bu kasa kodu zaten kullanılıyor.');
         const kasa: Kasa = {
@@ -626,6 +666,7 @@ function apiOlustur(state: State, dispatch: (a: Action) => void) {
       },
 
       bankaHesabiKaydet(g: BankaHesabiGirisi) {
+        if (g.acilisBakiyesi && g.acilisBakiyesi > 0) yilKontrol(g.acilisTarihi);
         if (!g.banka.trim()) throw new Error('Banka adı zorunlu.');
         if (!ibanGecerli(g.iban)) throw new Error('Geçerli bir TR IBAN girin (TR + 24 hane).');
         if (state.bankaHesaplari.some((b) => b.kod === g.kod)) throw new Error('Bu hesap kodu zaten kullanılıyor.');
@@ -869,15 +910,16 @@ function apiOlustur(state: State, dispatch: (a: Action) => void) {
         });
         return fatura;
       },
-      faturaById: (id: string | undefined) => state.faturalar.find((f) => f.id === id),
+      /** Fatura (bu yılın faturası ya da önceki yıldan devreden vade takibi kopyası — `devirYili` dolu). */
+      faturaById: (id: string | undefined) => state.faturalar.find((f) => f.id === id) ?? state.devredenFaturalar.find((f) => f.id === id),
 
       /* ------------------------- Vade takibi -------------------------- */
       faturaOdemeleri: state.faturaOdemeleri,
       /** Takipteki (vadeli / açık hesap, kalanı olan) faturalar; `hepsi` ödenmişleri de getirir. */
-      faturaTakip: (bugun: string, hepsi = false) => faturaTakipListesi(state.faturalar, state.faturaOdemeleri, bugun, hepsi),
+      faturaTakip: (bugun: string, hepsi = false) => faturaTakipListesi([...state.faturalar, ...state.devredenFaturalar], state.faturaOdemeleri, bugun, hepsi),
       /** Tek faturanın takip bilgisi (peşin / iade faturada undefined). */
       faturaTakibi(faturaId: string, bugun: string) {
-        const f = state.faturalar.find((x) => x.id === faturaId);
+        const f = state.faturalar.find((x) => x.id === faturaId) ?? state.devredenFaturalar.find((x) => x.id === faturaId);
         return f ? faturaTakipListesi([f, ...state.faturalar.filter((x) => faturaIadeMi(x.tur))], state.faturaOdemeleri, bugun, true).find((x) => x.fatura.id === f.id) : undefined;
       },
       /**
@@ -885,7 +927,7 @@ function apiOlustur(state: State, dispatch: (a: Action) => void) {
        * Tutar kalan tutarı aşamaz; kalan sıfırlanınca fatura listelerden düşer.
        */
       faturaOdemeIsaretle(g: { faturaId: string; tarih: string; tutar: number; aciklama?: string; kullanici: string }) {
-        const f = state.faturalar.find((x) => x.id === g.faturaId);
+        const f = state.faturalar.find((x) => x.id === g.faturaId) ?? state.devredenFaturalar.find((x) => x.id === g.faturaId);
         if (!f) throw new Error('Fatura bulunamadı.');
         const tip = faturaOdemeTipi(f);
         if (!tip || tip === 'pesin') throw new Error('Bu fatura vade takibinde değil (peşin ya da iade).');
@@ -909,7 +951,7 @@ function apiOlustur(state: State, dispatch: (a: Action) => void) {
         dispatch({ type: 'odeme-isareti-geri-al', id });
       },
       /** Bir cari/kasa/stok hareketinin bağlı olduğu fatura. */
-      faturaOfIslem: (islemId: string) => state.faturalar.find((f) => f.islemId === islemId),
+      faturaOfIslem: (islemId: string) => state.faturalar.find((f) => f.islemId === islemId) ?? state.devredenFaturalar.find((f) => f.islemId === islemId),
       faturaByBelgeNo: (belgeNo: string | undefined) => (belgeNo ? state.faturalar.find((f) => f.belgeNo === belgeNo) : undefined),
 
       /* ---------------------------- Stok ----------------------------- */
@@ -939,6 +981,7 @@ function apiOlustur(state: State, dispatch: (a: Action) => void) {
         const kod = g.kod.trim().toLocaleUpperCase('tr-TR');
         if (!kod) throw new Error('Stok kodu zorunlu.');
         if (!g.ad.trim()) throw new Error('Stok adı zorunlu.');
+        if (!id && g.acilisMiktari && g.acilisMiktari > 0) yilKontrol(g.acilisTarihi);
         if (state.stoklar.some((x) => x.kod.toLocaleUpperCase('tr-TR') === kod && x.id !== id)) throw new Error('Bu stok kodu zaten kullanılıyor.');
         if (g.barkod && state.stoklar.some((x) => x.barkod === g.barkod && x.id !== id)) throw new Error('Bu barkod başka bir stok kartında kayıtlı.');
         const eski = stokById(id);
@@ -1147,17 +1190,95 @@ function aksiyonIslemleri(a: Action): string[] {
   return ids;
 }
 
+/** Çalışma yılı bağlamı: seçili yıl, mevcut yıllar, yıl seçimi ve devir. */
+export interface CalismaYiliDurumu {
+  /** Seçili çalışma yılı; null ise seçim ekranı gösterilir. */
+  yil: number | null;
+  /** Verisi olan yıllar (küçükten büyüğe). */
+  yillar: number[];
+  /** Yılı seçer; yıl yoksa kartlar önceki yıldan kopyalanarak boş açılır. null: seçimi temizler. */
+  yilSec(yil: number | null): void;
+  /** Bir yılın deposu (devir önizlemesi için). */
+  yilVerisi(yil: number): State | undefined;
+  /** Seçili yıldan sonraki yıla devir yapar (seçilenler açılış fişi olur). */
+  devirYap(secim: DevirSecimi, kullanici: string): void;
+}
+const YilCtx = createContext<CalismaYiliDurumu | null>(null);
+
+function ilkDonemler(): Donemler {
+  const buYil = new Date().getFullYear();
+  if (!BOS_VERI) return { yillar: donemlereAyir(ORNEK_DURUM, buYil) };
+  const okunan = veriOku<Donemler>({ yillar: {} });
+  const yillar: Record<string, State> = {};
+  for (const [y, v] of Object.entries(okunan.yillar ?? {})) yillar[y] = durumTamamla(BOS_DURUM, v as unknown as Record<string, unknown>);
+  if (!Object.keys(yillar).length) yillar[String(buYil)] = BOS_DURUM;
+  return { yillar };
+}
+
 export function CariStoreProvider({ children }: { children: ReactNode }) {
   // Test/demo yayınında (VITE_BOS_VERI) veri tarayıcıda kalıcıdır: yenilemede ve yeni sürümde SIFIRLANMAZ (bkz. kalicilik.ts).
-  const [state, hamDispatch] = useReducer(reducer, undefined, () => (BOS_VERI ? veriOku(BOS_DURUM) : ORNEK_DURUM));
+  // Her çalışma yılının deposu ayrıdır; ekran seçili yılın deposuyla çalışır.
+  const [donemler, setDonemler] = useState<Donemler>(ilkDonemler);
+  const [yil, setYil] = useState<number | null>(() => {
+    const y = aktifYil();
+    if (y && donemler.yillar[String(y)]) return y;
+    aktifYilAyarla(null);
+    return null;
+  });
   useEffect(() => {
-    if (BOS_VERI) veriYaz(state);
-  }, [state]);
+    if (BOS_VERI) veriYaz(donemler);
+  }, [donemler]);
+  const yilListesi = useMemo(() => Object.keys(donemler.yillar).map(Number).sort((a, b) => a - b), [donemler]);
+  const gosterilenYil = yil ?? yilListesi[yilListesi.length - 1] ?? new Date().getFullYear();
+  const state = donemler.yillar[String(gosterilenYil)] ?? BOS_DURUM;
+  const hamDispatch = useCallback(
+    (a: Action) =>
+      setDonemler((d) => {
+        const k = String(gosterilenYil);
+        return { yillar: { ...d.yillar, [k]: reducer(d.yillar[k] ?? BOS_DURUM, a) } };
+      }),
+    [gosterilenYil],
+  );
+  const yilDurumu = useMemo<CalismaYiliDurumu>(
+    () => ({
+      yil,
+      yillar: yilListesi,
+      yilSec(y) {
+        aktifYilAyarla(y);
+        setYil(y);
+        if (y == null) return;
+        setDonemler((d) => {
+          if (d.yillar[String(y)]) return d;
+          const onceki = Object.keys(d.yillar).map(Number).filter((x) => x < y).sort((a, b) => b - a)[0];
+          const sonraki = Object.keys(d.yillar).map(Number).filter((x) => x > y).sort((a, b) => a - b)[0];
+          const kaynak = d.yillar[String(onceki ?? sonraki)];
+          return { yillar: { ...d.yillar, [String(y)]: yeniYilDurumu(BOS_DURUM, kaynak) } };
+        });
+      },
+      yilVerisi: (y) => donemler.yillar[String(y)],
+      devirYap(secim, kullanici) {
+        if (!yil) throw new Error('Önce çalışma yılını seçin.');
+        setDonemler((d) => {
+          const kaynak = d.yillar[String(yil)];
+          if (!kaynak) return d;
+          const hedefAnahtar = String(yil + 1);
+          const hedef = d.yillar[hedefAnahtar] ?? yeniYilDurumu(BOS_DURUM, kaynak);
+          return { yillar: { ...d.yillar, [hedefAnahtar]: devirUygula(kaynak, yil, hedef, secim, kullanici) } };
+        });
+      },
+    }),
+    [yil, yilListesi, donemler],
+  );
   const dinleyici = useRef<((a: Action) => void) | null>(null);
-  const dispatch = useCallback((a: Action) => {
-    dinleyici.current?.(a);
-    hamDispatch(a);
-  }, []);
+  const dispatch = useCallback(
+    (a: Action) => {
+      // Çalışma yılı kuralı: işlem tarihleri seçili yılın içinde olmalı (çek / fatura vadeleri hariç).
+      for (const t of aksiyonTarihleri(a)) yilKontrol(t);
+      dinleyici.current?.(a);
+      hamDispatch(a);
+    },
+    [hamDispatch],
+  );
   const islemYakala = useCallback((fn: () => void) => {
     let bulunan: string | undefined;
     const onceki = dinleyici.current;
@@ -1174,9 +1295,11 @@ export function CariStoreProvider({ children }: { children: ReactNode }) {
   const value = useMemo(() => apiOlustur(state, dispatch), [state, dispatch]);
   const ham = useMemo(() => ({ state, dispatch, store: value, islemYakala }), [state, dispatch, value, islemYakala]);
   return (
-    <HamCtx.Provider value={ham}>
-      <Ctx.Provider value={value}>{children}</Ctx.Provider>
-    </HamCtx.Provider>
+    <YilCtx.Provider value={yilDurumu}>
+      <HamCtx.Provider value={ham}>
+        <Ctx.Provider value={value}>{children}</Ctx.Provider>
+      </HamCtx.Provider>
+    </YilCtx.Provider>
   );
 }
 
@@ -1306,5 +1429,12 @@ export function useDuzenlemeEngeli() {
 export function useCariStore(): CariStore {
   const v = useContext(Ctx);
   if (!v) throw new Error('useCariStore, CariStoreProvider içinde kullanılmalı.');
+  return v;
+}
+
+/** Çalışma yılı: seçili yıl, yıl listesi, yıl seçimi ve devir. */
+export function useCalismaYili(): CalismaYiliDurumu {
+  const v = useContext(YilCtx);
+  if (!v) throw new Error('useCalismaYili, CariStoreProvider içinde kullanılmalı.');
   return v;
 }

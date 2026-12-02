@@ -288,6 +288,12 @@ export interface Fatura extends FaturaGirisi {
   /** Cari, kasa ve stok hareketleriyle ortak işlem kimliği. */
   islemId: string;
   toplam: FaturaToplam;
+  /**
+   * Yalnızca önceki çalışma yılından devredilen (vadeli / açık hesap, kalanı olan) faturalarda dolu:
+   * faturanın kesildiği yıl. Bu kopyalar yeni yılda sadece vade takibinde görünür; hareket, rapor ve
+   * fatura listesine girmez.
+   */
+  devirYili?: number;
 }
 
 export interface FaturaSatirToplam {

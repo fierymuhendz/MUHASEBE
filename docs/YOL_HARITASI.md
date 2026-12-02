@@ -53,6 +53,8 @@ Her adım ayrı bir PR olarak ilerler.
    Kalan (yevmiye modülüyle): mizan, bilanço, resmi gelir tablosu, yevmiye defteri/defter-i kebir; karşılaştırmalı dönem; gerçek .xlsx/PDF.
 10. Ana Ekran ✅ (özet şeridi + modül kartları, örnek veri); grafikler sonra
 11. Ayarlar: firma bilgileri, mali dönem (Kullanıcılar `/kullanicilar` ve Hesabım `/hesap` ✅)
+12. Çalışma yılı ve devir ✅: girişten sonra yıl seçimi, her yıl ayrı veri (işlem tarihleri yıl içinde; çek/fatura vadeleri hariç),
+    ana ekranda Devir (kasa, banka, cari bakiyeleri, stok, açık çekler, vadeli/açık hesap faturalar → sonraki yıla açılış fişi; tekrar devir günceller)
 
 ## Aşama 2 · Arka plan (backend)
 1. Veritabanı: PostgreSQL + ORM (Prisma veya Drizzle), migration ve seed (tekdüzen hesap planı)

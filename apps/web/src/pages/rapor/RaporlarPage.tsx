@@ -1,7 +1,7 @@
 import { useMemo, useState, type ComponentType } from 'react';
 import { Link } from 'react-router-dom';
 import { PageHeader } from '@/components/PageHeader';
-import { bugunISO, inputClass } from '@/components/form';
+import { inputClass } from '@/components/form';
 import { ArrowRightIcon, BoxIcon, CashIcon, ChartIcon, ChequeIcon, InvoiceIcon, SearchIcon, UsersIcon } from '@/components/icons';
 import { useCariStore } from '@/data/cariStore';
 import { trLower } from '../cari/cariUi';
@@ -9,6 +9,7 @@ import { RAPOR_GRUP_ETIKET, type RaporGrup } from './raporModel';
 import { yoneticiOzetiRaporu } from './raporlar/ozet';
 import { GENEL_RAPOR_ID, RAPORLAR } from './raporTanim';
 import { KpiIzgara, useRaporFiltre } from './raporUi';
+import { islemTarihi } from '@/data/calismaYili';
 
 const GRUP_STIL: Record<RaporGrup, { icon: ComponentType<{ className?: string }>; tone: string }> = {
   ozet: { icon: ChartIcon, tone: 'bg-brand-50 text-brand-600' },
@@ -34,8 +35,8 @@ export function RaporlarPage() {
   const store = useCariStore();
   const { filtre } = useRaporFiltre();
   const [q, setQ] = useState('');
-  const yil = bugunISO().slice(0, 4);
-  const ozet = useMemo(() => yoneticiOzetiRaporu(store, { ...filtre, bas: `${yil}-01-01`, bit: bugunISO() }), [store, filtre, yil]);
+  const yil = islemTarihi().slice(0, 4);
+  const ozet = useMemo(() => yoneticiOzetiRaporu(store, { ...filtre, bas: `${yil}-01-01`, bit: islemTarihi() }), [store, filtre, yil]);
 
   const ql = trLower(q.trim());
   const eslesen = RAPORLAR.filter((r) => r.id !== GENEL_RAPOR_ID && (!ql || trLower(`${r.baslik} ${r.aciklama}`).includes(ql)));

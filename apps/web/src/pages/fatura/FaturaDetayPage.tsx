@@ -66,8 +66,12 @@ export function FaturaDetayPage() {
           Faturalar
         </Link>
         <div className="flex flex-wrap justify-end gap-2">
-          <DuzenleDugmesi hedef={{ tur: 'islem', islemId: f.islemId }} />
-          <SilDugmesi hedef={{ tur: 'islem', islemId: f.islemId }} onSilindi={() => navigate('/faturalar')} />
+          {!f.devirYili && (
+            <>
+              <DuzenleDugmesi hedef={{ tur: 'islem', islemId: f.islemId }} />
+              <SilDugmesi hedef={{ tur: 'islem', islemId: f.islemId }} onSilindi={() => navigate('/faturalar')} />
+            </>
+          )}
           <Button variant="secondary" onClick={() => window.print()}>
             <PrinterIcon className="size-4" />
             Yazdır
@@ -75,6 +79,11 @@ export function FaturaDetayPage() {
         </div>
       </div>
 
+      {f.devirYili && (
+        <div className="mb-4 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 print:hidden">
+          Bu fatura {f.devirYili} yılından devredildi. Bu yılda yalnızca vade takibinde görünür; faturayı düzenlemek için {f.devirYili} çalışma yılını açın.
+        </div>
+      )}
       {/* Başlık */}
       <section className="relative overflow-hidden rounded-3xl border border-slate-200/80 bg-white p-5 shadow-sm sm:p-6 print:border-0 print:shadow-none">
         <div className="pointer-events-none absolute -top-24 -right-24 size-64 rounded-full bg-brand-500/10 blur-3xl print:hidden" />

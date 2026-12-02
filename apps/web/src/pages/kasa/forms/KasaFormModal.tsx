@@ -2,10 +2,11 @@ import { useState } from 'react';
 import { formatMoney } from '@muhasebe/shared';
 import { Modal } from '@/components/Modal';
 import { MoneyInput } from '@/components/MoneyInput';
-import { Button, Field, bugunISO, inputClass } from '@/components/form';
+import { Button, Field, inputClass } from '@/components/form';
 import { CashIcon } from '@/components/icons';
 import { useCariStore } from '@/data/cariStore';
 import type { Kasa } from '@muhasebe/shared';
+import { islemTarihi, yilAraligi } from '@/data/calismaYili';
 
 /** Yeni kasa tanımı ya da düzenleme (`duzenle`). Açılış bakiyesi girilirse devir hareketi oluşur. */
 export function KasaFormModal({ duzenle, onClose, onSaved }: { duzenle?: Kasa; onClose: () => void; onSaved: (kasa: Kasa, mesaj: string) => void }) {
@@ -14,7 +15,7 @@ export function KasaFormModal({ duzenle, onClose, onSaved }: { duzenle?: Kasa; o
   const [ad, setAd] = useState(duzenle?.ad ?? '');
   const [aciklama, setAciklama] = useState(duzenle?.aciklama ?? '');
   const [acilis, setAcilis] = useState<number | null>(null);
-  const [acilisTarihi, setAcilisTarihi] = useState(bugunISO());
+  const [acilisTarihi, setAcilisTarihi] = useState(islemTarihi());
   const [varsayilan, setVarsayilan] = useState(duzenle?.varsayilan ?? false);
   const [denendi, setDenendi] = useState(false);
   const [kayitHatasi, setKayitHatasi] = useState('');
@@ -73,7 +74,7 @@ export function KasaFormModal({ duzenle, onClose, onSaved }: { duzenle?: Kasa; o
             {(id) => <MoneyInput id={id} value={acilis} onChange={setAcilis} />}
           </Field>
           <Field label="Açılış tarihi">
-            {(id) => <input id={id} type="date" className={inputClass} value={acilisTarihi} onChange={(e) => setAcilisTarihi(e.target.value)} />}
+            {(id) => <input id={id} type="date" className={inputClass} {...yilAraligi()} value={acilisTarihi} onChange={(e) => setAcilisTarihi(e.target.value)} />}
           </Field>
         </div>
         )}

@@ -23,7 +23,7 @@ import {
 } from '@muhasebe/shared';
 import { Modal } from '@/components/Modal';
 import { MoneyInput } from '@/components/MoneyInput';
-import { Button, Field, bugunISO, gunEkle, inputClass } from '@/components/form';
+import { Button, Field, gunEkle, inputClass } from '@/components/form';
 import { BoxIcon, CloseIcon, PlusIcon, TrashIcon } from '@/components/icons';
 import { BIRIMLER } from '@/data/cariData';
 import { useCariStore } from '@/data/cariStore';
@@ -31,6 +31,7 @@ import { FATURA_BELGE_SLOTLARI, useBelgeAlani } from '@/components/belge/belgeAl
 import { Bakiye, CariAvatar, IslemSimge, cariAdi } from '../cariUi';
 import { CariSecici } from './CariSecici';
 import { BakiyeEtkisi, Segment } from './ortak';
+import { islemTarihi, yilAraligi } from '@/data/calismaYili';
 
 interface SatirForm {
   key: number;
@@ -104,8 +105,8 @@ export function FaturaModal({ tur: ilkTur, cari: sabitCari, duzenle, onClose, on
   const pesin = perakende && odemeTipi === 'pesin';
   /** Ödeme şekli seçimi: iade faturalarında yok (perakende iadede yalnızca peşin / açık hesap). */
   const odemeSecimi = !IADE(tur) || perakende;
-  const [tarih, setTarih] = useState(duzenle?.tarih ?? bugunISO());
-  const [vadeTarihi, setVadeTarihi] = useState(duzenle?.vadeTarihi ?? gunEkle(duzenle?.tarih ?? bugunISO(), sabitCari?.vadeGun ?? 0));
+  const [tarih, setTarih] = useState(duzenle?.tarih ?? islemTarihi());
+  const [vadeTarihi, setVadeTarihi] = useState(duzenle?.vadeTarihi ?? gunEkle(duzenle?.tarih ?? islemTarihi(), sabitCari?.vadeGun ?? 0));
   const [kayitHatasi, setKayitHatasi] = useState('');
   const belge = useBelgeAlani(FATURA_BELGE_SLOTLARI);
   const [belgeNo, setBelgeNo] = useState(() => duzenle?.belgeNo ?? store.sonrakiBelgeNo(ilkTur));
@@ -420,6 +421,7 @@ export function FaturaModal({ tur: ilkTur, cari: sabitCari, duzenle, onClose, on
                 id={id}
                 type="date"
                 className={inputClass}
+                {...yilAraligi()}
                 value={tarih}
                 onChange={(e) => {
                   setTarih(e.target.value);

@@ -11,6 +11,7 @@ import { csvIndir, raporCsv } from './raporBicim';
 import { RAPOR_GRUP_ETIKET, type FiltreAlan } from './raporModel';
 import { GENEL_RAPOR_ID, raporBul } from './raporTanim';
 import { Bolumler, KpiIzgara, useRaporFiltre } from './raporUi';
+import { aktifYil, islemTarihi } from '@/data/calismaYili';
 
 /** Hazır dönemler (bugüne göre). */
 function hazirDonemler(bugun: string) {
@@ -22,7 +23,6 @@ function hazirDonemler(bugun: string) {
     { ad: 'Geçen ay', bas: iso(y, m - 1, 1), bit: iso(y, m, 0) },
     { ad: 'Bu çeyrek', bas: iso(y, ceyrekBas, 1), bit: iso(y, ceyrekBas + 3, 0) },
     { ad: 'Bu yıl', bas: `${y}-01-01`, bit: `${y}-12-31` },
-    { ad: 'Geçen yıl', bas: `${y - 1}-01-01`, bit: `${y - 1}-12-31` },
   ];
 }
 
@@ -70,7 +70,7 @@ export function RaporPage() {
       {/* Yazdırma başlığı */}
       <div className="mb-4 hidden border-b border-slate-300 pb-2 print:block">
         <div className="flex items-baseline justify-between text-[11px] text-slate-500">
-          <span>Demo Firma A.Ş. · 2026 Dönemi</span>
+          <span>Demo Firma A.Ş. · {aktifYil() ?? ''} Çalışma Yılı</span>
           <span>Oluşturma: {formatTarih(bugunISO())}</span>
         </div>
         <h1 className="mt-1 text-xl font-semibold text-slate-900">{rapor.baslik}</h1>
@@ -100,7 +100,7 @@ export function RaporPage() {
       <section aria-label="Rapor filtreleri" className="mb-5 rounded-2xl border border-slate-200/80 bg-white p-3 shadow-sm sm:p-4 print:hidden">
         {rapor.tarih === 'aralik' && (
           <div className="-mx-1 mb-3 flex gap-1.5 overflow-x-auto px-1 pb-0.5">
-            {hazirDonemler(bugunISO()).map((d) => {
+            {hazirDonemler(islemTarihi()).map((d) => {
               const aktif = filtre.bas === d.bas && filtre.bit === d.bit;
               return (
                 <button

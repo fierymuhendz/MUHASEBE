@@ -13,13 +13,14 @@ import {
 } from '@muhasebe/shared';
 import { Modal } from '@/components/Modal';
 import { MoneyInput } from '@/components/MoneyInput';
-import { Button, Field, bugunISO, inputClass } from '@/components/form';
+import { Button, Field, inputClass } from '@/components/form';
 import { useCariStore, type BankaBelgeTuru } from '@/data/cariStore';
 import { useBelgeAlani } from '@/components/belge/belgeAlani';
 import { cariAdi } from '../../cari/cariUi';
 import { CariSecici } from '../../cari/forms/CariSecici';
 import { BakiyeEtkisi } from '../../cari/forms/ortak';
 import { BankaIslemSimge } from '../bankaUi';
+import { islemTarihi, yilAraligi } from '@/data/calismaYili';
 
 export type BankaIslem = BankaBelgeTuru;
 
@@ -93,7 +94,7 @@ export function BankaIslemModal({ tur, bankaHesapId, cariId: sabitCariId, duzenl
   const [kasaId, setKasaId] = useState(duzenle?.kasaId ?? store.varsayilanKasa?.id ?? '');
   const [cariId, setCariId] = useState<string | null>(sabitCariId ?? duzenle?.cariId ?? null);
   const [masrafTuru, setMasrafTuru] = useState<BankaMasrafTuru>(duzenle?.masrafTuru ?? 'havale-eft');
-  const [tarih, setTarih] = useState(duzenle?.tarih ?? bugunISO());
+  const [tarih, setTarih] = useState(duzenle?.tarih ?? islemTarihi());
   const [belgeNo, setBelgeNo] = useState(() => duzenle?.belgeNo ?? store.sonrakiBankaBelgeNo(tur));
   const [tutar, setTutar] = useState<number | null>(duzenle?.tutar ?? null);
   const [masraf, setMasraf] = useState<number | null>(duzenle?.masraf ?? null);
@@ -220,7 +221,7 @@ export function BankaIslemModal({ tur, bankaHesapId, cariId: sabitCariId, duzenl
             </Field>
           )}
           <Field label="Tarih" required>
-            {(id) => <input id={id} type="date" className={inputClass} value={tarih} onChange={(e) => setTarih(e.target.value)} />}
+            {(id) => <input id={id} type="date" className={inputClass} {...yilAraligi()} value={tarih} onChange={(e) => setTarih(e.target.value)} />}
           </Field>
           <Field label="Belge no" required>
             {(id) => <input id={id} className={`${inputClass} font-mono`} value={belgeNo} onChange={(e) => setBelgeNo(e.target.value)} />}

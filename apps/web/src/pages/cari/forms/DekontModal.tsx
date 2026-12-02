@@ -2,12 +2,13 @@ import { useState } from 'react';
 import { CARI_ISLEM_ETIKET, formatMoney } from '@muhasebe/shared';
 import { Modal } from '@/components/Modal';
 import { MoneyInput } from '@/components/MoneyInput';
-import { Button, Field, bugunISO, inputClass } from '@/components/form';
+import { Button, Field, inputClass } from '@/components/form';
 import { useCariStore } from '@/data/cariStore';
 import { useBelgeAlani } from '@/components/belge/belgeAlani';
 import { CariAvatar, IslemSimge, cariAdi } from '../cariUi';
 import { CariSecici } from './CariSecici';
 import { type IslemFormProps } from './ortak';
+import { islemTarihi, yilAraligi } from '@/data/calismaYili';
 
 /**
  * Borç / alacak dekontu.
@@ -23,7 +24,7 @@ export function DekontModal({
 }: IslemFormProps & { tur: 'borc-dekontu' | 'alacak-dekontu'; duzenle?: { tarih: string; belgeNo: string; tutar: number; aciklama: string; karsiCariId: string } }) {
   const store = useCariStore();
   const [adim, setAdim] = useState<1 | 2>(1);
-  const [tarih, setTarih] = useState(duzenle?.tarih ?? bugunISO());
+  const [tarih, setTarih] = useState(duzenle?.tarih ?? islemTarihi());
   const [belgeNo, setBelgeNo] = useState(() => duzenle?.belgeNo ?? store.sonrakiBelgeNo(tur));
   const [tutar, setTutar] = useState<number | null>(duzenle?.tutar ?? null);
   const [aciklama, setAciklama] = useState(duzenle?.aciklama ?? '');
@@ -114,7 +115,7 @@ export function DekontModal({
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-3">
             <Field label="Tarih" required>
-              {(id) => <input id={id} type="date" className={inputClass} value={tarih} onChange={(e) => setTarih(e.target.value)} />}
+              {(id) => <input id={id} type="date" className={inputClass} {...yilAraligi()} value={tarih} onChange={(e) => setTarih(e.target.value)} />}
             </Field>
             <Field label="Dekont no" required>
               {(id) => <input id={id} className={`${inputClass} font-mono`} value={belgeNo} onChange={(e) => setBelgeNo(e.target.value)} />}
