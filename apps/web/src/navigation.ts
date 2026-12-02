@@ -14,38 +14,31 @@ export interface NavGroup {
   items: NavItem[];
 }
 
+/**
+ * Ana ekranda büyük kartlar olarak sıralanan modüller (sırası önemlidir).
+ * Diğer sayfalardaki yan menüde de "Modüller" grubu olarak görünür.
+ */
+export const MAIN_MODULES: NavItem[] = [
+  { path: '/cari', label: 'Cari', icon: '👥', description: 'Müşteri ve tedarikçi kartları, cari ekstreler' },
+  { path: '/kasa', label: 'Kasa', icon: '💵', description: 'Nakit giriş-çıkışları, kasa hareketleri' },
+  { path: '/banka', label: 'Banka', icon: '🏦', description: 'Banka hesapları, havale/EFT, virman' },
+  { path: '/cek', label: 'Çek', icon: '📝', description: 'Alınan ve verilen çekler, portföy ve vade takibi' },
+  { path: '/faturalar', label: 'Fatura', icon: '🧾', description: 'Satış ve alış faturaları' },
+  { path: '/raporlar', label: 'Raporlar', icon: '📈', description: 'Mizan, bilanço, gelir tablosu, KDV' },
+];
+
 export const NAVIGATION: NavGroup[] = [
   {
     title: 'Genel',
-    items: [
-      { path: '/', label: 'Gösterge Paneli', icon: '📊', description: 'Özet bakiye, tahsilat ve ödemeler' },
-    ],
+    items: [{ path: '/', label: 'Ana Ekran', icon: '🏠', description: 'Özet bakiyeler ve modüller' }],
   },
+  { title: 'Modüller', items: MAIN_MODULES },
   {
-    title: 'Ticari',
+    title: 'Diğer',
     items: [
-      { path: '/cari', label: 'Cari Hesaplar', icon: '👥', description: 'Müşteri ve tedarikçi kartları, cari ekstreler' },
-      { path: '/faturalar', label: 'Faturalar', icon: '🧾', description: 'Satış ve alış faturaları' },
       { path: '/stok', label: 'Stok', icon: '📦', description: 'Ürün/hizmet kartları ve stok hareketleri' },
-    ],
-  },
-  {
-    title: 'Finans',
-    items: [
-      { path: '/kasa-banka', label: 'Kasa & Banka', icon: '🏦', description: 'Kasa ve banka hesapları, tahsilat/ödeme' },
-    ],
-  },
-  {
-    title: 'Muhasebe',
-    items: [
       { path: '/hesap-plani', label: 'Hesap Planı', icon: '📚', description: 'Tekdüzen hesap planı' },
       { path: '/yevmiye', label: 'Yevmiye Fişleri', icon: '📒', description: 'Mahsup, tahsil ve tediye fişleri' },
-      { path: '/raporlar', label: 'Raporlar', icon: '📈', description: 'Mizan, bilanço, gelir tablosu, KDV' },
-    ],
-  },
-  {
-    title: 'Sistem',
-    items: [
       { path: '/ayarlar', label: 'Ayarlar', icon: '⚙️', description: 'Firma bilgileri, kullanıcılar, dönemler' },
     ],
   },

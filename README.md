@@ -67,15 +67,19 @@ docker compose up -d # PostgreSQL (backend aşamasında)
 | Sayfa | Rota | API |
 | --- | --- | --- |
 | Giriş | `/giris` | `/api/auth` |
-| Gösterge Paneli | `/` | `/api/raporlar` |
+| Ana Ekran (özet şeridi + modül kartları) | `/` | `/api/raporlar` |
 | Cari Hesaplar | `/cari` | `/api/cari` |
+| Kasa | `/kasa` | `/api/kasa-banka` |
+| Banka | `/banka` | `/api/kasa-banka` |
+| Çek | `/cek` | `/api/cek` |
 | Faturalar | `/faturalar` | `/api/faturalar` |
 | Stok | `/stok` | `/api/stok` |
-| Kasa & Banka | `/kasa-banka` | `/api/kasa-banka` |
 | Hesap Planı | `/hesap-plani` | `/api/hesap-plani` |
 | Yevmiye Fişleri | `/yevmiye` | `/api/yevmiye` |
 | Raporlar | `/raporlar` | `/api/raporlar` |
 | Ayarlar | `/ayarlar` | `/api/ayarlar` |
+
+Ana ekranda yan menü yoktur; modül sayfaları modüller arası geçiş için yan menülü düzende açılır.
 
 Şu an sadece `/api/health` çalışır; diğer modüller `501 NOT_IMPLEMENTED` döner.
 Geliştirme sırası için [docs/YOL_HARITASI.md](docs/YOL_HARITASI.md) dosyasına bakın.
