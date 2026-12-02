@@ -17,6 +17,7 @@ import {
   UsersIcon,
 } from '@/components/icons';
 import { MODULE_STATS, SUMMARY, type SummaryFigure } from '@/data/sampleData';
+import { useCariStore } from '@/data/cariStore';
 import { MAIN_MODULES } from '@/navigation';
 
 /* ------------------------------------------------------------------ */
@@ -31,12 +32,18 @@ const SUMMARY_STYLE: Record<SummaryFigure['key'], { icon: ComponentType<{ classN
 };
 
 function SummaryStrip() {
+  const store = useCariStore();
+  // Kasa rakamı ortak veri deposundan gelir; diğerleri modülleri yazılana kadar örnek.
+  const kasalar = store.kasalar.filter((k) => k.aktif);
+  const ozet = SUMMARY.map((s) =>
+    s.key === 'kasa' ? { ...s, value: kasalar.reduce((t, k) => t + store.kasaBakiyesi(k.id), 0), hint: `${kasalar.length} kasa` } : s,
+  );
   return (
     <section
       aria-label="Özet bakiyeler"
       className="grid grid-cols-2 divide-slate-100 rounded-2xl border border-slate-200/80 bg-white shadow-sm lg:grid-cols-4 lg:divide-x [&>*:nth-child(-n+2)]:border-b [&>*:nth-child(-n+2)]:border-slate-100 lg:[&>*:nth-child(-n+2)]:border-b-0"
     >
-      {SUMMARY.map((s) => {
+      {ozet.map((s) => {
         const { icon: Icon, tone } = SUMMARY_STYLE[s.key];
         return (
           <div key={s.key} className="flex items-center gap-3 px-3.5 py-3 sm:px-4">

@@ -8,11 +8,18 @@ import { useCariStore } from '@/data/cariStore';
 import { IslemSimge, cariAdi } from '../cariUi';
 import { BakiyeEtkisi, Segment, type IslemFormProps } from './ortak';
 
-const hesaplar = (s: OdemeSekli) =>
-  KASA_BANKA_HESAPLARI.filter((h) => (s === 'nakit' ? h.tur === 'kasa' : s === 'kredi-karti' ? h.id.startsWith('pos') : h.tur === 'banka' && !h.id.startsWith('pos')));
+type Hesap = { id: string; ad: string };
+/** Nakitte depodaki aktif kasalar (varsayılan önce), diğerlerinde banka/POS hesapları. */
+const hesaplarFn = (kasalar: Hesap[]) => (s: OdemeSekli): Hesap[] =>
+  s === 'nakit' ? kasalar : KASA_BANKA_HESAPLARI.filter((h) => (s === 'kredi-karti' ? h.id.startsWith('pos') : !h.id.startsWith('pos')));
 
 export function TahsilatOdemeModal({ tur, cari, onClose, onSaved }: IslemFormProps & { tur: 'tahsilat' | 'odeme' }) {
   const store = useCariStore();
+  const kasalar = store.kasalar
+    .filter((k) => k.aktif)
+    .sort((a, b) => Number(b.varsayilan) - Number(a.varsayilan))
+    .map((k) => ({ id: k.id, ad: `${k.ad} · bakiye ${formatMoney(store.kasaBakiyesi(k.id))}` }));
+  const hesaplar = hesaplarFn(kasalar);
   const [tarih, setTarih] = useState(bugunISO());
   const [belgeNo, setBelgeNo] = useState(() => store.sonrakiBelgeNo(tur));
   const [sekil, setSekil] = useState<OdemeSekli>('nakit');
@@ -20,13 +27,22 @@ export function TahsilatOdemeModal({ tur, cari, onClose, onSaved }: IslemFormPro
   const [tutar, setTutar] = useState<number | null>(null);
   const [aciklama, setAciklama] = useState('');
   const [denendi, setDenendi] = useState(false);
+  const [kayitHatasi, setKayitHatasi] = useState('');
 
-  const hata = !tutar || tutar <= 0 ? 'Tutar sıfırdan büyük olmalı.' : !belgeNo.trim() ? 'Belge no zorunlu.' : !tarih ? 'Tarih zorunlu.' : '';
+  const kasaYetersiz = sekil === 'nakit' && tur === 'odeme' && !!tutar && tutar > store.kasaBakiyesi(hesapId);
+  const hata = kasaYetersiz
+    ? `Kasa bakiyesi yetersiz (mevcut ${formatMoney(store.kasaBakiyesi(hesapId))}).`
+    : !tutar || tutar <= 0 ? 'Tutar sıfırdan büyük olmalı.' : !belgeNo.trim() ? 'Belge no zorunlu.' : !tarih ? 'Tarih zorunlu.' : '';
 
   function kaydet() {
     setDenendi(true);
     if (hata || !tutar) return;
-    store.tahsilatOdemeKaydet({ tur, cariId: cari.id, tarih, belgeNo: belgeNo.trim(), odemeSekli: sekil, hesapId, tutar, aciklama: aciklama.trim() });
+    try {
+      store.tahsilatOdemeKaydet({ tur, cariId: cari.id, tarih, belgeNo: belgeNo.trim(), odemeSekli: sekil, hesapId, tutar, aciklama: aciklama.trim() });
+    } catch (e) {
+      setKayitHatasi(e instanceof Error ? e.message : String(e));
+      return;
+    }
     onSaved(`${CARI_ISLEM_ETIKET[tur]} kaydedildi · ${formatMoney(tutar)}`);
   }
 
@@ -79,7 +95,7 @@ export function TahsilatOdemeModal({ tur, cari, onClose, onSaved }: IslemFormPro
             </select>
           )}
         </Field>
-        <Field label="Tutar" required error={denendi && hata}>
+        <Field label="Tutar" required error={(denendi || kasaYetersiz) && (hata || kayitHatasi)}>
           {(id) => <MoneyInput id={id} value={tutar} onChange={setTutar} className="text-base font-semibold" />}
         </Field>
         <Field label="Açıklama">
