@@ -2,10 +2,12 @@ import { Link, useNavigate } from 'react-router-dom';
 import { KULLANICI_ROL_ETIKET } from '@muhasebe/shared';
 import { LogoutIcon } from '@/components/icons';
 import { useAuth } from './AuthContext';
+import { useCalismaYili } from '@/data/cariStore';
 
 /** Üst çubuktaki kullanıcı adı (Hesabım'a gider) ve çıkış düğmesi. */
 export function KullaniciMenu() {
   const { kullanici, cikis } = useAuth();
+  const { yilSec } = useCalismaYili();
   const navigate = useNavigate();
   if (!kullanici) return null;
 
@@ -17,6 +19,7 @@ export function KullaniciMenu() {
 
   async function cikisYap() {
     await cikis();
+    yilSec(null); // bir sonraki girişte çalışma yılı yeniden sorulur
     navigate('/giris', { replace: true });
   }
 

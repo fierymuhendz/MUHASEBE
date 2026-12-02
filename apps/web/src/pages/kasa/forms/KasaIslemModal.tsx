@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { KASA_ISLEM_ETIKET, KASA_ISLEM_HESAP, KASA_ISLEM_YON, formatMoney, type Cek, type KasaIslemTuru } from '@muhasebe/shared';
 import { Modal } from '@/components/Modal';
 import { MoneyInput } from '@/components/MoneyInput';
-import { Button, Field, bugunISO, formatTarih, inputClass } from '@/components/form';
+import { Button, Field, formatTarih, inputClass } from '@/components/form';
 import { BankIcon, CheckIcon } from '@/components/icons';
 import { useCariStore } from '@/data/cariStore';
 import { useBelgeAlani } from '@/components/belge/belgeAlani';
@@ -10,6 +10,7 @@ import { cariAdi } from '../../cari/cariUi';
 import { CariSecici } from '../../cari/forms/CariSecici';
 import { BakiyeEtkisi } from '../../cari/forms/ortak';
 import { KasaIslemSimge } from '../kasaUi';
+import { islemTarihi, yilAraligi } from '@/data/calismaYili';
 
 /** Kasadan başlatılabilen işlemler (perakende satırları faturadan gelir). */
 export type KasaIslem = Exclude<KasaIslemTuru, 'devir' | 'perakende-satis' | 'perakende-iade'>;
@@ -48,7 +49,7 @@ export function KasaIslemModal({ tur, kasaId: ilkKasa, cekId: ilkCek, duzenle, o
   const store = useCariStore();
   const aktifKasalar = store.kasalar.filter((k) => k.aktif);
   const [kasaId, setKasaId] = useState(ilkKasa);
-  const [tarih, setTarih] = useState(duzenle?.tarih ?? bugunISO());
+  const [tarih, setTarih] = useState(duzenle?.tarih ?? islemTarihi());
   const [belgeNo, setBelgeNo] = useState(() => duzenle?.belgeNo ?? store.sonrakiKasaBelgeNo(tur));
   const [cariId, setCariId] = useState<string | null>(duzenle?.cariId ?? null);
   const aktifBankalar = store.bankaHesaplari.filter((b) => b.aktif);
@@ -142,7 +143,7 @@ export function KasaIslemModal({ tur, kasaId: ilkKasa, cekId: ilkCek, duzenle, o
             )}
           </Field>
           <Field label="Tarih" required>
-            {(id) => <input id={id} type="date" className={inputClass} value={tarih} onChange={(e) => setTarih(e.target.value)} />}
+            {(id) => <input id={id} type="date" className={inputClass} {...yilAraligi()} value={tarih} onChange={(e) => setTarih(e.target.value)} />}
           </Field>
           <Field label="Belge no" required>
             {(id) => <input id={id} className={`${inputClass} font-mono`} value={belgeNo} onChange={(e) => setBelgeNo(e.target.value)} />}

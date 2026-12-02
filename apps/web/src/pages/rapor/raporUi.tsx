@@ -2,14 +2,14 @@
 import { Fragment } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { CARI_TURLERI, STOK_TURLERI, formatMoney, type CariTur, type StokTur } from '@muhasebe/shared';
-import { bugunISO } from '@/components/form';
 import { hucreMetni } from './raporBicim';
 import type { Bolum, Kpi, KpiTon, RaporFiltre, Satir } from './raporModel';
+import { islemTarihi } from '@/data/calismaYili';
 
 /** Filtreler URL'de tutulur (`?bas=&bit=&cari=…`); rapor linkleri paylaşılabilir. */
 export function useRaporFiltre() {
   const [params, setParams] = useSearchParams();
-  const bugun = bugunISO();
+  const bugun = islemTarihi();
   const cariTur = params.get('cariTur') ?? '';
   const stokTur = params.get('stokTur') ?? '';
   const filtre: RaporFiltre = {

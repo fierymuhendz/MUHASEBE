@@ -20,6 +20,8 @@ import { MODULE_STATS, SUMMARY, type SummaryFigure } from '@/data/sampleData';
 import { BOS_VERI, useCariStore } from '@/data/cariStore';
 import { MAIN_MODULES } from '@/navigation';
 import { useAuth } from '@/auth/AuthContext';
+import { CalismaYiliRozeti } from '@/components/devir/CalismaYiliRozeti';
+import { DevirDugmesi } from '@/components/devir/DevirModal';
 import { KullaniciMenu, SifreUyarisi } from '@/auth/OturumParcalari';
 
 /* ------------------------------------------------------------------ */
@@ -172,7 +174,7 @@ export function HomePage() {
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
           <Brand />
           <div className="flex items-center gap-2 sm:gap-3">
-            <span className="hidden text-sm text-slate-500 md:block">Demo Firma A.Ş. · 2026 Dönemi</span>
+            <CalismaYiliRozeti />
             <span className="hidden sm:block">
               <ApiStatus />
             </span>
@@ -195,7 +197,10 @@ export function HomePage() {
             <p className="text-sm text-slate-500 first-letter:uppercase">{today}</p>
             <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{greeting(now)}{ad ? `, ${ad}` : ''} 👋</h1>
           </div>
-          {!BOS_VERI && <p className="text-xs text-slate-400">Örnek veriler gösteriliyor</p>}
+          <div className="flex items-center gap-3">
+            {!BOS_VERI && <p className="text-xs text-slate-400">Örnek veriler gösteriliyor</p>}
+            <DevirDugmesi />
+          </div>
         </div>
 
         <SummaryStrip />

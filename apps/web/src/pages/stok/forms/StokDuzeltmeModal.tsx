@@ -2,10 +2,11 @@ import { useState } from 'react';
 import { STOK_HAREKET_ETIKET, formatMiktar, formatMoney, type StokKart } from '@muhasebe/shared';
 import { Modal } from '@/components/Modal';
 import { MoneyInput } from '@/components/MoneyInput';
-import { Button, Field, bugunISO, inputClass } from '@/components/form';
+import { Button, Field, inputClass } from '@/components/form';
 import { SwapIcon } from '@/components/icons';
 import { useCariStore } from '@/data/cariStore';
 import { parseMiktar } from '../stokUi';
+import { islemTarihi, yilAraligi } from '@/data/calismaYili';
 
 type Tur = 'sayim-fazlasi' | 'fire' | 'devir';
 const TURLER: { tur: Tur; aciklama: string }[] = [
@@ -30,7 +31,7 @@ export function StokDuzeltmeModal({
   const store = useCariStore();
   const ozet = store.stokHesabi(stok.id).ozet;
   const [tur, setTur] = useState<Tur>(duzenle?.tur ?? 'fire');
-  const [tarih, setTarih] = useState(duzenle?.tarih ?? bugunISO());
+  const [tarih, setTarih] = useState(duzenle?.tarih ?? islemTarihi());
   const [belgeNo, setBelgeNo] = useState(() => duzenle?.belgeNo ?? store.sonrakiStokBelgeNo());
   const [miktar, setMiktar] = useState(duzenle ? String(duzenle.miktar).replace('.', ',') : '');
   const [maliyet, setMaliyet] = useState<number | null>(duzenle?.tur === 'devir' ? duzenle.birimMaliyet : ozet.ortalamaMaliyet || stok.alisFiyati);
@@ -94,7 +95,7 @@ export function StokDuzeltmeModal({
             {(id) => <input id={id} className={`${inputClass} font-mono`} value={belgeNo} onChange={(e) => setBelgeNo(e.target.value)} />}
           </Field>
           <Field label="Tarih" required>
-            {(id) => <input id={id} type="date" className={inputClass} value={tarih} onChange={(e) => setTarih(e.target.value)} />}
+            {(id) => <input id={id} type="date" className={inputClass} {...yilAraligi()} value={tarih} onChange={(e) => setTarih(e.target.value)} />}
           </Field>
           <Field label={`Miktar (${stok.birim})`} required>
             {(id) => <input id={id} inputMode="decimal" className={`${inputClass} text-right`} value={miktar} onChange={(e) => setMiktar(e.target.value.replace(/[^\d.,]/g, ''))} />}

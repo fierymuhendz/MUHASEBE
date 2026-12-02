@@ -1,6 +1,7 @@
 import { useState, type FormEvent, type InputHTMLAttributes, type ReactNode } from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/auth/AuthContext';
+import { useCalismaYili } from '@/data/cariStore';
 
 /** Yalnızca uygulama içi yollara dönülür (açık yönlendirme engeli). */
 function guvenliDonus(sonra: string | null): string {
@@ -198,6 +199,7 @@ export function LoginPage() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const { kullanici, giris, demo } = useAuth();
+  const { yilSec } = useCalismaYili();
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -214,7 +216,9 @@ export function LoginPage() {
     setLoading(true);
     try {
       await giris(eposta, password, hatirla);
-      navigate(donus, { replace: true });
+      // Girişten sonra çalışma yılı seçilir (seçim ekranı ardından istenen sayfaya döner).
+      yilSec(null);
+      navigate(`/yil-sec${donus !== '/' ? `?sonra=${encodeURIComponent(donus)}` : ''}`, { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Giriş yapılamadı. Lütfen tekrar deneyin.');
       setLoading(false);

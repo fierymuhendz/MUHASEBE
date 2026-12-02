@@ -2,9 +2,10 @@ import { useState } from 'react';
 import { formatMoney, ibanBicimle, ibanGecerli, ibanTemizle, type BankaHesabi } from '@muhasebe/shared';
 import { Modal } from '@/components/Modal';
 import { MoneyInput } from '@/components/MoneyInput';
-import { Button, Field, bugunISO, inputClass } from '@/components/form';
+import { Button, Field, inputClass } from '@/components/form';
 import { BankIcon } from '@/components/icons';
 import { useCariStore } from '@/data/cariStore';
+import { islemTarihi, yilAraligi } from '@/data/calismaYili';
 
 const BANKALAR = ['Akbank', 'Garanti BBVA', 'Halkbank', 'ING', 'İş Bankası', 'QNB', 'Vakıfbank', 'Yapı Kredi', 'Ziraat Bankası', 'Denizbank', 'TEB', 'Kuveyt Türk'];
 
@@ -18,7 +19,7 @@ export function BankaHesapFormModal({ duzenle, onClose, onSaved }: { duzenle?: B
   const [iban, setIban] = useState(duzenle?.iban ?? 'TR');
   const [aciklama, setAciklama] = useState(duzenle?.aciklama ?? '');
   const [acilis, setAcilis] = useState<number | null>(null);
-  const [acilisTarihi, setAcilisTarihi] = useState(bugunISO());
+  const [acilisTarihi, setAcilisTarihi] = useState(islemTarihi());
   const [varsayilan, setVarsayilan] = useState(duzenle?.varsayilan ?? false);
   const [denendi, setDenendi] = useState(false);
   const [kayitHatasi, setKayitHatasi] = useState('');
@@ -110,7 +111,7 @@ export function BankaHesapFormModal({ duzenle, onClose, onSaved }: { duzenle?: B
               {(id) => <MoneyInput id={id} value={acilis} onChange={setAcilis} />}
             </Field>
             <Field label="Açılış tarihi">
-              {(id) => <input id={id} type="date" className={inputClass} value={acilisTarihi} onChange={(e) => setAcilisTarihi(e.target.value)} />}
+              {(id) => <input id={id} type="date" className={inputClass} {...yilAraligi()} value={acilisTarihi} onChange={(e) => setAcilisTarihi(e.target.value)} />}
             </Field>
           </div>
         )}

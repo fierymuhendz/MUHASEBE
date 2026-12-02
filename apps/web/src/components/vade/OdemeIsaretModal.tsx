@@ -12,13 +12,14 @@ import { Button, Field, bugunISO, formatTarih, inputClass } from '@/components/f
 import { CheckIcon } from '@/components/icons';
 import { useCariStore } from '@/data/cariStore';
 import { faturaTaraf } from '@/pages/fatura/faturaUi';
+import { islemTarihi, yilAraligi } from '@/data/calismaYili';
 
 export function OdemeIsaretModal({ faturaId, onClose, onMesaj }: { faturaId: string; onClose: () => void; onMesaj: (m: string) => void }) {
   const store = useCariStore();
   const { kullanici } = useAuth();
   const bugun = bugunISO();
   const takip = store.faturaTakibi(faturaId, bugun);
-  const [tarih, setTarih] = useState(bugun);
+  const [tarih, setTarih] = useState(islemTarihi);
   const [tutar, setTutar] = useState<number | null>(takip?.kalan || null);
   const [aciklama, setAciklama] = useState('');
   const [hata, setHata] = useState('');
@@ -102,7 +103,7 @@ export function OdemeIsaretModal({ faturaId, onClose, onMesaj }: { faturaId: str
                 )}
               </Field>
               <Field label="Ödeme tarihi" required>
-                {(id) => <input id={id} type="date" className={inputClass} value={tarih} onChange={(e) => setTarih(e.target.value)} />}
+                {(id) => <input id={id} type="date" className={inputClass} {...yilAraligi()} value={tarih} onChange={(e) => setTarih(e.target.value)} />}
               </Field>
             </div>
             <Field label="Açıklama">{(id) => <input id={id} className={inputClass} value={aciklama} onChange={(e) => setAciklama(e.target.value)} placeholder="Örn. havale ile ödendi" />}</Field>

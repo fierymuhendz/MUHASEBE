@@ -2,8 +2,9 @@ import { useState, type ReactNode } from 'react';
 import { formatMoney } from '@muhasebe/shared';
 import { Modal } from './Modal';
 import { MoneyInput } from './MoneyInput';
-import { Button, Field, bugunISO, inputClass } from './form';
+import { Button, Field, inputClass } from './form';
 import { FileIcon } from './icons';
+import { islemTarihi, yilAraligi } from '@/data/calismaYili';
 
 export interface AcilisFisiDegeri {
   tarih: string;
@@ -37,8 +38,8 @@ interface Props {
  * bakiyesine işlenir; karşı hesaba (kasa/banka/cari) ya da gelir-gider/nakit akışına yansımaz.
  */
 export function AcilisFisiModal({ hesap, mevcutBakiye, bakiyeGoster, yonlu, belgeNoUret, kaydet, duzenle, onClose }: Props) {
-  const [tarih, setTarih] = useState(duzenle?.tarih ?? bugunISO());
-  const [belgeNo, setBelgeNo] = useState(() => duzenle?.belgeNo ?? belgeNoUret(bugunISO()));
+  const [tarih, setTarih] = useState(duzenle?.tarih ?? islemTarihi());
+  const [belgeNo, setBelgeNo] = useState(() => duzenle?.belgeNo ?? belgeNoUret(islemTarihi()));
   const [belgeNoElle, setBelgeNoElle] = useState(!!duzenle);
   const [tutar, setTutar] = useState<number | null>(duzenle?.tutar ?? null);
   const [yon, setYon] = useState<'borc' | 'alacak'>(duzenle?.yon ?? 'borc');
@@ -121,7 +122,7 @@ export function AcilisFisiModal({ hesap, mevcutBakiye, bakiyeGoster, yonlu, belg
         )}
         <div className="grid grid-cols-2 gap-3">
           <Field label="Tarih" required>
-            {(id) => <input id={id} type="date" className={inputClass} value={tarih} onChange={(e) => tarihDegis(e.target.value)} />}
+            {(id) => <input id={id} type="date" className={inputClass} {...yilAraligi()} value={tarih} onChange={(e) => tarihDegis(e.target.value)} />}
           </Field>
           <Field label="Fiş no" required>
             {(id) => (

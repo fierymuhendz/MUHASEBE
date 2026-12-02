@@ -1,0 +1,13 @@
+import { Navigate, Outlet, useLocation } from 'react-router-dom';
+import { useCalismaYili } from '@/data/cariStore';
+
+/** Çalışma yılı seçilmeden uygulama açılmaz; seçim ekranına yönlendirir, sonra kalınan sayfaya döner. */
+export function RequireYil() {
+  const { yil } = useCalismaYili();
+  const location = useLocation();
+  if (!yil) {
+    const sonra = location.pathname + location.search;
+    return <Navigate to={`/yil-sec${sonra !== '/' ? `?sonra=${encodeURIComponent(sonra)}` : ''}`} replace />;
+  }
+  return <Outlet />;
+}
