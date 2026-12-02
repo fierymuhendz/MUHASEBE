@@ -1,8 +1,9 @@
 import { Outlet } from 'react-router-dom';
 
+// Giriş ekranı kendi tam ekran düzenini çizer; bu katman yalnızca kapsayıcıdır.
 export function AuthLayout() {
   return (
-    <div className="grid min-h-full place-items-center bg-slate-100 p-4">
+    <div className="min-h-full bg-white">
       <Outlet />
     </div>
   );
