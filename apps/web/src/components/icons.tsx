@@ -208,3 +208,35 @@ export const PrinterIcon = ({ className }: IconProps) => (
     <path d="M7 14h10v7H7z" />
   </svg>
 );
+
+export const PaperclipIcon = ({ className }: IconProps) => (
+  <svg {...base} className={className}>
+    <path d="m20.5 11.5-8.3 8.3a5.2 5.2 0 0 1-7.4-7.4l8.6-8.6a3.5 3.5 0 0 1 4.9 4.9l-8.6 8.6a1.7 1.7 0 0 1-2.5-2.5l7.9-7.9" />
+  </svg>
+);
+
+export const EyeIcon = ({ className }: IconProps) => (
+  <svg {...base} className={className}>
+    <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" />
+    <circle cx="12" cy="12" r="3" />
+  </svg>
+);
+
+export const CameraIcon = ({ className }: IconProps) => (
+  <svg {...base} className={className}>
+    <path d="M3 8.5A2.5 2.5 0 0 1 5.5 6h1.8l1.4-2h6.6l1.4 2h1.8A2.5 2.5 0 0 1 21 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5Z" />
+    <circle cx="12" cy="13" r="3.5" />
+  </svg>
+);
+
+export const DownloadIcon = ({ className }: IconProps) => (
+  <svg {...base} className={className}>
+    <path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M4.5 19.5h15" />
+  </svg>
+);
+
+export const ChevronRightIcon = ({ className }: IconProps) => (
+  <svg {...base} className={className}>
+    <path d="m9 6 6 6-6 6" />
+  </svg>
+);

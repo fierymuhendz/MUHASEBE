@@ -12,7 +12,8 @@ import { useCariStore } from '@/data/cariStore';
 import { useAuth } from '@/auth/AuthContext';
 import { Modal } from '@/components/Modal';
 import { Button, Field, inputClass } from '@/components/form';
-import { CheckIcon, PencilIcon, TrashIcon } from '@/components/icons';
+import { CheckIcon, ChevronRightIcon, EyeIcon, PaperclipIcon, PencilIcon, PlusIcon, TrashIcon } from '@/components/icons';
+import { BelgePenceresi, type BelgeKipi } from '@/components/belge/BelgePenceresi';
 import { DuzenlePenceresi, type Ekran } from './DuzenlePenceresi';
 
 interface SilmeSecenek {
@@ -29,6 +30,8 @@ interface SilmeCtx {
   silmeyiAc(h: SilmeHedefi, secenek?: SilmeSecenek): void;
   /** Kaydın düzenleme formunu doğrudan açar (ör. "Düzenle" düğmesi). */
   duzenlemeyiAc(h: SilmeHedefi, secenek?: SilmeSecenek): void;
+  /** İşlemin belge penceresini açar (ekle / görüntüle / sil). */
+  belgeleriAc(islemId: string, kip?: BelgeKipi): void;
 }
 
 const Ctx = createContext<SilmeCtx | null>(null);
@@ -52,6 +55,7 @@ export function SilmeProvider({ children }: { children: ReactNode }) {
   const [bildirim, setBildirim] = useState<{ id: string; baslik: string } | null>(null);
   const [duzenle, setDuzenle] = useState<Acik | null>(null);
   const [mesaj, setMesaj] = useState<string | null>(null);
+  const [belge, setBelge] = useState<{ islemId: string; kip: BelgeKipi } | null>(null);
   const { pathname } = useLocation();
   const ekran: Ekran = (['cari', 'kasa', 'banka', 'stok', 'cek'] as const).find((e) => pathname.startsWith(`/${e}`)) ?? (pathname.startsWith('/faturalar') ? 'fatura' : 'diger');
   useEffect(() => {
@@ -119,14 +123,25 @@ export function SilmeProvider({ children }: { children: ReactNode }) {
     setMenu(null);
     setDuzenle({ hedef: h, secenek });
   }, []);
-  const deger = useMemo(() => ({ hedef, silmeyiAc, duzenlemeyiAc }), [hedef, silmeyiAc, duzenlemeyiAc]);
+  const belgeleriAc = useCallback((islemId: string, kip: BelgeKipi = 'goruntule') => {
+    setMenu(null);
+    setBelge({ islemId, kip });
+  }, []);
+  const deger = useMemo(() => ({ hedef, silmeyiAc, duzenlemeyiAc, belgeleriAc }), [hedef, silmeyiAc, duzenlemeyiAc, belgeleriAc]);
 
   return (
     <Ctx.Provider value={deger}>
       {children}
       {menu && (
-        <BaglamMenusu {...menu} onKapat={menuyuKapat} onSil={() => silmeyiAc(menu.hedef, menu.secenek)} onDuzenle={() => duzenlemeyiAc(menu.hedef, menu.secenek)} />
+        <BaglamMenusu
+          {...menu}
+          onKapat={menuyuKapat}
+          onSil={() => silmeyiAc(menu.hedef, menu.secenek)}
+          onDuzenle={() => duzenlemeyiAc(menu.hedef, menu.secenek)}
+          onBelge={belgeleriAc}
+        />
       )}
+      {belge && <BelgePenceresi key={`${belge.islemId}-${belge.kip}`} {...belge} onKapat={() => setBelge(null)} onMesaj={setMesaj} />}
       {duzenle && (
         <DuzenlePenceresi
           hedef={duzenle.hedef}
@@ -165,11 +180,25 @@ export function SilmeProvider({ children }: { children: ReactNode }) {
 
 /* ------------------------------------------------------------------ */
 
-function BaglamMenusu({ hedef, x, y, onKapat, onSil, onDuzenle }: Acik & { x: number; y: number; onKapat: () => void; onSil: () => void; onDuzenle: () => void }) {
+function BaglamMenusu({
+  hedef,
+  x,
+  y,
+  onKapat,
+  onSil,
+  onDuzenle,
+  onBelge,
+}: Acik & { x: number; y: number; onKapat: () => void; onSil: () => void; onDuzenle: () => void; onBelge: (islemId: string, kip: BelgeKipi) => void }) {
   const store = useCariStore();
   const ref = useRef<HTMLDivElement>(null);
   const [konum, setKonum] = useState({ left: x, top: y });
   const plan = store.silmePlani(hedef);
+  const islemId = store.hedefIslemId(hedef);
+  const belgeSayisi = islemId ? store.belgelerOf(islemId).length : 0;
+  const [belgeAcik, setBelgeAcik] = useState(false);
+  // Geniş ekranda alt menü yana açılır (sığmazsa sola); dar ekranda menünün içinde aşağı açılır.
+  const yana = typeof window !== 'undefined' && window.innerWidth >= 560;
+  const sola = yana && konum.left + 240 + 224 + 8 > window.innerWidth;
 
   const kapatRef = useRef(onKapat);
   useEffect(() => {
@@ -180,7 +209,8 @@ function BaglamMenusu({ hedef, x, y, onKapat, onSil, onDuzenle }: Acik & { x: nu
   useLayoutEffect(() => {
     const r = ref.current?.getBoundingClientRect();
     if (r) setKonum({ left: Math.max(8, Math.min(x, window.innerWidth - r.width - 8)), top: Math.max(8, Math.min(y, window.innerHeight - r.height - 8)) });
-  }, [x, y]);
+    // Dar ekranda alt menü aşağı açılınca menü yeniden sığdırılır.
+  }, [x, y, belgeAcik]);
 
   useEffect(() => {
     const kapat = (e: Event) => {
@@ -210,7 +240,7 @@ function BaglamMenusu({ hedef, x, y, onKapat, onSil, onDuzenle }: Acik & { x: nu
       ref={ref}
       role="menu"
       style={{ left: konum.left, top: konum.top }}
-      className="fixed z-[60] w-60 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 text-sm shadow-xl shadow-slate-900/10"
+      className="fixed z-[60] w-60 rounded-xl border border-slate-200 bg-white py-1 text-sm shadow-xl shadow-slate-900/10"
       onContextMenu={(e) => e.preventDefault()}
     >
       <div className="border-b border-slate-100 px-3 py-2">
@@ -221,6 +251,58 @@ function BaglamMenusu({ hedef, x, y, onKapat, onSil, onDuzenle }: Acik & { x: nu
         <PencilIcon className="size-4" />
         Düzenle…
       </button>
+      {islemId && (
+        <div className="relative" onMouseEnter={() => yana && setBelgeAcik(true)} onMouseLeave={() => yana && setBelgeAcik(false)}>
+          <button
+            type="button"
+            role="menuitem"
+            aria-haspopup="menu"
+            aria-expanded={belgeAcik}
+            onClick={() => setBelgeAcik((a) => yana || !a)}
+            className={`flex w-full items-center gap-2 px-3 py-2.5 text-left font-medium text-slate-700 hover:bg-slate-50 ${belgeAcik ? 'bg-slate-50' : ''}`}
+          >
+            <PaperclipIcon className="size-4" />
+            <span className="flex-1">Belge</span>
+            {belgeSayisi > 0 && <span className="rounded-full bg-brand-50 px-1.5 text-xs font-semibold text-brand-700">{belgeSayisi}</span>}
+            <ChevronRightIcon className={`size-4 text-slate-400 transition ${!yana && belgeAcik ? 'rotate-90' : ''}`} />
+          </button>
+          {belgeAcik && (
+            <div
+              role="menu"
+              className={
+                yana
+                  ? `absolute top-0 z-[61] w-56 rounded-xl border border-slate-200 bg-white py-1 shadow-xl shadow-slate-900/10 ${sola ? 'right-full mr-1' : 'left-full ml-1'}`
+                  : 'border-y border-slate-100 bg-slate-50/60 py-1 pl-4'
+              }
+            >
+              <button type="button" role="menuitem" onClick={() => onBelge(islemId, 'ekle')} className="flex w-full items-center gap-2 px-3 py-2.5 text-left font-medium text-slate-700 hover:bg-slate-100/70">
+                <PlusIcon className="size-4" />
+                Belge ekle…
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                disabled={!belgeSayisi}
+                onClick={() => onBelge(islemId, 'goruntule')}
+                className="flex w-full items-center gap-2 px-3 py-2.5 text-left font-medium text-slate-700 hover:bg-slate-100/70 disabled:cursor-not-allowed disabled:text-slate-300 disabled:hover:bg-transparent"
+              >
+                <EyeIcon className="size-4" />
+                Belge görüntüle{belgeSayisi > 1 ? ` (${belgeSayisi})` : ''}
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                disabled={!belgeSayisi}
+                onClick={() => onBelge(islemId, 'sil')}
+                className="flex w-full items-center gap-2 px-3 py-2.5 text-left font-medium text-rose-600 hover:bg-rose-50 disabled:cursor-not-allowed disabled:text-slate-300 disabled:hover:bg-transparent"
+              >
+                <TrashIcon className="size-4" />
+                Belge sil…
+              </button>
+            </div>
+          )}
+        </div>
+      )}
       <button type="button" role="menuitem" onClick={onSil} className="flex w-full items-center gap-2 px-3 py-2.5 text-left font-medium text-rose-600 hover:bg-rose-50">
         <TrashIcon className="size-4" />
         Sil…
@@ -413,5 +495,32 @@ export function DuzenleDugmesi({ hedef, onDuzenlendi, className = '', etiket = '
       <PencilIcon className="size-4" />
       {etiket}
     </Button>
+  );
+}
+
+/**
+ * Belgesi olan satırlarda küçük ataç: tıklayınca belgeler açılır. Belge yoksa hiçbir şey göstermez.
+ * Satırın kendi tıklamasını (ör. karta git) tetiklemez.
+ */
+export function BelgeIsareti({ islemId, className = '' }: { islemId: string | undefined; className?: string }) {
+  const store = useCariStore();
+  const { belgeleriAc } = useSilme();
+  const n = islemId ? store.belgelerOf(islemId).length : 0;
+  if (!islemId || !n) return null;
+  return (
+    <button
+      type="button"
+      title={`${n} belge · görüntüle`}
+      aria-label={`${n} belge görüntüle`}
+      onClick={(e) => {
+        e.stopPropagation();
+        belgeleriAc(islemId, 'goruntule');
+      }}
+      onTouchStart={(e) => e.stopPropagation()}
+      className={`inline-flex shrink-0 items-center gap-0.5 rounded-md px-1 py-0.5 align-middle text-slate-400 hover:bg-brand-50 hover:text-brand-600 print:hidden ${className}`}
+    >
+      <PaperclipIcon className="size-3.5" />
+      {n > 1 && <span className="text-[11px] font-semibold tabular-nums">{n}</span>}
+    </button>
   );
 }

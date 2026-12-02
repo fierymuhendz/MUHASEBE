@@ -15,6 +15,7 @@ import { Modal } from '@/components/Modal';
 import { MoneyInput } from '@/components/MoneyInput';
 import { Button, Field, bugunISO, inputClass } from '@/components/form';
 import { useCariStore, type BankaBelgeTuru } from '@/data/cariStore';
+import { useBelgeAlani } from '@/components/belge/belgeAlani';
 import { cariAdi } from '../../cari/cariUi';
 import { CariSecici } from '../../cari/forms/CariSecici';
 import { BakiyeEtkisi } from '../../cari/forms/ortak';
@@ -100,6 +101,7 @@ export function BankaIslemModal({ tur, bankaHesapId, cariId: sabitCariId, duzenl
   const [aciklama, setAciklama] = useState(duzenle?.aciklama ?? '');
   const [denendi, setDenendi] = useState(false);
   const [kayitHatasi, setKayitHatasi] = useState('');
+  const belge = useBelgeAlani([{ tur: 'dekont', etiket: 'Banka dekontu görüntüsü / dosyası' }]);
 
   const kasaIslem = tur === 'para-yatirma' || tur === 'para-cekme';
   const havale = tur === 'gelen-havale' || tur === 'giden-havale';
@@ -134,16 +136,18 @@ export function BankaIslemModal({ tur, bankaHesapId, cariId: sabitCariId, duzenl
     (kasaIslem && kasaSonra < 0 && `Kasa bakiyesi yetersiz (mevcut ${formatMoney(kasaMevcut)}).`) ||
     '';
 
-  function kaydet() {
+  async function kaydet() {
     setDenendi(true);
     setKayitHatasi('');
     if (hata || !tutar) return;
     const ortak = { bankaHesapId: hesapId, tarih, belgeNo: belgeNo.trim(), tutar, aciklama: aciklama.trim() };
     try {
-      if (tur === 'para-yatirma' || tur === 'para-cekme') store.bankaIslemKaydet({ ...ortak, tur, kasaId });
-      else if (tur === 'virman') store.bankaIslemKaydet({ ...ortak, tur, hedefBankaHesapId: hedefId, masraf: masraf ?? undefined, bsmv });
-      else if (tur === 'gelen-havale' || tur === 'giden-havale') store.bankaIslemKaydet({ ...ortak, tur, cariId: cariId!, masraf: masrafli ? (masraf ?? undefined) : undefined, bsmv });
-      else store.bankaIslemKaydet({ ...ortak, tur, masrafTuru, bsmv: bsmv && bsmvUygun });
+      await belge.kaydet(() => {
+        if (tur === 'para-yatirma' || tur === 'para-cekme') store.bankaIslemKaydet({ ...ortak, tur, kasaId });
+        else if (tur === 'virman') store.bankaIslemKaydet({ ...ortak, tur, hedefBankaHesapId: hedefId, masraf: masraf ?? undefined, bsmv });
+        else if (tur === 'gelen-havale' || tur === 'giden-havale') store.bankaIslemKaydet({ ...ortak, tur, cariId: cariId!, masraf: masrafli ? (masraf ?? undefined) : undefined, bsmv });
+        else store.bankaIslemKaydet({ ...ortak, tur, masrafTuru, bsmv: bsmv && bsmvUygun });
+      });
     } catch (e) {
       setKayitHatasi(e instanceof Error ? e.message : String(e));
       return;
@@ -305,6 +309,7 @@ export function BankaIslemModal({ tur, bankaHesapId, cariId: sabitCariId, duzenl
           </p>
         )}
         {havale && cari && <BakiyeEtkisi cari={cari} tur={tur === 'gelen-havale' ? 'tahsilat' : 'odeme'} tutar={tutar} />}
+        {belge.alan}
         <p className="text-center text-[11px] text-slate-400">
           Muhasebe kaydı: <span className="font-medium text-slate-500">{kayit.borc}</span> (B) / <span className="font-medium text-slate-500">{kayit.alacak}</span> (A)
           {masrafli && ekMasraf > 0 && <> · ücret: 770 Genel Yönetim Giderleri (B)</>}

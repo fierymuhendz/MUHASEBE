@@ -12,6 +12,7 @@ import {
 import { Button, formatTarih } from '@/components/form';
 import { ArrowLeftIcon, BoxIcon, CashIcon, CheckIcon, InvoiceIcon, PrinterIcon, UsersIcon } from '@/components/icons';
 import { DuzenleDugmesi, SilDugmesi } from '@/components/silme/SilmeProvider';
+import { BelgelerKarti } from '@/components/belge/BelgelerKarti';
 import { useCariStore } from '@/data/cariStore';
 import { NotFoundPage } from '../NotFoundPage';
 import { CariAvatar, IslemSimge } from '../cari/cariUi';
@@ -236,6 +237,8 @@ export function FaturaDetayPage() {
               </p>
             )}
           </section>
+
+          <BelgelerKarti islemId={f.islemId} />
 
           {/* Bağlı kayıtlar */}
           <section className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm print:hidden">

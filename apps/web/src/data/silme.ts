@@ -12,6 +12,7 @@
  */
 import {
   BANKA_ISLEM_ETIKET,
+  BELGE_TURU_ETIKET,
   CARI_ISLEM_ETIKET,
   CEK_DURUM_ETIKET,
   KASA_ISLEM_ETIKET,
@@ -109,7 +110,9 @@ function islemPlani(state: State, islemId: string, cekModulu = false): SilmePlan
   const bankaHareketleri = state.bankaHareketleri.filter((h) => h.islemId === islemId);
   const stokHareketleri = state.stokHareketleri.filter((h) => h.islemId === islemId);
   const faturalar = state.faturalar.filter((f) => f.islemId === islemId);
+  const belgeler = state.belgeler.filter((b) => b.islemId === islemId);
   const veri: SilinenVeri = { hareketler, kasaHareketleri, bankaHareketleri, stokHareketleri, faturalar };
+  if (belgeler.length) veri.belgeler = belgeler;
   const etkiler: string[] = [];
   const bos = (engel: string): SilmePlani => ({ tur: 'islem', modul: 'cari', baslik: 'Kayıt', ozet: '', etkiler: [], veri: {}, engel });
 
@@ -209,6 +212,7 @@ function islemPlani(state: State, islemId: string, cekModulu = false): SilmePlan
     );
   if (stokHareketleri.length)
     etkiler.push(`${sayi(stokHareketleri.length, 'stok hareketi')} · ${benzersiz(stokHareketleri.map((h) => state.stoklar.find((s) => s.id === h.stokId)?.ad)).join(', ')}`);
+  if (belgeler.length) etkiler.push(`${sayi(belgeler.length, 'ekli belge')} · ${belgeler.map((b) => b.ad).join(', ')}`);
 
   const durumEngeli = engel;
   engel ??= bakiyeEngeli(state, veri, -1);
@@ -226,6 +230,43 @@ export function cekIslemi(state: State, cek: Cek, cikis?: boolean): string | und
   }
   const c = cikis ?? (cek.kendiCekimiz || cek.durum === 'ciro');
   return state.hareketler.find((h) => (c ? h.islemTuru === 'cek-cikis' : h.islemTuru === 'cek-giris') && cekBul(state, h)?.id === cek.id)?.islemId;
+}
+
+/** Bir işlemin depoda en az bir satırı (ya da faturası) var mı? */
+export function islemVarMi(state: State, islemId: string): boolean {
+  return (
+    state.hareketler.some((h) => h.islemId === islemId) ||
+    state.kasaHareketleri.some((h) => h.islemId === islemId) ||
+    state.bankaHareketleri.some((h) => h.islemId === islemId) ||
+    state.stokHareketleri.some((h) => h.islemId === islemId) ||
+    state.faturalar.some((f) => f.islemId === islemId)
+  );
+}
+
+/** Sağ tık hedefinin bağlı olduğu işlem (belge eklemek için). Kartlarda ve işlemsiz çekte boş döner. */
+export function hedefIslemId(state: State, hedef: SilmeHedefi): string | undefined {
+  if (hedef.tur === 'islem') return islemVarMi(state, hedef.islemId) ? hedef.islemId : undefined;
+  if (hedef.tur === 'cek') {
+    const cek = state.cekler.find((c) => c.id === hedef.id);
+    return cek ? cekIslemi(state, cek, hedef.cikis) : undefined;
+  }
+  return undefined;
+}
+
+/** Tek belgenin silinmesi: yalnızca belge bağlantısı Son Silinenler'e taşınır, işlem yerinde kalır. */
+export function belgeSilmePlani(state: State, belgeId: string): SilmePlani {
+  const b = state.belgeler.find((x) => x.id === belgeId);
+  if (!b) return { tur: 'belge', modul: 'cari', baslik: 'Belge', ozet: '', etkiler: [], veri: {}, engel: 'Belge bulunamadı; daha önce silinmiş olabilir.' };
+  const islem = islemPlani(state, b.islemId);
+  const bulundu = islem.etkiler.length > 0;
+  return {
+    tur: 'belge',
+    modul: islem.modul,
+    baslik: `${BELGE_TURU_ETIKET[b.tur]} belgesi · ${b.ad}`,
+    ozet: bulundu ? `${islem.baslik} · ${islem.ozet}` : '',
+    etkiler: [],
+    veri: { belgeler: [b] },
+  };
 }
 
 /** Bir hedefin silinmesi halinde neyin silineceği (ve engel varsa nedeni). */
@@ -321,6 +362,7 @@ export function silmePlaniOlustur(state: State, hedef: SilmeHedefi): SilmePlani 
 export function geriYuklemeEngeli(state: State, k: SilinenKayit): string | undefined {
   if (k.geriYukleme) return 'Bu kayıt zaten geri yüklendi.';
   const v = k.veri;
+  if (k.tur === 'belge' && (v.belgeler ?? []).some((b) => !islemVarMi(state, b.islemId))) return 'Belgenin bağlı olduğu işlem artık yok; önce işlemi geri yükleyin.';
   const varMi = <T extends { id: string }>(liste: T[], id: string | undefined) => !id || liste.some((x) => x.id === id);
   for (const h of v.hareketler ?? []) {
     if (!varMi(state.cariler, h.cariId) || !varMi(state.cariler, h.karsiCariId)) return 'Bağlı cari kart artık yok; önce cari kartı geri yükleyin.';

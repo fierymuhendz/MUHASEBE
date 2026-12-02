@@ -4,7 +4,7 @@ import { CARI_ISLEM_ETIKET, FATURA_TARAF, FATURA_TURLERI, formatMoney, type Fatu
 import { PageHeader } from '@/components/PageHeader';
 import { Button, formatTarih, inputClass } from '@/components/form';
 import { ArrowDownLeftIcon, ArrowUpRightIcon, CloseIcon, InvoiceIcon, PercentIcon, PlusIcon, SearchIcon, SortIcon } from '@/components/icons';
-import { useSilme } from '@/components/silme/SilmeProvider';
+import { BelgeIsareti, useSilme } from '@/components/silme/SilmeProvider';
 import { useCariStore } from '@/data/cariStore';
 import { IslemSimge, cariAdi, trCompare, trLower } from '../cari/cariUi';
 import { FaturaModal } from '../cari/forms/FaturaModal';
@@ -246,7 +246,8 @@ export function FaturaListPage() {
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-medium text-slate-900">{t.ad}</p>
                         <p className="mt-0.5 truncate text-xs text-slate-500">
-                          <span className="font-mono">{f.belgeNo}</span> · {formatTarih(f.tarih)}
+                          <span className="font-mono">{f.belgeNo}</span>
+                          <BelgeIsareti islemId={f.islemId} className="ml-1" /> · {formatTarih(f.tarih)}
                         </p>
                       </div>
                       <div className="text-right">
@@ -291,6 +292,7 @@ function FaturaSatiri({ f, onClick }: { f: Fatura; onClick: () => void }) {
         <Link to={`/faturalar/${f.id}`} onClick={(e) => e.stopPropagation()} className="font-mono text-[13px] font-medium text-slate-900 group-hover:text-brand-700">
           {f.belgeNo}
         </Link>
+        <BelgeIsareti islemId={f.islemId} className="ml-1" />
         {f.iadeFaturaNo && <p className="font-mono text-[11px] text-slate-400">↳ {f.iadeFaturaNo}</p>}
       </td>
       <td className="px-3 py-2.5">

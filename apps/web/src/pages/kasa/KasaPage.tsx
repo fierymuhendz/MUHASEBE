@@ -5,7 +5,7 @@ import { PageHeader } from '@/components/PageHeader';
 import { Button, formatTarih, inputClass } from '@/components/form';
 import { AcilisFisiModal } from '@/components/AcilisFisiModal';
 import { BankIcon, CashIcon, CheckIcon, ChequeIcon, FileIcon, PlusIcon, SearchIcon, UsersIcon } from '@/components/icons';
-import { useSilme } from '@/components/silme/SilmeProvider';
+import { BelgeIsareti, useSilme } from '@/components/silme/SilmeProvider';
 import { useCariStore } from '@/data/cariStore';
 import { cariAdi, trLower } from '../cari/cariUi';
 import { KasaFormModal } from './forms/KasaFormModal';
@@ -334,7 +334,10 @@ export function KasaPage() {
                         <KasaIslemSimge tur={h.islemTuru} className="size-8" />
                         <div>
                           <p className="font-medium whitespace-nowrap text-slate-900">{KASA_ISLEM_ETIKET[h.islemTuru]}</p>
-                          <p className="font-mono text-xs text-slate-500">{h.belgeNo}</p>
+                          <p className="font-mono text-xs text-slate-500">
+                            {h.belgeNo}
+                            <BelgeIsareti islemId={h.islemId} className="ml-1" />
+                          </p>
                         </div>
                       </div>
                     </td>
@@ -378,6 +381,7 @@ export function KasaPage() {
                     <p className="text-sm font-medium text-slate-900">{KASA_ISLEM_ETIKET[h.islemTuru]}</p>
                     <p className="truncate text-xs text-slate-500">
                       {formatTarih(h.tarih)} · <span className="font-mono">{h.belgeNo}</span>
+                      <BelgeIsareti islemId={h.islemId} className="ml-1" />
                     </p>
                     {baglanti(h)}
                   </div>

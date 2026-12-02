@@ -12,7 +12,7 @@ import {
 import { AcilisFisiModal } from '@/components/AcilisFisiModal';
 import { Button, formatTarih } from '@/components/form';
 import { ArrowLeftIcon, BankIcon, ChequeIcon, CheckIcon, InvoiceIcon, MailIcon, MapPinIcon, PencilIcon, PhoneIcon, SwapIcon, CashIcon } from '@/components/icons';
-import { SilDugmesi, useSilme } from '@/components/silme/SilmeProvider';
+import { BelgeIsareti, SilDugmesi, useSilme } from '@/components/silme/SilmeProvider';
 import { useCariStore } from '@/data/cariStore';
 import { BankaIslemModal } from '../banka/forms/BankaIslemModal';
 import { NotFoundPage } from '../NotFoundPage';
@@ -318,6 +318,7 @@ export function CariKartPage() {
                           <p className="text-sm font-medium text-slate-900">{CARI_ISLEM_ETIKET[h.islemTuru]}</p>
                           <p className="truncate text-xs text-slate-500">
                             {formatTarih(h.tarih)} · <span className="font-mono">{h.belgeNo}</span>
+                            <BelgeIsareti islemId={h.islemId} className="ml-1" />
                           </p>
                           {karsi && <p className="truncate text-xs text-brand-600">Karşı kart: {cariAdi(karsi)}</p>}
                         </div>
@@ -351,6 +352,7 @@ export function CariKartPage() {
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-medium text-slate-900">
                         {c.banka} · <span className="font-mono">No {c.cekNo}</span>
+                        <BelgeIsareti islemId={store.hedefIslemId({ tur: 'cek', id: c.id, cikis: !giris })} className="ml-1" />
                       </p>
                       <p className="truncate text-xs text-slate-500">
                         {giris ? 'Alınan çek' : c.kendiCekimiz ? 'Verilen (kendi çekimiz)' : 'Ciro edilen çek'} · Keşideci: {c.kesideci} · Vade {formatTarih(c.vadeTarihi)}
@@ -440,10 +442,19 @@ function Bilgi({ l, v }: { l: string; v: ReactNode }) {
 function BelgeNo({ islemId, belgeNo }: { islemId: string; belgeNo: string }) {
   const store = useCariStore();
   const f = store.faturaOfIslem(islemId);
-  if (!f) return <p className="font-mono text-xs text-slate-500">{belgeNo}</p>;
+  if (!f)
+    return (
+      <p className="font-mono text-xs text-slate-500">
+        {belgeNo}
+        <BelgeIsareti islemId={islemId} className="ml-1" />
+      </p>
+    );
   return (
-    <Link to={`/faturalar/${f.id}`} className="font-mono text-xs text-brand-600 hover:underline">
-      {belgeNo}
-    </Link>
+    <p className="text-xs">
+      <Link to={`/faturalar/${f.id}`} className="font-mono text-brand-600 hover:underline">
+        {belgeNo}
+      </Link>
+      <BelgeIsareti islemId={islemId} className="ml-1" />
+    </p>
   );
 }

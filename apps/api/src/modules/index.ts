@@ -11,6 +11,8 @@ export const MODULES = [
   { path: 'kasa-banka', name: 'Kasa ve banka' },
   { path: 'cek', name: 'Çekler' },
   { path: 'stok', name: 'Stok' },
+  /** İşlem belgeleri (fatura/irsaliye görüntüsü, dekont…). Uç tanımları: packages/shared/src/belge.ts */
+  { path: 'belgeler', name: 'Belgeler' },
   { path: 'hesap-plani', name: 'Hesap planı' },
   { path: 'yevmiye', name: 'Yevmiye fişleri' },
   { path: 'raporlar', name: 'Raporlar' },

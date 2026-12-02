@@ -2,7 +2,7 @@
 import { Link } from 'react-router-dom';
 import { STOK_HAREKET_YON, formatMoney, type StokHareket, type StokKart } from '@muhasebe/shared';
 import { formatTarih } from '@/components/form';
-import { useSilme } from '@/components/silme/SilmeProvider';
+import { BelgeIsareti, useSilme } from '@/components/silme/SilmeProvider';
 import { useCariStore } from '@/data/cariStore';
 import { cariAdi } from '../cari/cariUi';
 import { HareketBadge, Miktar } from './stokUi';
@@ -52,6 +52,7 @@ export function StokHareketTablosu({ satirlar, stokSutunu = true, kalanSutunu = 
                         <p className="font-mono text-xs text-slate-700">{h.belgeNo}</p>
                       );
                     })()}
+                    <BelgeIsareti islemId={h.islemId} />
                     <p className="max-w-48 truncate text-[11px] text-slate-400">{h.aciklama}</p>
                   </td>
                   {stokSutunu && (
@@ -111,6 +112,7 @@ export function StokHareketTablosu({ satirlar, stokSutunu = true, kalanSutunu = 
                 </div>
                 <p className="mt-0.5 truncate text-xs text-slate-500">
                   {formatTarih(h.tarih)} · <span className="font-mono">{h.belgeNo}</span>
+                  <BelgeIsareti islemId={h.islemId} className="ml-1" />
                   {cari && <> · {cariAdi(cari)}</>}
                 </p>
                 <div className="mt-1 flex items-center justify-between gap-2">

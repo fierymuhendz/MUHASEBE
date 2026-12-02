@@ -8,7 +8,7 @@ import { useCariStore } from '@/data/cariStore';
 import { useAuth } from '@/auth/AuthContext';
 
 const MODULLER = Object.keys(SILINEN_MODUL_ETIKET) as SilinenModul[];
-const KART_ETIKET: Record<SilinenKayit['tur'], string> = { islem: 'İşlem', cari: 'Cari kartı', kasa: 'Kasa kartı', 'banka-hesabi': 'Banka hesabı', stok: 'Stok kartı' };
+const KART_ETIKET: Record<SilinenKayit['tur'], string> = { islem: 'İşlem', belge: 'Belge', cari: 'Cari kartı', kasa: 'Kasa kartı', 'banka-hesabi': 'Banka hesabı', stok: 'Stok kartı' };
 
 const zamanTR = (iso: string) =>
   new Date(iso).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -151,7 +151,11 @@ function GeriYukleOnay({ kayit, onKapat }: { kayit: SilinenKayit; onKapat: () =>
       }
     >
       <div className="space-y-3 text-sm">
-        <p className="text-slate-700">Kayıt, birlikte silinen bağlı satırlarıyla (cari, kasa, banka, stok, çek durumu) silinmeden önceki haliyle geri yazılır.</p>
+        <p className="text-slate-700">
+          {kayit.tur === 'belge'
+            ? 'Belge, bağlı olduğu işleme yeniden eklenir.'
+            : 'Kayıt, birlikte silinen bağlı satırlarıyla (cari, kasa, banka, stok, çek durumu ve ekli belgeler) silinmeden önceki haliyle geri yazılır.'}
+        </p>
         {kayit.etkiler.length > 0 && (
           <ul className="space-y-1 rounded-xl bg-slate-50 px-3 py-2 text-slate-600">
             {kayit.etkiler.map((e) => (

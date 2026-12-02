@@ -4,6 +4,7 @@ import { Modal } from '@/components/Modal';
 import { MoneyInput } from '@/components/MoneyInput';
 import { Button, Field, bugunISO, inputClass } from '@/components/form';
 import { useCariStore } from '@/data/cariStore';
+import { useBelgeAlani } from '@/components/belge/belgeAlani';
 import { IslemSimge, cariAdi } from '../cariUi';
 import { BakiyeEtkisi, Segment, type IslemFormProps } from './ortak';
 
@@ -37,6 +38,7 @@ export function TahsilatOdemeModal({
   const [aciklama, setAciklama] = useState(duzenle?.aciklama ?? '');
   const [denendi, setDenendi] = useState(false);
   const [kayitHatasi, setKayitHatasi] = useState('');
+  const belge = useBelgeAlani([{ tur: sekil === 'banka' ? 'dekont' : 'makbuz', etiket: sekil === 'banka' ? 'Dekont / fiş görüntüsü' : `${tur === 'tahsilat' ? 'Tahsilat' : 'Ödeme'} fişi / makbuz görüntüsü` }]);
 
   const kasaYetersiz = sekil === 'nakit' && tur === 'odeme' && !!tutar && tutar > store.kasaBakiyesi(hesapId);
   const bankaYetersiz = sekil === 'banka' && tur === 'odeme' && !!tutar && tutar > store.bankaBakiyesi(hesapId);
@@ -46,11 +48,11 @@ export function TahsilatOdemeModal({
       ? `Banka bakiyesi yetersiz (mevcut ${formatMoney(store.bankaBakiyesi(hesapId))}).`
     : !tutar || tutar <= 0 ? 'Tutar sıfırdan büyük olmalı.' : !belgeNo.trim() ? 'Belge no zorunlu.' : !tarih ? 'Tarih zorunlu.' : '';
 
-  function kaydet() {
+  async function kaydet() {
     setDenendi(true);
     if (hata || !tutar) return;
     try {
-      store.tahsilatOdemeKaydet({ tur, cariId: cari.id, tarih, belgeNo: belgeNo.trim(), odemeSekli: sekil, hesapId, tutar, aciklama: aciklama.trim() });
+      await belge.kaydet(() => store.tahsilatOdemeKaydet({ tur, cariId: cari.id, tarih, belgeNo: belgeNo.trim(), odemeSekli: sekil, hesapId, tutar, aciklama: aciklama.trim() }));
     } catch (e) {
       setKayitHatasi(e instanceof Error ? e.message : String(e));
       return;
@@ -116,6 +118,7 @@ export function TahsilatOdemeModal({
           )}
         </Field>
         <BakiyeEtkisi cari={cari} tur={tur} tutar={tutar} />
+        {belge.alan}
       </div>
     </Modal>
   );

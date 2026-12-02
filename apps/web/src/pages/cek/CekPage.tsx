@@ -4,7 +4,7 @@ import { formatMoney, type CariKart, type Cek } from '@muhasebe/shared';
 import { PageHeader } from '@/components/PageHeader';
 import { Button, bugunISO, formatTarih, inputClass } from '@/components/form';
 import { ArrowDownLeftIcon, ArrowUpRightIcon, CheckIcon, ChequeIcon, SearchIcon } from '@/components/icons';
-import { useSilme } from '@/components/silme/SilmeProvider';
+import { BelgeIsareti, useSilme } from '@/components/silme/SilmeProvider';
 import { useCariStore } from '@/data/cariStore';
 import { IslemSimge, cariAdi, trCompare, trLower } from '../cari/cariUi';
 import { CekCikisModal, CekGirisModal } from '../cari/forms/CekModal';
@@ -438,6 +438,7 @@ export function CekPage() {
                             <p className="font-medium whitespace-nowrap text-slate-900">
                               {c.banka}
                               {c.sube ? <span className="font-normal text-slate-500"> · {c.sube}</span> : null} · <span className="font-mono">No {c.cekNo}</span>
+                              <BelgeIsareti islemId={store.hedefIslemId({ tur: 'cek', id: c.id })} className="ml-1" />
                             </p>
                             <p className="truncate text-xs text-slate-500">
                               {c.kendiCekimiz ? 'Kendi çekimiz' : `Keşideci: ${c.kesideci}`}
@@ -491,6 +492,7 @@ export function CekPage() {
                           <div className="min-w-0 flex-1">
                             <p className="truncate text-sm font-medium text-slate-900">
                               {c.banka} · <span className="font-mono">No {c.cekNo}</span>
+                              <BelgeIsareti islemId={store.hedefIslemId({ tur: 'cek', id: c.id })} className="ml-1" />
                             </p>
                             <p className="truncate text-xs text-slate-500">{cariBilgisi(c, true)}</p>
                             <div className="mt-1 flex flex-wrap items-center gap-1.5">
