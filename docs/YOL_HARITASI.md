@@ -11,7 +11,9 @@ Her adım ayrı bir PR olarak ilerler.
 Önce ortak bileşenler, sonra sayfalar. Sayfalar backend olmadan örnek veriyle çalışır.
 
 1. Ortak bileşenler: tablo (sıralama, arama, sayfalama), form alanları, modal, buton, tutar/tarih girişi
-2. Cari Hesaplar: liste, cari kartı formu, cari ekstre
+2. Cari Hesaplar ✅ (örnek veri): liste (ad/soyad arama, ad/soyad/kod/bakiye sıralama, 8 kod türü filtresi), cari kartı formu, cari ekstre;
+   karttan işlemler: tahsilat/ödeme fişi, borç/alacak dekontu (karşı kart seçimi zorunlu), satış/alış/iade faturası, müstahsil makbuzu, çek giriş/çıkış (ciro).
+   Kalan: hareket düzeltme/silme, ekstre yazdırma/dışa aktarım, tarih aralığı filtresi
 3. Stok: ürün/hizmet listesi ve kartı, birimler, KDV oranları
 4. Faturalar: liste, satış/alış faturası formu (satırlar, KDV, iskonto, toplamlar), yazdırma görünümü
 5. Kasa & Banka: hesaplar, tahsilat/ödeme/virman işlemleri
