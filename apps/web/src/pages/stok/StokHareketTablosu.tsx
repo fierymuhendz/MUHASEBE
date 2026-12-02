@@ -40,7 +40,16 @@ export function StokHareketTablosu({ satirlar, stokSutunu = true, kalanSutunu = 
                 <tr key={h.id} className="hover:bg-slate-50/60">
                   <td className="py-2.5 pl-4 whitespace-nowrap text-slate-600 tabular-nums">{formatTarih(h.tarih)}</td>
                   <td className="px-3 py-2.5">
-                    <p className="font-mono text-xs text-slate-700">{h.belgeNo}</p>
+                    {(() => {
+                      const f = store.faturaOfIslem(h.islemId);
+                      return f ? (
+                        <Link to={`/faturalar/${f.id}`} className="font-mono text-xs text-brand-600 hover:underline">
+                          {h.belgeNo}
+                        </Link>
+                      ) : (
+                        <p className="font-mono text-xs text-slate-700">{h.belgeNo}</p>
+                      );
+                    })()}
                     <p className="max-w-48 truncate text-[11px] text-slate-400">{h.aciklama}</p>
                   </td>
                   {stokSutunu && (

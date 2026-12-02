@@ -10,7 +10,11 @@ import {
   faturaListeFiyati,
   formatMiktar,
   faturaSatirHesapla,
+  faturaIadeMi,
+  faturaPerakendeMi,
   formatMoney,
+  type CariKart,
+  type Fatura,
   type FaturaSatiri,
   type FaturaTuru,
   type StokKart,
@@ -21,8 +25,9 @@ import { Button, Field, bugunISO, gunEkle, inputClass } from '@/components/form'
 import { BoxIcon, CloseIcon, PlusIcon, TrashIcon } from '@/components/icons';
 import { BIRIMLER } from '@/data/cariData';
 import { useCariStore } from '@/data/cariStore';
-import { IslemSimge, cariAdi } from '../cariUi';
-import { BakiyeEtkisi, type IslemFormProps } from './ortak';
+import { Bakiye, CariAvatar, IslemSimge, cariAdi } from '../cariUi';
+import { CariSecici } from './CariSecici';
+import { BakiyeEtkisi, Segment } from './ortak';
 
 interface SatirForm {
   key: number;
@@ -37,7 +42,15 @@ interface SatirForm {
 }
 
 let satirKey = 0;
-const bosSatir = (kdv = 20): SatirForm => ({ key: satirKey++, aciklama: '', miktar: '1', birim: 'Adet', birimFiyat: null, iskonto: '', kdvOrani: kdv });
+const bosSatir = (kdv = 20): SatirForm => ({
+  key: satirKey++,
+  aciklama: '',
+  miktar: '1',
+  birim: 'Adet',
+  birimFiyat: null,
+  iskonto: '',
+  kdvOrani: kdv,
+});
 
 /** "2,5" → 2.5; geçersizse 0. */
 const sayi = (s: string) => {
@@ -51,17 +64,38 @@ const STOPAJ_ORANLARI = [
   { v: 0, l: '%0 · Stopaj yok' },
 ];
 
-const IADE = (t: FaturaTuru) => t === 'satis-iade-faturasi' || t === 'alis-iade-faturasi';
+const IADE = faturaIadeMi;
+
+type Tahsilat = 'pesin' | 'acik';
+
+interface Props {
+  tur: FaturaTuru;
+  /** Cari kartından açılınca sabit cari; verilmezse formda cari seçilir (perakendede isteğe bağlı). */
+  cari?: CariKart;
+  onClose: () => void;
+  onSaved: (mesaj: string, fatura: Fatura) => void;
+}
 
 /** Stok seçim listesindeki görünen metin. */
 const stokEtiket = (s: StokKart) => `${s.kod} · ${s.ad}`;
 
-export function FaturaModal({ tur: ilkTur, cari, onClose, onSaved }: IslemFormProps & { tur: FaturaTuru }) {
+export function FaturaModal({ tur: ilkTur, cari: sabitCari, onClose, onSaved }: Props) {
   const store = useCariStore();
   const [tur, setTur] = useState<FaturaTuru>(ilkTur);
   const mustahsil = tur === 'mustahsil-makbuzu';
+  const perakende = faturaPerakendeMi(tur);
+  const [cariId, setCariId] = useState<string | null>(sabitCari?.id ?? null);
+  const cari = sabitCari ?? store.cariById(cariId ?? undefined);
+  const [cariSecAcik, setCariSecAcik] = useState(!sabitCari && !faturaPerakendeMi(ilkTur));
+  const [tahsilat, setTahsilat] = useState<Tahsilat>('pesin');
+  const aktifKasalar = store.kasalar.filter((k) => k.aktif);
+  const [kasaId, setKasaId] = useState(store.varsayilanKasa?.id ?? '');
+  const [musteriAdi, setMusteriAdi] = useState('');
+  const [musteriVergiNo, setMusteriVergiNo] = useState('');
+  const pesin = perakende && tahsilat === 'pesin';
   const [tarih, setTarih] = useState(bugunISO());
-  const [vadeTarihi, setVadeTarihi] = useState(gunEkle(bugunISO(), cari.vadeGun ?? 0));
+  const [vadeTarihi, setVadeTarihi] = useState(gunEkle(bugunISO(), sabitCari?.vadeGun ?? 0));
+  const [kayitHatasi, setKayitHatasi] = useState('');
   const [belgeNo, setBelgeNo] = useState(() => store.sonrakiBelgeNo(ilkTur));
   const [belgeNoElle, setBelgeNoElle] = useState(false);
   const [iadeFaturaNo, setIadeFaturaNo] = useState('');
@@ -84,7 +118,12 @@ export function FaturaModal({ tur: ilkTur, cari, onClose, onSaved }: IslemFormPr
       })),
     [satirlar, mustahsil],
   );
-  const toplam = faturaHesapla({ tur, satirlar: girisSatirlari, stopajOrani, sgkKesintiOrani: sayi(sgkOrani) });
+  const toplam = faturaHesapla({
+    tur,
+    satirlar: girisSatirlari,
+    stopajOrani,
+    sgkKesintiOrani: sayi(sgkOrani),
+  });
 
   const kdvDagilim = useMemo(() => {
     const m = new Map<number, number>();
@@ -96,20 +135,29 @@ export function FaturaModal({ tur: ilkTur, cari, onClose, onSaved }: IslemFormPr
   }, [girisSatirlari]);
 
   const gecerliSatirlar = girisSatirlari.filter((s) => s.aciklama && s.miktar > 0 && s.birimFiyat > 0);
-  const hata =
-    !belgeNo.trim()
-      ? 'Belge no zorunlu.'
-      : gecerliSatirlar.length === 0
-        ? 'En az bir satırda açıklama, miktar ve birim fiyat girin.'
-        : gecerliSatirlar.length !== girisSatirlari.length
-          ? 'Eksik satırları tamamlayın veya silin.'
-          : toplam.cariTutar <= 0
-            ? 'Toplam sıfırdan büyük olmalı.'
-            : '';
+  const kasaBakiye = kasaId ? store.kasaBakiyesi(kasaId) : 0;
+  const hata = !belgeNo.trim()
+    ? 'Belge no zorunlu.'
+    : !cari && !perakende
+      ? 'Cari kart seçin.'
+      : !cari && !pesin
+        ? 'Açık hesap (veresiye) satışta cari kart seçin.'
+        : pesin && !kasaId
+          ? 'Tahsilatın yazılacağı kasayı seçin.'
+          : gecerliSatirlar.length === 0
+            ? 'En az bir satırda açıklama, miktar ve birim fiyat girin.'
+            : gecerliSatirlar.length !== girisSatirlari.length
+              ? 'Eksik satırları tamamlayın veya silin.'
+              : toplam.cariTutar <= 0
+                ? 'Toplam sıfırdan büyük olmalı.'
+                : pesin && tur === 'perakende-satis-iade-faturasi' && toplam.cariTutar > kasaBakiye
+                  ? `Kasa bakiyesi yetersiz (mevcut ${formatMoney(kasaBakiye)}).`
+                  : '';
 
   function turDegistir(t: FaturaTuru) {
     setTur(t);
     if (!belgeNoElle) setBelgeNo(store.sonrakiBelgeNo(t));
+    if (faturaPerakendeMi(t) !== perakende && !sabitCari && !cari) setCariSecAcik(!faturaPerakendeMi(t));
     if (t === 'mustahsil-makbuzu') setSatirlar((ss) => ss.map((s) => ({ ...s, kdvOrani: 0 })));
     else if (tur === 'mustahsil-makbuzu') setSatirlar((ss) => ss.map((s) => ({ ...s, kdvOrani: 20 })));
   }
@@ -128,25 +176,48 @@ export function FaturaModal({ tur: ilkTur, cari, onClose, onSaved }: IslemFormPr
     const ust = v.trim().toLocaleUpperCase('tr-TR');
     const st = aktifStoklar.find((x) => stokEtiket(x) === v || x.kod === ust || (x.barkod && x.barkod === v.trim()));
     if (!st) return guncelle(key, { aciklama: v });
-    guncelle(key, { stokId: st.id, aciklama: st.ad, birim: st.birim, birimFiyat: faturaListeFiyati(tur, st) || null, kdvOrani: mustahsil ? 0 : st.kdvOrani });
+    guncelle(key, {
+      stokId: st.id,
+      aciklama: st.ad,
+      birim: st.birim,
+      birimFiyat: faturaListeFiyati(tur, st) || null,
+      kdvOrani: mustahsil ? 0 : st.kdvOrani,
+    });
+  }
+
+  function cariSec(id: string) {
+    setCariId(id);
+    setCariSecAcik(false);
+    const c = store.cariById(id);
+    if (c) setVadeTarihi(gunEkle(tarih, c.vadeGun ?? 0));
   }
 
   function kaydet() {
     setDenendi(true);
+    setKayitHatasi('');
     if (hata) return;
-    store.faturaKaydet({
-      tur,
-      cariId: cari.id,
-      tarih,
-      vadeTarihi: IADE(tur) ? undefined : vadeTarihi,
-      belgeNo: belgeNo.trim(),
-      iadeFaturaNo: IADE(tur) ? iadeFaturaNo.trim() || undefined : undefined,
-      satirlar: girisSatirlari,
-      stopajOrani: mustahsil ? stopajOrani : undefined,
-      sgkKesintiOrani: mustahsil ? sayi(sgkOrani) : undefined,
-      aciklama: aciklama.trim(),
-    });
-    onSaved(`${CARI_ISLEM_ETIKET[tur]} kaydedildi · ${formatMoney(toplam.cariTutar)}`);
+    let fatura: Fatura;
+    try {
+      fatura = store.faturaKaydet({
+        tur,
+        cariId: cari?.id,
+        musteriAdi: perakende && !cari ? musteriAdi.trim() || undefined : undefined,
+        musteriVergiNo: perakende && !cari ? musteriVergiNo.trim() || undefined : undefined,
+        kasaId: pesin ? kasaId : undefined,
+        tarih,
+        vadeTarihi: IADE(tur) || pesin ? undefined : vadeTarihi,
+        belgeNo: belgeNo.trim(),
+        iadeFaturaNo: IADE(tur) ? iadeFaturaNo.trim() || undefined : undefined,
+        satirlar: girisSatirlari,
+        stopajOrani: mustahsil ? stopajOrani : undefined,
+        sgkKesintiOrani: mustahsil ? sayi(sgkOrani) : undefined,
+        aciklama: aciklama.trim(),
+      });
+    } catch (e) {
+      setKayitHatasi(e instanceof Error ? e.message : 'Fatura kaydedilemedi.');
+      return;
+    }
+    onSaved(`${CARI_ISLEM_ETIKET[tur]} kaydedildi · ${formatMoney(toplam.cariTutar)}`, fatura);
   }
 
   const yon = CARI_ISLEM_YON[tur];
@@ -157,11 +228,11 @@ export function FaturaModal({ tur: ilkTur, cari, onClose, onSaved }: IslemFormPr
       onClose={onClose}
       size="xl"
       title={CARI_ISLEM_ETIKET[tur]}
-      subtitle={`${cariAdi(cari)} · ${cari.kod}`}
+      subtitle={cari ? `${cariAdi(cari)} · ${cari.kod}` : perakende ? musteriAdi.trim() || 'Perakende müşteri' : 'Cari seçilmedi'}
       icon={<IslemSimge tur={tur} className="size-10" />}
       footer={
         <>
-          {denendi && hata && <p className="mr-auto text-xs text-rose-600">{hata}</p>}
+          {((denendi && hata) || kayitHatasi) && <p className="mr-auto text-xs text-rose-600">{kayitHatasi || hata}</p>}
           <Button variant="secondary" onClick={onClose}>
             Vazgeç
           </Button>
@@ -179,14 +250,111 @@ export function FaturaModal({ tur: ilkTur, cari, onClose, onSaved }: IslemFormPr
               role="radio"
               aria-checked={tur === t}
               onClick={() => turDegistir(t)}
-              className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-medium transition ${
-                tur === t ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-              }`}
+              className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-medium transition ${tur === t ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
             >
               {CARI_ISLEM_ETIKET[t]}
             </button>
           ))}
         </div>
+
+        {/* Cari / perakende müşteri */}
+        {!sabitCari && (
+          <section aria-label="Cari kart" className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-slate-900">
+                {perakende ? 'Müşteri' : 'Cari kart'}
+                {perakende && <span className="ml-1.5 text-xs font-normal text-slate-500">cari kart isteğe bağlı</span>}
+              </h3>
+              {cari && !cariSecAcik && (
+                <div className="flex gap-1">
+                  <Button variant="ghost" onClick={() => setCariSecAcik(true)}>
+                    Değiştir
+                  </Button>
+                  {perakende && (
+                    <Button variant="ghost" onClick={() => setCariId(null)}>
+                      Kaldır
+                    </Button>
+                  )}
+                </div>
+              )}
+            </div>
+            {cariSecAcik ? (
+              <div className="space-y-2">
+                <CariSecici seciliId={cariId} onSelect={cariSec} autoFocus />
+                {(perakende || cari) && (
+                  <button type="button" onClick={() => setCariSecAcik(false)} className="text-xs font-medium text-slate-500 hover:text-slate-800">
+                    {perakende && !cari ? 'Cari seçmeden devam et (perakende müşteri)' : 'Vazgeç'}
+                  </button>
+                )}
+              </div>
+            ) : cari ? (
+              <div className="flex items-center gap-3 rounded-2xl bg-slate-50 px-3 py-2.5 ring-1 ring-slate-200/70 ring-inset">
+                <CariAvatar cari={cari} />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium text-slate-900">{cariAdi(cari)}</p>
+                  <p className="font-mono text-xs text-slate-500">{cari.kod}</p>
+                </div>
+                <Bakiye kurus={store.hareketlerOf(cari.id).reduce((t, h) => t + h.borc - h.alacak, 0)} className="text-sm font-medium" />
+              </div>
+            ) : (
+              <div className="grid gap-3 rounded-2xl border border-dashed border-slate-300 p-3 sm:grid-cols-[1fr_12rem_auto] sm:items-end">
+                <Field label="Alıcı adı" hint="Boş bırakılırsa “Perakende müşteri”">
+                  {(id) => <input id={id} className={inputClass} value={musteriAdi} onChange={(e) => setMusteriAdi(e.target.value)} placeholder="Perakende müşteri" />}
+                </Field>
+                <Field label="TCKN / VKN">
+                  {(id) => (
+                    <input
+                      id={id}
+                      inputMode="numeric"
+                      className={`${inputClass} font-mono`}
+                      value={musteriVergiNo}
+                      onChange={(e) => setMusteriVergiNo(e.target.value.replace(/\D/g, '').slice(0, 11))}
+                    />
+                  )}
+                </Field>
+                <Button variant="secondary" onClick={() => setCariSecAcik(true)}>
+                  Cari kart seç
+                </Button>
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* Perakende: tahsilat şekli */}
+        {perakende && (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label={tur === 'perakende-satis-iade-faturasi' ? 'İade ödemesi' : 'Tahsilat'}>
+              {() => (
+                <Segment<Tahsilat>
+                  label="Tahsilat şekli"
+                  value={tahsilat}
+                  onChange={setTahsilat}
+                  options={[
+                    { value: 'pesin', label: 'Peşin (kasa)' },
+                    { value: 'acik', label: 'Açık hesap' },
+                  ]}
+                />
+              )}
+            </Field>
+            {pesin ? (
+              <Field label="Kasa" required hint={kasaId ? `Kasa bakiyesi ${formatMoney(kasaBakiye)}` : undefined}>
+                {(id) => (
+                  <select id={id} className={inputClass} value={kasaId} onChange={(e) => setKasaId(e.target.value)}>
+                    {aktifKasalar.map((k) => (
+                      <option key={k.id} value={k.id}>
+                        {k.ad} ({k.kod})
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </Field>
+            ) : (
+              <p className="self-end rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800 ring-1 ring-amber-200 ring-inset">
+                Açık hesapta tutar cari karta {tur === 'perakende-satis-iade-faturasi' ? 'alacak' : 'borç'} yazılır; cari kart seçimi zorunludur.
+              </p>
+            )}
+          </div>
+        )}
 
         {/* Başlık alanları */}
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -212,25 +380,32 @@ export function FaturaModal({ tur: ilkTur, cari, onClose, onSaved }: IslemFormPr
                 value={tarih}
                 onChange={(e) => {
                   setTarih(e.target.value);
-                  if (e.target.value) setVadeTarihi(gunEkle(e.target.value, cari.vadeGun ?? 0));
+                  if (e.target.value) setVadeTarihi(gunEkle(e.target.value, cari?.vadeGun ?? 0));
                 }}
               />
             )}
           </Field>
           {IADE(tur) ? (
             <Field label="İade edilen fatura no" className="col-span-2">
-              {(id) => <input id={id} className={`${inputClass} font-mono`} value={iadeFaturaNo} onChange={(e) => setIadeFaturaNo(e.target.value)} placeholder="Örn. SF-2026-0466" />}
+              {(id) => (
+                <input
+                  id={id}
+                  list="iade-edilecek-faturalar"
+                  className={`${inputClass} font-mono`}
+                  value={iadeFaturaNo}
+                  onChange={(e) => setIadeFaturaNo(e.target.value)}
+                  placeholder={tur === 'perakende-satis-iade-faturasi' ? 'Örn. PSF-2026-0002' : 'Örn. SF-2026-0466'}
+                />
+              )}
             </Field>
+          ) : pesin ? (
+            <Field label="Vade">{(id) => <input id={id} disabled className={`${inputClass} bg-slate-50 text-slate-500`} value="Peşin" />}</Field>
           ) : (
-            <Field label="Vade tarihi" hint={cari.vadeGun ? `Kart vadesi: ${cari.vadeGun} gün` : undefined}>
+            <Field label="Vade tarihi" hint={cari?.vadeGun ? `Kart vadesi: ${cari.vadeGun} gün` : undefined}>
               {(id) => <input id={id} type="date" className={inputClass} value={vadeTarihi} onChange={(e) => setVadeTarihi(e.target.value)} />}
             </Field>
           )}
-          {!IADE(tur) && (
-            <Field label="Açıklama">
-              {(id) => <input id={id} className={inputClass} value={aciklama} onChange={(e) => setAciklama(e.target.value)} />}
-            </Field>
-          )}
+          {!IADE(tur) && <Field label="Açıklama">{(id) => <input id={id} className={inputClass} value={aciklama} onChange={(e) => setAciklama(e.target.value)} />}</Field>}
         </div>
 
         {/* Satırlar */}
@@ -281,7 +456,11 @@ export function FaturaModal({ tur: ilkTur, cari, onClose, onSaved }: IslemFormPr
                     inputMode="decimal"
                     className={`${inputClass} col-span-2 text-right tabular-nums lg:col-span-1`}
                     value={s.miktar}
-                    onChange={(e) => guncelle(s.key, { miktar: e.target.value.replace(/[^\d.,]/g, '') })}
+                    onChange={(e) =>
+                      guncelle(s.key, {
+                        miktar: e.target.value.replace(/[^\d.,]/g, ''),
+                      })
+                    }
                   />
                   <select aria-label={`${i + 1}. satır birim`} className={`${inputClass} col-span-2 lg:col-span-1`} value={s.birim} onChange={(e) => guncelle(s.key, { birim: e.target.value })}>
                     {BIRIMLER.map((b) => (
@@ -297,7 +476,11 @@ export function FaturaModal({ tur: ilkTur, cari, onClose, onSaved }: IslemFormPr
                     placeholder="İsk. %"
                     className={`${inputClass} col-span-2 text-right tabular-nums lg:col-span-1`}
                     value={s.iskonto}
-                    onChange={(e) => guncelle(s.key, { iskonto: e.target.value.replace(/[^\d.,]/g, '') })}
+                    onChange={(e) =>
+                      guncelle(s.key, {
+                        iskonto: e.target.value.replace(/[^\d.,]/g, ''),
+                      })
+                    }
                   />
                   {!mustahsil && (
                     <select
@@ -313,9 +496,7 @@ export function FaturaModal({ tur: ilkTur, cari, onClose, onSaved }: IslemFormPr
                       ))}
                     </select>
                   )}
-                  <p className={`text-right text-sm font-semibold text-slate-900 tabular-nums ${mustahsil ? 'col-span-4' : 'col-span-2'} lg:col-span-1`}>
-                    {formatMoney(t.net)}
-                  </p>
+                  <p className={`text-right text-sm font-semibold text-slate-900 tabular-nums ${mustahsil ? 'col-span-4' : 'col-span-2'} lg:col-span-1`}>{formatMoney(t.net)}</p>
                   <StokBilgisi stokId={s.stokId} miktar={girisSatirlari[i]!.miktar} cikis={stokCikisi} onKaldir={() => guncelle(s.key, { stokId: undefined })} />
                 </li>
               );
@@ -337,6 +518,14 @@ export function FaturaModal({ tur: ilkTur, cari, onClose, onSaved }: IslemFormPr
               )}
             </p>
           </div>
+          <datalist id="iade-edilecek-faturalar">
+            {store.faturalar
+              .filter((f) => (tur === 'satis-iade-faturasi' ? f.tur === 'satis-faturasi' : tur === 'alis-iade-faturasi' ? f.tur === 'alis-faturasi' : f.tur === 'perakende-satis-faturasi'))
+              .filter((f) => !cari || f.cariId === cari.id)
+              .map((f) => (
+                <option key={f.id} value={f.belgeNo} />
+              ))}
+          </datalist>
           <datalist id="fatura-stoklari">
             {aktifStoklar.map((x) => (
               <option key={x.id} value={stokEtiket(x)} />
@@ -361,18 +550,15 @@ export function FaturaModal({ tur: ilkTur, cari, onClose, onSaved }: IslemFormPr
                   )}
                 </Field>
                 <Field label="SGK (Bağ-Kur) kesintisi %">
-                  {(id) => (
-                    <input id={id} inputMode="decimal" className={`${inputClass} text-right`} value={sgkOrani} onChange={(e) => setSgkOrani(e.target.value.replace(/[^\d.,]/g, ''))} />
-                  )}
+                  {(id) => <input id={id} inputMode="decimal" className={`${inputClass} text-right`} value={sgkOrani} onChange={(e) => setSgkOrani(e.target.value.replace(/[^\d.,]/g, ''))} />}
                 </Field>
               </div>
             )}
-            {IADE(tur) && (
-              <Field label="Açıklama">
-                {(id) => <input id={id} className={inputClass} value={aciklama} onChange={(e) => setAciklama(e.target.value)} />}
-              </Field>
+            {IADE(tur) && <Field label="Açıklama">{(id) => <input id={id} className={inputClass} value={aciklama} onChange={(e) => setAciklama(e.target.value)} />}</Field>}
+            {cari && !pesin && <BakiyeEtkisi cari={cari} tur={tur} tutar={toplam.cariTutar} />}
+            {pesin && kasaId && (
+              <KasaEtkisi kasaAd={store.kasaById(kasaId)?.ad ?? ''} mevcut={kasaBakiye} tutar={tur === 'perakende-satis-iade-faturasi' ? -toplam.cariTutar : toplam.cariTutar} cariVar={!!cari} />
             )}
-            <BakiyeEtkisi cari={cari} tur={tur} tutar={toplam.cariTutar} />
           </div>
           <dl className="space-y-1.5 rounded-2xl bg-slate-50 p-4 text-sm ring-1 ring-slate-200/70 ring-inset">
             <Satir l={mustahsil ? 'Brüt tutar' : 'Ara toplam'} v={toplam.araToplam} />
@@ -390,11 +576,38 @@ export function FaturaModal({ tur: ilkTur, cari, onClose, onSaved }: IslemFormPr
               <dt className="font-semibold text-slate-900">{mustahsil ? 'Net ödenecek' : 'Genel toplam'}</dt>
               <dd className="text-lg font-semibold text-slate-900 tabular-nums">{formatMoney(toplam.cariTutar)}</dd>
             </div>
-            <p className="text-right text-xs text-slate-500">Cari kartına {yon === 'borc' ? 'borç' : 'alacak'} yazılır</p>
+            <p className="text-right text-xs text-slate-500">
+              {pesin ? `Kasaya ${tur === 'perakende-satis-iade-faturasi' ? 'çıkış' : 'giriş'} yazılır` : `Cari kartına ${yon === 'borc' ? 'borç' : 'alacak'} yazılır`}
+            </p>
           </dl>
         </div>
       </div>
     </Modal>
+  );
+}
+
+/** Peşin perakende faturada kasa bakiyesine etki. */
+function KasaEtkisi({ kasaAd, mevcut, tutar, cariVar }: { kasaAd: string; mevcut: number; tutar: number; cariVar: boolean }) {
+  return (
+    <div className="space-y-2">
+      <div className="grid grid-cols-3 divide-x divide-slate-200/70 rounded-2xl bg-slate-50 text-center ring-1 ring-slate-200/70 ring-inset">
+        <div className="px-2 py-3">
+          <p className="truncate text-[11px] font-medium text-slate-500">{kasaAd} bakiyesi</p>
+          <p className="mt-0.5 text-sm font-semibold text-slate-900 tabular-nums">{formatMoney(mevcut)}</p>
+        </div>
+        <div className="px-2 py-3">
+          <p className="text-[11px] font-medium text-slate-500">{tutar >= 0 ? 'Kasaya girer' : 'Kasadan çıkar'}</p>
+          <p className={`mt-0.5 text-sm font-semibold tabular-nums ${tutar >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
+            {tutar >= 0 ? '+' : '−'} {formatMoney(Math.abs(tutar))}
+          </p>
+        </div>
+        <div className="px-2 py-3">
+          <p className="text-[11px] font-medium text-slate-500">İşlem sonrası</p>
+          <p className={`mt-0.5 text-sm font-semibold tabular-nums ${mevcut + tutar < 0 ? 'text-rose-700' : 'text-slate-900'}`}>{formatMoney(mevcut + tutar)}</p>
+        </div>
+      </div>
+      {cariVar && <p className="text-xs text-slate-500">Cari ekstresine fatura ve aynı belge no ile peşin {tutar >= 0 ? 'tahsilat' : 'ödeme'} birlikte yazılır; bakiye değişmez.</p>}
+    </div>
   );
 }
 

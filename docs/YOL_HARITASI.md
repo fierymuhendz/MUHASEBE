@@ -20,7 +20,11 @@ Her adım ayrı bir PR olarak ilerler.
    aynı `islemId` ile yazılır (hizmet hariç). Stok hareketleri cari/stok/tür/yön/tarih filtreli, cari seçilince stok bazında alış/satış özeti.
    Stok düzeltme: sayım fazlası, fire, devir. Eksi stok uyarı verir, engellemez.
    Kalan: depo/lokasyon, seri-lot, birim çevrimleri (koli→adet), fatura/hareket düzeltme-silme, FIFO seçeneği.
-4. Faturalar: liste, satış/alış faturası formu (satırlar, KDV, iskonto, toplamlar), yazdırma görünümü
+4. Faturalar ✅ (örnek veri): tüm faturaların listesi (`/faturalar`), tür sekmeleri (satış, alış, satış iade, alış iade, perakende satış,
+   perakende satış iade, müstahsil), fatura no / tarih / tutara göre sıralama, cariye göre filtre (carisiz perakende dahil), arama, net satış/alış ve KDV farkı özeti.
+   Sayfadan yeni fatura (cari formda seçilir), fatura detayı (`/faturalar/:id`: satırlar, KDV dağılımı, oluşan cari/kasa/stok kayıtları, iadeler), yazdırma.
+   Perakende: cari isteğe bağlı (alıcı adı/TCKN), peşinde tutar kasaya giriş (iadede çıkış), açık hesapta cari zorunlu.
+   Kalan: fatura düzeltme/iptal, iade faturasının satırlarını asıl faturadan getirme, e-Fatura/e-Arşiv.
 5. Kasa ✅ (örnek veri): varsayılan tek kasa + yeni kasa ekleme (açılış bakiyesi), kasa defteri (yürüyen bakiye, devreden, tarih/tür/arama filtresi);
    işlemler: cari tahsilat/ödeme (cari ekstresine de yazılır, carideki nakit fiş de kasaya düşer), bankaya yatırılan/bankadan çekilen (örnek banka hesapları),
    çek tahsilatı (portföydeki alınan çek → tahsil) ve çek ödemesi (verilen kendi çekimiz → ödendi). Kasa eksi bakiye veremez.

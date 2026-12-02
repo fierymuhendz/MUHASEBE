@@ -71,6 +71,8 @@ export type CariIslemTuru =
   | 'satis-iade-faturasi'
   | 'alis-iade-faturasi'
   | 'mustahsil-makbuzu'
+  | 'perakende-satis-faturasi'
+  | 'perakende-satis-iade-faturasi'
   | 'cek-giris'
   | 'cek-cikis';
 
@@ -88,6 +90,8 @@ export const CARI_ISLEM_YON: Record<CariIslemTuru, CariYon> = {
   'satis-iade-faturasi': 'alacak',
   'alis-iade-faturasi': 'borc',
   'mustahsil-makbuzu': 'alacak',
+  'perakende-satis-faturasi': 'borc',
+  'perakende-satis-iade-faturasi': 'alacak',
   'cek-giris': 'alacak',
   'cek-cikis': 'borc',
 };
@@ -103,6 +107,8 @@ export const CARI_ISLEM_ETIKET: Record<CariIslemTuru, string> = {
   'satis-iade-faturasi': 'Satış İade Faturası',
   'alis-iade-faturasi': 'Alış İade Faturası',
   'mustahsil-makbuzu': 'Müstahsil Makbuzu',
+  'perakende-satis-faturasi': 'Perakende Satış Faturası',
+  'perakende-satis-iade-faturasi': 'Perakende Satış İade Faturası',
   'cek-giris': 'Çek Girişi',
   'cek-cikis': 'Çek Çıkışı',
 };
@@ -169,6 +175,8 @@ export type FaturaTuru =
   | 'alis-faturasi'
   | 'satis-iade-faturasi'
   | 'alis-iade-faturasi'
+  | 'perakende-satis-faturasi'
+  | 'perakende-satis-iade-faturasi'
   | 'mustahsil-makbuzu';
 
 export const FATURA_TURLERI: FaturaTuru[] = [
@@ -176,8 +184,27 @@ export const FATURA_TURLERI: FaturaTuru[] = [
   'alis-faturasi',
   'satis-iade-faturasi',
   'alis-iade-faturasi',
+  'perakende-satis-faturasi',
+  'perakende-satis-iade-faturasi',
   'mustahsil-makbuzu',
 ];
+
+/**
+ * Fatura türünün tarafı: satış tarafı (hesaplanan KDV) / alış tarafı (indirilecek KDV)
+ * ve iade olup olmadığı. Listelerde net satış/alış toplamı bu tabloyla hesaplanır.
+ */
+export const FATURA_TARAF: Record<FaturaTuru, { taraf: 'satis' | 'alis'; iade: boolean; perakende: boolean }> = {
+  'satis-faturasi': { taraf: 'satis', iade: false, perakende: false },
+  'alis-faturasi': { taraf: 'alis', iade: false, perakende: false },
+  'satis-iade-faturasi': { taraf: 'satis', iade: true, perakende: false },
+  'alis-iade-faturasi': { taraf: 'alis', iade: true, perakende: false },
+  'perakende-satis-faturasi': { taraf: 'satis', iade: false, perakende: true },
+  'perakende-satis-iade-faturasi': { taraf: 'satis', iade: true, perakende: true },
+  'mustahsil-makbuzu': { taraf: 'alis', iade: false, perakende: false },
+};
+
+export const faturaIadeMi = (t: FaturaTuru) => FATURA_TARAF[t].iade;
+export const faturaPerakendeMi = (t: FaturaTuru) => FATURA_TARAF[t].perakende;
 
 export const KDV_ORANLARI = [0, 1, 10, 20] as const;
 
@@ -198,7 +225,20 @@ export interface FaturaSatiri {
 
 export interface FaturaGirisi {
   tur: FaturaTuru;
-  cariId: string;
+  /**
+   * Cari kart. Perakende faturalarda isteğe bağlıdır (perakende müşteri);
+   * diğer türlerde ve açık hesap (veresiye) perakende satışta zorunludur.
+   */
+  cariId?: string;
+  /** Perakende: cari seçilmediyse alıcının adı (boşsa "Perakende müşteri"). */
+  musteriAdi?: string;
+  /** Perakende: alıcının TCKN / VKN'si (isteğe bağlı). */
+  musteriVergiNo?: string;
+  /**
+   * Perakende: peşin tahsilatın (iadede peşin ödemenin) yazılacağı kasa.
+   * Boşsa açık hesap: tutar yalnızca cari karta yazılır.
+   */
+  kasaId?: string;
   tarih: string;
   vadeTarihi?: string;
   belgeNo: string;
@@ -210,6 +250,14 @@ export interface FaturaGirisi {
   /** Müstahsil makbuzu: SGK (Bağ-Kur) prim kesintisi oranı (%). */
   sgkKesintiOrani?: number;
   aciklama: string;
+}
+
+/** Kaydedilmiş fatura belgesi (satırlar + hesaplanmış toplamlar). */
+export interface Fatura extends FaturaGirisi {
+  id: string;
+  /** Cari, kasa ve stok hareketleriyle ortak işlem kimliği. */
+  islemId: string;
+  toplam: FaturaToplam;
 }
 
 export interface FaturaSatirToplam {

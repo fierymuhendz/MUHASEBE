@@ -90,11 +90,13 @@ export const FATURA_STOK_HAREKET: Record<FaturaTuru, StokHareketTuru> = {
   'satis-iade-faturasi': 'satis-iade',
   'alis-iade-faturasi': 'alis-iade',
   'mustahsil-makbuzu': 'mustahsil',
+  'perakende-satis-faturasi': 'satis',
+  'perakende-satis-iade-faturasi': 'satis-iade',
 };
 
 /** Faturada stok seçilince satıra gelen liste fiyatı: satış tarafında satış, alış tarafında alış fiyatı. */
 export const faturaListeFiyati = (tur: FaturaTuru, s: Pick<StokKart, 'alisFiyati' | 'satisFiyati'>) =>
-  tur === 'satis-faturasi' || tur === 'satis-iade-faturasi' ? s.satisFiyati : s.alisFiyati;
+  FATURA_STOK_HAREKET[tur] === 'satis' || FATURA_STOK_HAREKET[tur] === 'satis-iade' ? s.satisFiyati : s.alisFiyati;
 
 export interface StokHareket {
   id: string;

@@ -23,7 +23,7 @@ export const MAIN_MODULES: NavItem[] = [
   { path: '/kasa', label: 'Kasa', icon: '💵', description: 'Nakit giriş-çıkışları, kasa hareketleri' },
   { path: '/banka', label: 'Banka', icon: '🏦', description: 'Banka hesapları, havale/EFT, virman' },
   { path: '/cek', label: 'Çek', icon: '📝', description: 'Alınan ve verilen çekler, portföy ve vade takibi' },
-  { path: '/faturalar', label: 'Fatura', icon: '🧾', description: 'Satış ve alış faturaları' },
+  { path: '/faturalar', label: 'Fatura', icon: '🧾', description: 'Satış, alış, iade, perakende faturalar ve müstahsil makbuzları' },
   { path: '/stok', label: 'Stok', icon: '📦', description: 'Ürün/hizmet kartları ve stok hareketleri' },
   { path: '/raporlar', label: 'Raporlar', icon: '📈', description: 'Mizan, bilanço, gelir tablosu, KDV' },
 ];
