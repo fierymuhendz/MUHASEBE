@@ -194,3 +194,10 @@ export const CopyIcon = ({ className }: IconProps) => (
     <path d="M15.5 8.5V6A2.5 2.5 0 0 0 13 3.5H6A2.5 2.5 0 0 0 3.5 6v7A2.5 2.5 0 0 0 6 15.5h2.5" />
   </svg>
 );
+
+export const BoxIcon = ({ className }: IconProps) => (
+  <svg {...base} className={className}>
+    <path d="M12 2.8 20.5 7.5v9L12 21.2 3.5 16.5v-9L12 2.8Z" />
+    <path d="M3.8 7.6 12 12l8.2-4.4M12 12v9M7.8 5.2l8.4 4.6" />
+  </svg>
+);
