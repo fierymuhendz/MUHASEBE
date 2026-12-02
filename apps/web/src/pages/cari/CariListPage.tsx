@@ -1,0 +1,344 @@
+import { useMemo, useState, type ReactNode } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { CARI_TURLERI, CARI_TUR_ETIKET, formatMoney, type CariKart, type CariTur } from '@muhasebe/shared';
+import { PageHeader } from '@/components/PageHeader';
+import { Button, inputClass } from '@/components/form';
+import { ArrowDownLeftIcon, ArrowUpRightIcon, ChevronDownIcon, PlusIcon, SearchIcon, SortIcon, UsersIcon } from '@/components/icons';
+import { useCariStore } from '@/data/cariStore';
+import { Bakiye, CariAvatar, TUR_STIL, TurBadge, trCompare, trLower } from './cariUi';
+import { CariFormModal } from './forms/CariFormModal';
+
+type SortKey = 'ad' | 'soyad' | 'kod' | 'bakiye';
+type Sort = { key: SortKey; dir: 'asc' | 'desc' };
+
+const SIRALAMA_SECENEKLERI: { value: string; label: string; sort: Sort }[] = [
+  { value: 'ad-asc', label: 'Ada göre (A → Z)', sort: { key: 'ad', dir: 'asc' } },
+  { value: 'ad-desc', label: 'Ada göre (Z → A)', sort: { key: 'ad', dir: 'desc' } },
+  { value: 'soyad-asc', label: 'Soyada göre (A → Z)', sort: { key: 'soyad', dir: 'asc' } },
+  { value: 'soyad-desc', label: 'Soyada göre (Z → A)', sort: { key: 'soyad', dir: 'desc' } },
+  { value: 'kod-asc', label: 'Koda göre (artan)', sort: { key: 'kod', dir: 'asc' } },
+  { value: 'kod-desc', label: 'Koda göre (azalan)', sort: { key: 'kod', dir: 'desc' } },
+  { value: 'bakiye-desc', label: 'Bakiyeye göre (yüksek → düşük)', sort: { key: 'bakiye', dir: 'desc' } },
+];
+
+/** Aranan metni vurgular. */
+function Vurgu({ text, q }: { text: string; q: string }) {
+  if (!q) return <>{text}</>;
+  const i = trLower(text).indexOf(trLower(q));
+  if (i < 0) return <>{text}</>;
+  return (
+    <>
+      {text.slice(0, i)}
+      <mark className="rounded bg-amber-100 px-0.5 text-inherit">{text.slice(i, i + q.length)}</mark>
+      {text.slice(i + q.length)}
+    </>
+  );
+}
+
+function SearchBox({ label, value, onChange, placeholder }: { label: string; value: string; onChange: (v: string) => void; placeholder: string }) {
+  return (
+    <label className="relative block min-w-0 flex-1">
+      <span className="sr-only">{label}</span>
+      <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400" />
+      <input
+        type="search"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        className={`${inputClass} pl-9`}
+      />
+    </label>
+  );
+}
+
+export function CariListPage() {
+  const store = useCariStore();
+  const navigate = useNavigate();
+  const [adQ, setAdQ] = useState('');
+  const [soyadQ, setSoyadQ] = useState('');
+  const [tur, setTur] = useState<CariTur | 'hepsi'>('hepsi');
+  const [sort, setSort] = useState<Sort>({ key: 'ad', dir: 'asc' });
+  const [yeniAcik, setYeniAcik] = useState(false);
+
+  const bakiyeler = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const h of store.hareketler) m.set(h.cariId, (m.get(h.cariId) ?? 0) + h.borc - h.alacak);
+    return m;
+  }, [store.hareketler]);
+
+  const turSayilari = useMemo(() => {
+    const m = new Map<CariTur, number>();
+    for (const c of store.cariler) m.set(c.tur, (m.get(c.tur) ?? 0) + 1);
+    return m;
+  }, [store.cariler]);
+
+  const liste = useMemo(() => {
+    const a = trLower(adQ.trim());
+    const s = trLower(soyadQ.trim());
+    const filtreli = store.cariler.filter(
+      (c) =>
+        (tur === 'hepsi' || c.tur === tur) &&
+        (!a || trLower(c.ad).includes(a)) &&
+        (!s || trLower(c.soyad ?? '').includes(s)),
+    );
+    const yon = sort.dir === 'asc' ? 1 : -1;
+    return filtreli.sort((x, y) => {
+      let r = 0;
+      if (sort.key === 'ad') r = trCompare(x.ad, y.ad) || trCompare(x.soyad ?? '', y.soyad ?? '');
+      else if (sort.key === 'soyad') {
+        // Soyadı olmayan kartlar (firmalar) her zaman sona.
+        if (!x.soyad !== !y.soyad) return x.soyad ? -1 : 1;
+        r = trCompare(x.soyad ?? '', y.soyad ?? '') || trCompare(x.ad, y.ad);
+      } else if (sort.key === 'kod') r = x.kod.localeCompare(y.kod, 'tr-TR', { numeric: true });
+      else r = (bakiyeler.get(x.id) ?? 0) - (bakiyeler.get(y.id) ?? 0);
+      return r * yon;
+    });
+  }, [store.cariler, adQ, soyadQ, tur, sort, bakiyeler]);
+
+  const ozet = useMemo(() => {
+    let borclu = 0;
+    let alacakli = 0;
+    for (const c of liste) {
+      const b = bakiyeler.get(c.id) ?? 0;
+      if (b > 0) borclu += b;
+      else alacakli -= b;
+    }
+    return { borclu, alacakli, net: borclu - alacakli };
+  }, [liste, bakiyeler]);
+
+  const basliktanSirala = (key: SortKey) =>
+    setSort((s) => ({ key, dir: s.key === key && s.dir === 'asc' ? 'desc' : 'asc' }));
+
+  const filtreVar = adQ || soyadQ || tur !== 'hepsi';
+
+  return (
+    <div className="mx-auto max-w-7xl">
+      <PageHeader
+        title="Cari Hesaplar"
+        description="Müşteri, tedarikçi, personel ve diğer cari kartlarınız"
+        actions={
+          <Button onClick={() => setYeniAcik(true)}>
+            <PlusIcon className="size-4" />
+            Yeni cari
+          </Button>
+        }
+      />
+
+      {/* Özet */}
+      <section aria-label="Cari özet" className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <OzetKutu icon={<UsersIcon className="size-[18px]" />} tone="bg-brand-50 text-brand-600" label="Listelenen kart" value={`${liste.length} / ${store.cariler.length}`} />
+        <OzetKutu icon={<ArrowDownLeftIcon className="size-[18px]" />} tone="bg-emerald-50 text-emerald-600" label="Borçlu cariler (alacağımız)" value={formatMoney(ozet.borclu)} />
+        <OzetKutu icon={<ArrowUpRightIcon className="size-[18px]" />} tone="bg-rose-50 text-rose-600" label="Alacaklı cariler (borcumuz)" value={formatMoney(ozet.alacakli)} />
+        <OzetKutu icon={<SortIcon className="size-[18px]" />} tone="bg-slate-100 text-slate-600" label="Net bakiye" value={<Bakiye kurus={ozet.net} />} />
+      </section>
+
+      <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
+        {/* Araç çubuğu */}
+        <div className="space-y-3 border-b border-slate-100 p-4">
+          <div className="flex flex-col gap-2 md:flex-row">
+            <SearchBox label="Ad ile ara" value={adQ} onChange={setAdQ} placeholder="Ad / ünvan ile ara…" />
+            <SearchBox label="Soyad ile ara" value={soyadQ} onChange={setSoyadQ} placeholder="Soyad ile ara…" />
+            <label className="relative md:w-64">
+              <span className="sr-only">Sıralama</span>
+              <SortIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400" />
+              <select
+                className={`${inputClass} appearance-none pr-9 pl-9`}
+                value={`${sort.key}-${sort.dir}`}
+                onChange={(e) => {
+                  const o = SIRALAMA_SECENEKLERI.find((x) => x.value === e.target.value);
+                  if (o) setSort(o.sort);
+                }}
+              >
+                {SIRALAMA_SECENEKLERI.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+                {!SIRALAMA_SECENEKLERI.some((o) => o.value === `${sort.key}-${sort.dir}`) && (
+                  <option value={`${sort.key}-${sort.dir}`}>Özel sıralama</option>
+                )}
+              </select>
+              <ChevronDownIcon className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-slate-400" />
+            </label>
+          </div>
+          <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-0.5" role="tablist" aria-label="Kod türü">
+            <TurChip aktif={tur === 'hepsi'} onClick={() => setTur('hepsi')} label="Tümü" sayi={store.cariler.length} />
+            {CARI_TURLERI.map((t) => (
+              <TurChip key={t} aktif={tur === t} onClick={() => setTur(t)} label={CARI_TUR_ETIKET[t]} sayi={turSayilari.get(t) ?? 0} dot={TUR_STIL[t].dot} />
+            ))}
+          </div>
+        </div>
+
+        {liste.length === 0 ? (
+          <div className="grid place-items-center gap-2 px-6 py-16 text-center">
+            <span className="grid size-12 place-items-center rounded-2xl bg-slate-100 text-slate-400">
+              <SearchIcon className="size-6" />
+            </span>
+            <p className="font-medium text-slate-700">Aramanıza uygun cari bulunamadı</p>
+            {filtreVar && (
+              <button
+                type="button"
+                className="text-sm font-medium text-brand-600 hover:underline"
+                onClick={() => {
+                  setAdQ('');
+                  setSoyadQ('');
+                  setTur('hepsi');
+                }}
+              >
+                Filtreleri temizle
+              </button>
+            )}
+          </div>
+        ) : (
+          <>
+            {/* Masaüstü tablo */}
+            <table className="hidden w-full text-sm md:table">
+              <thead className="bg-slate-50/70 text-left text-xs font-medium text-slate-500">
+                <tr>
+                  <Th onClick={() => basliktanSirala('kod')} aktif={sort.key === 'kod'} dir={sort.dir} className="w-32 pl-4">
+                    Kod
+                  </Th>
+                  <Th onClick={() => basliktanSirala('ad')} aktif={sort.key === 'ad'} dir={sort.dir}>
+                    Ad / Ünvan
+                  </Th>
+                  <Th onClick={() => basliktanSirala('soyad')} aktif={sort.key === 'soyad'} dir={sort.dir}>
+                    Soyad
+                  </Th>
+                  <th className="px-3 py-2.5 font-medium">Tür</th>
+                  <th className="hidden px-3 py-2.5 font-medium lg:table-cell">İl</th>
+                  <Th onClick={() => basliktanSirala('bakiye')} aktif={sort.key === 'bakiye'} dir={sort.dir} className="pr-4 text-right" alignRight>
+                    Bakiye
+                  </Th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {liste.map((c) => (
+                  <tr
+                    key={c.id}
+                    className="group cursor-pointer transition hover:bg-brand-50/40"
+                    onClick={() => navigate(`/cari/${c.id}`)}
+                  >
+                    <td className="py-2.5 pl-4 font-mono text-xs text-slate-500">
+                      {c.kod}
+                    </td>
+                    <td className="px-3 py-2.5">
+                      <Link to={`/cari/${c.id}`} className="flex items-center gap-3 font-medium text-slate-900 outline-none group-hover:text-brand-700 focus-visible:underline" onClick={(e) => e.stopPropagation()}>
+                        <CariAvatar cari={c} />
+                        <span className="truncate">
+                          <Vurgu text={c.ad} q={adQ.trim()} />
+                        </span>
+                      </Link>
+                    </td>
+                    <td className="px-3 py-2.5 text-slate-700">{c.soyad ? <Vurgu text={c.soyad} q={soyadQ.trim()} /> : <span className="text-slate-300">—</span>}</td>
+                    <td className="px-3 py-2.5">
+                      <TurBadge tur={c.tur} />
+                    </td>
+                    <td className="hidden px-3 py-2.5 text-slate-500 lg:table-cell">{c.il ?? '—'}</td>
+                    <td className="py-2.5 pr-4 text-right font-medium">
+                      <Bakiye kurus={bakiyeler.get(c.id) ?? 0} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+
+            {/* Mobil kart listesi */}
+            <ul className="divide-y divide-slate-100 md:hidden">
+              {liste.map((c) => (
+                <li key={c.id}>
+                  <CariSatirMobil cari={c} bakiye={bakiyeler.get(c.id) ?? 0} adQ={adQ.trim()} soyadQ={soyadQ.trim()} />
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </section>
+
+      <CariFormModal open={yeniAcik} onClose={() => setYeniAcik(false)} onSaved={(c) => navigate(`/cari/${c.id}`)} />
+    </div>
+  );
+}
+
+function CariSatirMobil({ cari, bakiye, adQ, soyadQ }: { cari: CariKart; bakiye: number; adQ: string; soyadQ: string }) {
+  return (
+    <Link to={`/cari/${cari.id}`} className="flex items-center gap-3 px-4 py-3 active:bg-slate-50">
+      <CariAvatar cari={cari} />
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-medium text-slate-900">
+          <Vurgu text={cari.ad} q={adQ} />
+          {cari.soyad && (
+            <>
+              {' '}
+              <Vurgu text={cari.soyad} q={soyadQ} />
+            </>
+          )}
+        </p>
+        <p className="mt-0.5 flex items-center gap-2 text-xs text-slate-500">
+          <span className="font-mono">{cari.kod}</span>
+          <span className={`size-1 rounded-full ${TUR_STIL[cari.tur].dot}`} />
+          {CARI_TUR_ETIKET[cari.tur]}
+        </p>
+      </div>
+      <Bakiye kurus={bakiye} className="text-sm font-medium" />
+    </Link>
+  );
+}
+
+function OzetKutu({ icon, tone, label, value }: { icon: ReactNode; tone: string; label: string; value: ReactNode }) {
+  return (
+    <div className="flex items-center gap-3 rounded-2xl border border-slate-200/80 bg-white px-4 py-3 shadow-sm">
+      <span className={`hidden size-9 shrink-0 place-items-center rounded-xl sm:grid ${tone}`}>{icon}</span>
+      <div className="min-w-0">
+        <p className="text-[11px] leading-tight font-medium text-slate-500 sm:text-xs">{label}</p>
+        <p className="truncate text-[15px] font-semibold text-slate-900 tabular-nums sm:text-base">{value}</p>
+      </div>
+    </div>
+  );
+}
+
+function TurChip({ aktif, onClick, label, sayi, dot }: { aktif: boolean; onClick: () => void; label: string; sayi: number; dot?: string }) {
+  return (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={aktif}
+      onClick={onClick}
+      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition ${
+        aktif ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+      }`}
+    >
+      {dot && <span className={`size-1.5 rounded-full ${dot}`} />}
+      {label}
+      <span className={`tabular-nums ${aktif ? 'text-white/60' : 'text-slate-400'}`}>{sayi}</span>
+    </button>
+  );
+}
+
+function Th({
+  children,
+  onClick,
+  aktif,
+  dir,
+  className = '',
+  alignRight,
+}: {
+  children: ReactNode;
+  onClick: () => void;
+  aktif: boolean;
+  dir: 'asc' | 'desc';
+  className?: string;
+  alignRight?: boolean;
+}) {
+  return (
+    <th className={`px-3 py-2.5 font-medium ${className}`} aria-sort={aktif ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+      <button
+        type="button"
+        onClick={onClick}
+        className={`inline-flex items-center gap-1 hover:text-slate-900 ${aktif ? 'text-slate-900' : ''} ${alignRight ? 'flex-row-reverse' : ''}`}
+      >
+        {children}
+        <span className={`text-[10px] ${aktif ? 'opacity-100' : 'opacity-30'}`}>{aktif && dir === 'desc' ? '▼' : '▲'}</span>
+      </button>
+    </th>
+  );
+}

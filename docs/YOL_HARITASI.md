@@ -11,15 +11,22 @@ Her adım ayrı bir PR olarak ilerler.
 Önce ortak bileşenler, sonra sayfalar. Sayfalar backend olmadan örnek veriyle çalışır.
 
 1. Ortak bileşenler: tablo (sıralama, arama, sayfalama), form alanları, modal, buton, tutar/tarih girişi
-2. Cari Hesaplar: liste, cari kartı formu, cari ekstre
+2. Cari Hesaplar ✅ (örnek veri): liste (ad/soyad arama, ad/soyad/kod/bakiye sıralama, 8 kod türü filtresi), cari kartı formu, cari ekstre;
+   karttan işlemler: tahsilat/ödeme fişi, borç/alacak dekontu (karşı kart seçimi zorunlu), satış/alış/iade faturası, müstahsil makbuzu, çek giriş/çıkış (ciro).
+   Kalan: hareket düzeltme/silme, ekstre yazdırma/dışa aktarım, tarih aralığı filtresi
 3. Stok: ürün/hizmet listesi ve kartı, birimler, KDV oranları
 4. Faturalar: liste, satış/alış faturası formu (satırlar, KDV, iskonto, toplamlar), yazdırma görünümü
-5. Kasa & Banka: hesaplar, tahsilat/ödeme/virman işlemleri
-6. Hesap Planı: tekdüzen hesap planı ağacı
-7. Yevmiye Fişleri: fiş listesi, borç/alacak dengeli fiş girişi
-8. Raporlar: mizan, bilanço, gelir tablosu, KDV özeti
-9. Gösterge Paneli: özet kartlar ve grafikler
-10. Ayarlar: firma bilgileri, kullanıcılar, mali dönem
+5. Kasa ✅ (örnek veri): varsayılan tek kasa + yeni kasa ekleme (açılış bakiyesi), kasa defteri (yürüyen bakiye, devreden, tarih/tür/arama filtresi);
+   işlemler: cari tahsilat/ödeme (cari ekstresine de yazılır, carideki nakit fiş de kasaya düşer), bankaya yatırılan/bankadan çekilen (örnek banka hesapları),
+   çek tahsilatı (portföydeki alınan çek → tahsil) ve çek ödemesi (verilen kendi çekimiz → ödendi). Kasa eksi bakiye veremez.
+   Kalan: hareket düzeltme/silme, kasa sayımı, döviz kasası, yazdırma.
+   Banka: hesaplar, havale/EFT, virman (kasa işlemleri şimdilik `data/kasaData.ts`'teki örnek banka hesaplarını kullanır)
+6. Çek: alınan/verilen çekler, portföy, vade takibi, ciro
+7. Hesap Planı: tekdüzen hesap planı ağacı
+8. Yevmiye Fişleri: fiş listesi, borç/alacak dengeli fiş girişi
+9. Raporlar: mizan, bilanço, gelir tablosu, KDV özeti
+10. Ana Ekran ✅ (özet şeridi + modül kartları, örnek veri); grafikler sonra
+11. Ayarlar: firma bilgileri, kullanıcılar, mali dönem
 
 ## Aşama 2 · Arka plan (backend)
 1. Veritabanı: PostgreSQL + ORM (Prisma veya Drizzle), migration ve seed (tekdüzen hesap planı)

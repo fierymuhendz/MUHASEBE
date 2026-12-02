@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import { NAVIGATION } from '@/navigation';
 import { ApiStatus } from '@/components/ApiStatus';
+import { Brand } from '@/components/Brand';
 
 export function AppLayout() {
   const [open, setOpen] = useState(false);
@@ -16,9 +17,8 @@ export function AppLayout() {
           open ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <div className="flex h-16 items-center gap-2 border-b border-slate-200 px-5">
-          <span className="grid size-8 place-items-center rounded-lg bg-brand-600 font-bold text-white">M</span>
-          <span className="text-lg font-semibold">Muhasebe</span>
+        <div className="flex h-16 items-center border-b border-slate-200 px-5">
+          <Brand />
         </div>
         <nav className="h-[calc(100%-4rem)] overflow-y-auto p-3">
           {NAVIGATION.map((group) => (

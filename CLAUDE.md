@@ -1,0 +1,54 @@
+# CLAUDE.md
+
+Web tabanlı ön muhasebe / genel muhasebe uygulaması. **Tüm arayüz metinleri, hata mesajları, commit ve PR açıklamaları Türkçe.**
+Bu dosya bağlamı kısa tutmak içindir: önce burayı oku, sadece işin gerektirdiği dosyaları aç.
+
+## Mimari (npm workspaces monorepo)
+| Paket | Yol | Teknoloji |
+| --- | --- | --- |
+| `@muhasebe/web` | `apps/web` | React 19, TS, Vite 8, React Router 7, Tailwind 4 (ek UI kütüphanesi yok) |
+| `@muhasebe/api` | `apps/api` | Node 22, Express 5, TS (ESM), Zod 4, Vitest + Supertest |
+| `@muhasebe/shared` | `packages/shared` | Ortak tipler ve para yardımcıları (web ve api ikisi de kullanır) |
+Veritabanı: PostgreSQL 17 (`docker-compose.yml`), ORM henüz seçilmedi (Prisma/Drizzle, Aşama 2).
+
+## Klasör haritası (sadece önemli dosyalar)
+- `apps/web/src/navigation.ts` → menü + sayfa tanımları (`MAIN_MODULES`, `NAVIGATION`, `ALL_NAV_ITEMS`). Yeni sayfa önce buraya.
+- `apps/web/src/router.tsx` → rotalar. `/` = `HomePage` (yan menüsüz), `/giris` = `AuthLayout`, diğerleri `AppLayout` içinde; henüz yazılmamış sayfalar `PlaceholderPage`.
+- `apps/web/src/pages/` → her ekran bir `XxxPage.tsx`. `components/` ortak bileşenler (`PageHeader`, `icons.tsx` satır içi SVG simgeler, `Brand`).
+- `apps/web/src/data/sampleData.ts` → backend gelene kadar örnek veriler (tutarlar kuruş).
+- Cari modülü: `pages/cari/` (`CariListPage`, `CariKartPage`, `forms/` işlem modalları), veri `data/cariData.ts` + `data/cariStore.tsx` (context deposu, `main.tsx`'te sarılı), tipler/hesaplar `packages/shared/src/cari.ts` (`faturaHesapla`, `CARI_ISLEM_YON`).
+- Kasa modülü: `pages/kasa/` (`KasaPage`, `forms/KasaIslemModal`, `forms/KasaFormModal`), örnek veri `data/kasaData.ts` (kasalar, örnek banka hesapları, kasa hareketleri), tipler `packages/shared/src/kasa.ts` (`KASA_ISLEM_YON`, `kasaYuruyenBakiye`). **Cari ve kasa aynı depoyu (`cariStore.tsx`) paylaşır**: kasadan cari tahsilat/ödeme ve carideki nakit fiş, aynı `islemId` ile hem `hareketler` hem `kasaHareketleri`ne tek `toplu` aksiyonla yazılır; çek tahsilat/ödemesi çek durumunu da günceller.
+- Ortak form bileşenleri: `components/Modal.tsx`, `components/form.tsx` (`Field`, `Button`, `inputClass`, tarih yardımcıları), `components/MoneyInput.tsx` (kuruş döner; `parseKurus`).
+- `apps/web/src/lib/api.ts` → `api<T>(path)` fetch sarmalayıcı, `/api` Vite proxy ile `localhost:4000`'e gider.
+- `apps/web/src/index.css` → Tailwind teması (`brand-*` renkleri) ve animasyonlar.
+- `apps/api/src/app.ts` → Express kurulumu; `modules/index.ts` → `MODULES` listesi, her biri `/api/<path>`; yazılmamışlar `placeholder.ts` ile 501 döner.
+- `apps/api/src/middleware/error.ts` → `HttpError(status, code, message, details?)`, ZodError → 400 `VALIDATION_ERROR`.
+- `apps/api/src/config/env.ts` → zod ile ortam değişkenleri. `apps/api/test/` → Vitest testleri.
+- `packages/shared/src/money.ts` (`formatMoney`, `toKurus`), `types.ts` (`ApiError`, `Paginated<T>`, `HealthResponse`).
+- `docs/YOL_HARITASI.md` → aşamalar ve sıradaki adım. Bir adım bitince ✅ ile işaretle.
+
+## Komutlar (kökten)
+```bash
+npm install
+npm run dev            # shared'ı derler, API :4000 + web :5173
+npm run typecheck      # tüm paketler
+npm test               # api testleri (vitest)
+npm run build          # CI bununla aynı: npm ci && npm run build && npm test
+npm run build -w @muhasebe/shared   # shared değişince web/api'den önce derle
+```
+
+## Kurallar
+- **Para:** Tutarlar her yerde **kuruş cinsinden tam sayı** (`number`, float değil). Sadece gösterimde `formatMoney(kurus)`. Kullanıcı girişini `toKurus()` ile çevir. KDV/iskonto hesabında satır bazında yuvarla (`Math.round`).
+- **Tarih:** API'de ISO `YYYY-MM-DD` string; arayüzde `tr-TR` biçimi (`gg.aa.yyyy`).
+- **Tipler:** API ile web arasında taşınan her tip `packages/shared/src/types.ts` içinde; iki tarafta kopyalama yok.
+- **API modülü yapısı:** `modules/<ad>/<ad>.routes.ts`, `<ad>.service.ts`, `<ad>.schema.ts` (zod) + `test/<ad>.test.ts`; `modules/index.ts`'te placeholder yerine bağla. Hata için `HttpError` fırlat, yanıt biçimi `ApiError`. Liste uçları `Paginated<T>` döner.
+- **ESM:** api ve shared'da göreli importlar `.js` uzantılı (`./foo.js`). Web'de `@/` takma adı = `apps/web/src`.
+- **Arayüz:** Tailwind sınıfları, `slate` nötr + `brand` vurgu, `rounded-xl/2xl`, `border-slate-200`, beyaz kartlar. Simge gerekiyorsa `icons.tsx`'e satır içi SVG ekle, paket ekleme. Mobil uyumlu (önce mobil, `sm:/lg:` kırılımları).
+- **Muhasebe:** Tekdüzen Hesap Planı (TDHP) kodları; her yevmiye fişinde borç toplamı = alacak toplamı. Ayrıntı için `muhasebe-uzmani` ajanı.
+- Yeni bağımlılık eklemeden önce gerçekten gerekli mi düşün; eklersen README'deki teknoloji tablosunu güncelle.
+- Her yol haritası adımı ayrı dal + PR. PR'dan önce `npm run typecheck && npm test && npm run build`.
+
+## Alt ajanlar ve komutlar (`.claude/`)
+Ajanlar: `frontend-sayfa`, `backend-api`, `veritabani`, `muhasebe-uzmani`, `inceleyici`.
+Komutlar: `/yeni-sayfa`, `/yeni-api`, `/kontrol`, `/siradaki-adim`.
+Büyük işlerde ana oturumda dosya okumak yerine ilgili ajana devret; ajan sadece kendi alanının dosyalarını okur ve özet döner.

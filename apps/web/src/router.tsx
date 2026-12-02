@@ -1,15 +1,19 @@
 import { createBrowserRouter } from 'react-router-dom';
 import { AppLayout } from './layouts/AppLayout';
 import { AuthLayout } from './layouts/AuthLayout';
-import { DashboardPage } from './pages/DashboardPage';
+import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
 import { ALL_NAV_ITEMS } from './navigation';
+import { CariKartPage } from './pages/cari/CariKartPage';
+import { CariListPage } from './pages/cari/CariListPage';
+import { KasaPage } from './pages/kasa/KasaPage';
 
-// Henüz geliştirilmemiş sayfalar yer tutucu ile açılır.
-// Her sayfa geliştirildikçe buradaki eşleme gerçek bileşenle değiştirilecek.
-const placeholderRoutes = ALL_NAV_ITEMS.filter((item) => item.path !== '/').map((item) => ({
+// Henüz geliştirilmemiş sayfalar (Banka, Çek, Fatura, Raporlar ve diğerleri)
+// yer tutucu ile açılır. Her sayfa geliştirildikçe buradaki eşleme gerçek bileşenle değiştirilecek.
+const GERCEK_SAYFALAR = new Set(['/', '/cari', '/kasa']);
+const placeholderRoutes = ALL_NAV_ITEMS.filter((item) => !GERCEK_SAYFALAR.has(item.path)).map((item) => ({
   path: item.path.slice(1),
   element: <PlaceholderPage item={item} />,
 }));
@@ -19,9 +23,17 @@ export const router = createBrowserRouter([
     element: <AuthLayout />,
     children: [{ path: '/giris', element: <LoginPage /> }],
   },
+  // Ana ekran: yan menü yok, modüller ekranda büyük kartlar olarak sıralanır.
+  { path: '/', element: <HomePage /> },
+  // Modül sayfaları: modüller arası hızlı geçiş için yan menülü düzen.
   {
-    path: '/',
     element: <AppLayout />,
-    children: [{ index: true, element: <DashboardPage /> }, ...placeholderRoutes, { path: '*', element: <NotFoundPage /> }],
+    children: [
+      { path: 'cari', element: <CariListPage /> },
+      { path: 'cari/:id', element: <CariKartPage /> },
+      { path: 'kasa', element: <KasaPage /> },
+      ...placeholderRoutes,
+      { path: '*', element: <NotFoundPage /> },
+    ],
   },
 ]);
