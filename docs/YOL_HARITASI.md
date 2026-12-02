@@ -16,7 +16,11 @@ Her adım ayrı bir PR olarak ilerler.
    Kalan: hareket düzeltme/silme, ekstre yazdırma/dışa aktarım, tarih aralığı filtresi
 3. Stok: ürün/hizmet listesi ve kartı, birimler, KDV oranları
 4. Faturalar: liste, satış/alış faturası formu (satırlar, KDV, iskonto, toplamlar), yazdırma görünümü
-5. Kasa & Banka: hesaplar, tahsilat/ödeme/virman işlemleri
+5. Kasa ✅ (örnek veri): varsayılan tek kasa + yeni kasa ekleme (açılış bakiyesi), kasa defteri (yürüyen bakiye, devreden, tarih/tür/arama filtresi);
+   işlemler: cari tahsilat/ödeme (cari ekstresine de yazılır, carideki nakit fiş de kasaya düşer), bankaya yatırılan/bankadan çekilen (örnek banka hesapları),
+   çek tahsilatı (portföydeki alınan çek → tahsil) ve çek ödemesi (verilen kendi çekimiz → ödendi). Kasa eksi bakiye veremez.
+   Kalan: hareket düzeltme/silme, kasa sayımı, döviz kasası, yazdırma.
+   Banka: hesaplar, havale/EFT, virman (kasa işlemleri şimdilik `data/kasaData.ts`'teki örnek banka hesaplarını kullanır)
 6. Çek: alınan/verilen çekler, portföy, vade takibi, ciro
 7. Hesap Planı: tekdüzen hesap planı ağacı
 8. Yevmiye Fişleri: fiş listesi, borç/alacak dengeli fiş girişi

@@ -3,6 +3,7 @@
  * Tutarlar kuruş cinsindendir.
  */
 import type { CariHareket, CariKart, Cek } from '@muhasebe/shared';
+import { BANKA_HESAPLARI } from './kasaData';
 
 export const ORNEK_CARILER: CariKart[] = [
   { id: 'c1', kod: 'MUS-0001', tur: 'musteri', ad: 'Ahmet', soyad: 'Yılmaz', vergiNo: '12345678901', telefon: '0532 111 22 33', eposta: 'ahmet.yilmaz@ornek.com', il: 'İstanbul', ilce: 'Kadıköy', adres: 'Moda Cad. No: 12', vadeGun: 30, riskLimiti: 25_000_000, aktif: true, olusturma: '2026-01-04' },
@@ -53,6 +54,9 @@ export const ORNEK_HAREKETLER: CariHareket[] = (
     { cariId: 'c12', tarih: '2026-11-20', belgeNo: 'BD-2026-0031', islemTuru: 'borc-dekontu', aciklama: 'Yakıt gideri aracı yansıtma', borc: 420_000, alacak: 0, karsiCariId: 'c11', islemId: 'i21' },
     { cariId: 'c11', tarih: '2026-11-20', belgeNo: 'BD-2026-0031', islemTuru: 'borc-dekontu', aciklama: 'Yakıt gideri aracı yansıtma', borc: 0, alacak: 420_000, karsiCariId: 'c12', islemId: 'i21' },
     { cariId: 'c13', tarih: '2026-11-06', belgeNo: 'AF-2026-0256', islemTuru: 'alis-faturasi', aciklama: 'Fason dikim bedeli', borc: 0, alacak: 3_840_000, islemId: 'i22' },
+    { cariId: 'c9', tarih: '2026-10-30', vadeTarihi: '2026-11-30', belgeNo: 'CC-2026-0018', islemTuru: 'cek-cikis', aciklama: 'Çek çıkışı (kendi çekimiz) · Garanti BBVA · No 1100457', borc: 1_260_000, alacak: 0, islemId: 'i24' },
+    { cariId: 'c4', tarih: '2026-11-12', vadeTarihi: '2026-11-27', belgeNo: 'CG-2026-0042', islemTuru: 'cek-giris', aciklama: 'Çek girişi · Yapı Kredi · No 5520981', borc: 0, alacak: 642_000, islemId: 'i25' },
+    { cariId: 'c7', tarih: '2026-11-20', vadeTarihi: '2026-12-15', belgeNo: 'CC-2026-0020', islemTuru: 'cek-cikis', aciklama: 'Çek çıkışı (kendi çekimiz) · Garanti BBVA · No 1100458', borc: 2_000_000, alacak: 0, islemId: 'i26' },
     { cariId: 'c14', tarih: '2026-11-12', belgeNo: 'AD-2026-0014', islemTuru: 'alacak-dekontu', aciklama: 'Ekim elektrik faturası', borc: 0, alacak: 615_400, karsiCariId: 'c17', islemId: 'i23' },
     { cariId: 'c17', tarih: '2026-11-12', belgeNo: 'AD-2026-0014', islemTuru: 'alacak-dekontu', aciklama: 'Ekim elektrik faturası', borc: 615_400, alacak: 0, karsiCariId: 'c14', islemId: 'i23' },
   ] satisfies H[]
@@ -62,15 +66,17 @@ export const ORNEK_CEKLER: Cek[] = [
   { id: 'k1', cekNo: '4481203', banka: 'Garanti BBVA', sube: 'Kadıköy', kesideci: 'Ahmet Yılmaz', vadeTarihi: '2027-01-15', tutar: 1_500_000, durum: 'portfoy', alinanCariId: 'c1', kendiCekimiz: false },
   { id: 'k2', cekNo: '0092311', banka: 'İş Bankası', sube: 'Ataşehir', kesideci: 'Demir Yapı Market Ltd. Şti.', vadeTarihi: '2026-12-20', tutar: 10_000_000, durum: 'ciro', alinanCariId: 'c3', verilenCariId: 'c6', kendiCekimiz: false },
   { id: 'k3', cekNo: '7713550', banka: 'Akbank', sube: 'Bornova', kesideci: 'Karaca Kırtasiye', vadeTarihi: '2027-02-28', tutar: 2_750_000, durum: 'portfoy', kendiCekimiz: false },
+  { id: 'k4', cekNo: '1100457', banka: 'Garanti BBVA', kesideci: 'Demo Firma A.Ş.', vadeTarihi: '2026-11-30', tutar: 1_260_000, durum: 'odendi', verilenCariId: 'c9', kendiCekimiz: true },
+  { id: 'k5', cekNo: '5520981', banka: 'Yapı Kredi', sube: 'Bornova', kesideci: 'Çağlar Öztürk', vadeTarihi: '2026-11-27', tutar: 642_000, durum: 'tahsil', alinanCariId: 'c4', kendiCekimiz: false },
+  { id: 'k6', cekNo: '1100458', banka: 'Garanti BBVA', kesideci: 'Demo Firma A.Ş.', vadeTarihi: '2026-12-15', tutar: 2_000_000, durum: 'verildi', verilenCariId: 'c7', kendiCekimiz: true },
 ];
 
-/** Tahsilat/ödeme fişlerinde seçilen kasa ve banka hesapları. */
-export const KASA_BANKA_HESAPLARI: { id: string; tur: 'kasa' | 'banka'; ad: string }[] = [
-  { id: 'kasa-merkez', tur: 'kasa', ad: 'Merkez Kasa (TL)' },
-  { id: 'kasa-sube', tur: 'kasa', ad: 'Şube Kasası (TL)' },
-  { id: 'banka-garanti', tur: 'banka', ad: 'Garanti BBVA · TR12 0006 2000 …' },
-  { id: 'banka-isbank', tur: 'banka', ad: 'İş Bankası · TR33 0006 4000 …' },
-  { id: 'banka-ziraat', tur: 'banka', ad: 'Ziraat Bankası · TR45 0001 0000 …' },
+/**
+ * Tahsilat/ödeme fişlerinde seçilen banka ve POS hesapları.
+ * Kasalar artık depoda (`store.kasalar`) tutulur; yeni kasa eklenebilir.
+ */
+export const KASA_BANKA_HESAPLARI: { id: string; tur: 'banka'; ad: string }[] = [
+  ...BANKA_HESAPLARI.map((b) => ({ id: b.id, tur: 'banka' as const, ad: b.ad })),
   { id: 'pos-garanti', tur: 'banka', ad: 'Garanti POS (kredi kartı)' },
 ];
 
