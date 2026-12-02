@@ -45,7 +45,8 @@ export function KasaIslemModal({ tur, kasaId: ilkKasa, onClose, onSaved }: Props
   const [tarih, setTarih] = useState(bugunISO());
   const [belgeNo, setBelgeNo] = useState(() => store.sonrakiKasaBelgeNo(tur));
   const [cariId, setCariId] = useState<string | null>(null);
-  const [bankaId, setBankaId] = useState(store.bankaHesaplari[0]?.id ?? '');
+  const aktifBankalar = store.bankaHesaplari.filter((b) => b.aktif);
+  const [bankaId, setBankaId] = useState(store.varsayilanBanka?.id ?? '');
   const [cekId, setCekId] = useState<string | null>(null);
   const [tutar, setTutar] = useState<number | null>(null);
   const [aciklama, setAciklama] = useState('');
@@ -74,6 +75,7 @@ export function KasaIslemModal({ tur, kasaId: ilkKasa, onClose, onSaved }: Props
     (!cekIslem && (!tutar || tutar <= 0) && 'Tutar sıfırdan büyük olmalı.') ||
     (!belgeNo.trim() && 'Belge no zorunlu.') ||
     (!tarih && 'Tarih zorunlu.') ||
+    (tur === 'bankadan-cekilen' && !!tutar && tutar > store.bankaBakiyesi(bankaId) && `Banka bakiyesi yetersiz (mevcut ${formatMoney(store.bankaBakiyesi(bankaId))}).`) ||
     (sonra < 0 && `Kasa bakiyesi yetersiz (mevcut ${formatMoney(mevcut)}). Kasa eksi bakiye veremez.`) ||
     '';
 
@@ -151,7 +153,7 @@ export function KasaIslemModal({ tur, kasaId: ilkKasa, onClose, onSaved }: Props
               <span className="ml-0.5 text-rose-500">*</span>
             </legend>
             <ul className="space-y-2" role="radiogroup" aria-label="Banka hesabı">
-              {store.bankaHesaplari.map((b) => {
+              {aktifBankalar.map((b) => {
                 const secili = b.id === bankaId;
                 return (
                   <li key={b.id}>
@@ -174,6 +176,10 @@ export function KasaIslemModal({ tur, kasaId: ilkKasa, onClose, onSaved }: Props
                         </span>
                         <span className="block truncate font-mono text-xs text-slate-500">{b.iban}</span>
                       </span>
+                      <span className="text-right text-xs text-slate-500">
+                        Bakiye
+                        <span className="block text-sm font-semibold text-slate-900 tabular-nums">{formatMoney(store.bankaBakiyesi(b.id))}</span>
+                      </span>
                       <span className={`grid size-5 shrink-0 place-items-center rounded-full ${secili ? 'bg-brand-600 text-white' : 'ring-1 ring-slate-300'}`}>
                         {secili && <CheckIcon className="size-3.5" />}
                       </span>
@@ -182,7 +188,7 @@ export function KasaIslemModal({ tur, kasaId: ilkKasa, onClose, onSaved }: Props
                 );
               })}
             </ul>
-            <p className="mt-1.5 text-xs text-slate-400">Banka modülü gelene kadar örnek hesaplar listelenir.</p>
+            <p className="mt-1.5 text-xs text-slate-400">İşlem seçilen banka hesabının hareketlerine de aynı belge no ile yazılır.</p>
           </fieldset>
         )}
 

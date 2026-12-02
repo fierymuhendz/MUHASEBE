@@ -4,7 +4,6 @@ import { Modal } from '@/components/Modal';
 import { MoneyInput } from '@/components/MoneyInput';
 import { Button, Field, bugunISO, formatTarih, gunEkle, inputClass } from '@/components/form';
 import { CheckIcon } from '@/components/icons';
-import { KASA_BANKA_HESAPLARI } from '@/data/cariData';
 import { useCariStore } from '@/data/cariStore';
 import { IslemSimge, cariAdi } from '../cariUi';
 import { BakiyeEtkisi, Segment, type IslemFormProps } from './ortak';
@@ -127,7 +126,7 @@ export function CekCikisModal({ cari, onClose, onSaved }: IslemFormProps) {
   const [tarih, setTarih] = useState(bugunISO());
   const [belgeNo, setBelgeNo] = useState(() => store.sonrakiBelgeNo('cek-cikis'));
   const [cekId, setCekId] = useState<string | null>(null);
-  const bankaHesaplari = KASA_BANKA_HESAPLARI.filter((h) => h.tur === 'banka' && !h.id.startsWith('pos'));
+  const bankaHesaplari = store.bankaHesaplari.filter((h) => h.aktif);
   const [hesap, setHesap] = useState(bankaHesaplari[0]?.ad ?? '');
   const [cekNo, setCekNo] = useState('');
   const [vade, setVade] = useState(gunEkle(bugunISO(), 30));

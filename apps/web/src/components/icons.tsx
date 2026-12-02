@@ -179,3 +179,18 @@ export const FileIcon = ({ className }: IconProps) => (
     <path d="M14 3.5V9h5.5M8.5 13h7M8.5 16.5h5" />
   </svg>
 );
+
+export const PercentIcon = ({ className }: IconProps) => (
+  <svg {...base} className={className}>
+    <path d="M18.5 5.5l-13 13" />
+    <circle cx="7" cy="7" r="2.3" />
+    <circle cx="17" cy="17" r="2.3" />
+  </svg>
+);
+
+export const CopyIcon = ({ className }: IconProps) => (
+  <svg {...base} className={className}>
+    <rect x="8.5" y="8.5" width="12" height="12" rx="2.5" />
+    <path d="M15.5 8.5V6A2.5 2.5 0 0 0 13 3.5H6A2.5 2.5 0 0 0 3.5 6v7A2.5 2.5 0 0 0 6 15.5h2.5" />
+  </svg>
+);

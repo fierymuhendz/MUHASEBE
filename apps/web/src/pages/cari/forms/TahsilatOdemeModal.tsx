@@ -3,15 +3,14 @@ import { CARI_ISLEM_ETIKET, ODEME_SEKLI_ETIKET, formatMoney, type OdemeSekli } f
 import { Modal } from '@/components/Modal';
 import { MoneyInput } from '@/components/MoneyInput';
 import { Button, Field, bugunISO, inputClass } from '@/components/form';
-import { KASA_BANKA_HESAPLARI } from '@/data/cariData';
 import { useCariStore } from '@/data/cariStore';
 import { IslemSimge, cariAdi } from '../cariUi';
 import { BakiyeEtkisi, Segment, type IslemFormProps } from './ortak';
 
 type Hesap = { id: string; ad: string };
-/** Nakitte depodaki aktif kasalar (varsayılan önce), diğerlerinde banka/POS hesapları. */
-const hesaplarFn = (kasalar: Hesap[]) => (s: OdemeSekli): Hesap[] =>
-  s === 'nakit' ? kasalar : KASA_BANKA_HESAPLARI.filter((h) => (s === 'kredi-karti' ? h.id.startsWith('pos') : !h.id.startsWith('pos')));
+/** Nakitte aktif kasalar, bankada aktif banka hesapları (varsayılan önce), kredi kartında POS hesapları. */
+const hesaplarFn = (kasalar: Hesap[], bankalar: Hesap[], pos: Hesap[]) => (s: OdemeSekli): Hesap[] =>
+  s === 'nakit' ? kasalar : s === 'banka' ? bankalar : pos;
 
 export function TahsilatOdemeModal({ tur, cari, onClose, onSaved }: IslemFormProps & { tur: 'tahsilat' | 'odeme' }) {
   const store = useCariStore();
@@ -19,7 +18,11 @@ export function TahsilatOdemeModal({ tur, cari, onClose, onSaved }: IslemFormPro
     .filter((k) => k.aktif)
     .sort((a, b) => Number(b.varsayilan) - Number(a.varsayilan))
     .map((k) => ({ id: k.id, ad: `${k.ad} · bakiye ${formatMoney(store.kasaBakiyesi(k.id))}` }));
-  const hesaplar = hesaplarFn(kasalar);
+  const bankalar = store.bankaHesaplari
+    .filter((b) => b.aktif)
+    .sort((a, b) => Number(b.varsayilan) - Number(a.varsayilan))
+    .map((b) => ({ id: b.id, ad: `${b.ad} · bakiye ${formatMoney(store.bankaBakiyesi(b.id))}` }));
+  const hesaplar = hesaplarFn(kasalar, bankalar, store.posHesaplari);
   const [tarih, setTarih] = useState(bugunISO());
   const [belgeNo, setBelgeNo] = useState(() => store.sonrakiBelgeNo(tur));
   const [sekil, setSekil] = useState<OdemeSekli>('nakit');
@@ -30,8 +33,11 @@ export function TahsilatOdemeModal({ tur, cari, onClose, onSaved }: IslemFormPro
   const [kayitHatasi, setKayitHatasi] = useState('');
 
   const kasaYetersiz = sekil === 'nakit' && tur === 'odeme' && !!tutar && tutar > store.kasaBakiyesi(hesapId);
+  const bankaYetersiz = sekil === 'banka' && tur === 'odeme' && !!tutar && tutar > store.bankaBakiyesi(hesapId);
   const hata = kasaYetersiz
     ? `Kasa bakiyesi yetersiz (mevcut ${formatMoney(store.kasaBakiyesi(hesapId))}).`
+    : bankaYetersiz
+      ? `Banka bakiyesi yetersiz (mevcut ${formatMoney(store.bankaBakiyesi(hesapId))}).`
     : !tutar || tutar <= 0 ? 'Tutar sıfırdan büyük olmalı.' : !belgeNo.trim() ? 'Belge no zorunlu.' : !tarih ? 'Tarih zorunlu.' : '';
 
   function kaydet() {
@@ -95,7 +101,7 @@ export function TahsilatOdemeModal({ tur, cari, onClose, onSaved }: IslemFormPro
             </select>
           )}
         </Field>
-        <Field label="Tutar" required error={(denendi || kasaYetersiz) && (hata || kayitHatasi)}>
+        <Field label="Tutar" required error={(denendi || kasaYetersiz || bankaYetersiz) && (hata || kayitHatasi)}>
           {(id) => <MoneyInput id={id} value={tutar} onChange={setTutar} className="text-base font-semibold" />}
         </Field>
         <Field label="Açıklama">

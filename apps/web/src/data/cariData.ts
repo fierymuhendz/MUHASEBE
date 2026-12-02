@@ -3,7 +3,6 @@
  * Tutarlar kuruş cinsindendir.
  */
 import type { CariHareket, CariKart, Cek } from '@muhasebe/shared';
-import { BANKA_HESAPLARI } from './kasaData';
 
 export const ORNEK_CARILER: CariKart[] = [
   { id: 'c1', kod: 'MUS-0001', tur: 'musteri', ad: 'Ahmet', soyad: 'Yılmaz', vergiNo: '12345678901', telefon: '0532 111 22 33', eposta: 'ahmet.yilmaz@ornek.com', il: 'İstanbul', ilce: 'Kadıköy', adres: 'Moda Cad. No: 12', vadeGun: 30, riskLimiti: 25_000_000, aktif: true, olusturma: '2026-01-04' },
@@ -38,13 +37,13 @@ export const ORNEK_HAREKETLER: CariHareket[] = (
     { cariId: 'c1', tarih: '2026-11-18', vadeTarihi: '2026-12-18', belgeNo: 'SF-2026-0466', islemTuru: 'satis-faturasi', aciklama: 'Satış faturası', borc: 3_216_000, alacak: 0, islemId: 'i5' },
     { cariId: 'c1', tarih: '2026-11-25', belgeNo: 'SIF-2026-0012', islemTuru: 'satis-iade-faturasi', aciklama: 'Satış iade faturası (SF-2026-0466)', borc: 0, alacak: 360_000, islemId: 'i6' },
     { cariId: 'c2', tarih: '2026-09-12', belgeNo: 'SF-2026-0377', islemTuru: 'satis-faturasi', aciklama: 'Satış faturası', borc: 1_830_000, alacak: 0, islemId: 'i7' },
-    { cariId: 'c2', tarih: '2026-10-30', belgeNo: 'TF-2026-0201', islemTuru: 'tahsilat', aciklama: 'Banka tahsilatı (EFT)', borc: 0, alacak: 1_830_000, islemId: 'i8' },
+    { cariId: 'c2', tarih: '2026-10-30', belgeNo: 'TF-2026-0201', islemTuru: 'tahsilat', aciklama: 'Gelen EFT · Garanti BBVA', borc: 0, alacak: 1_830_000, islemId: 'i8' },
     { cariId: 'c3', tarih: '2026-08-14', belgeNo: 'SF-2026-0301', islemTuru: 'satis-faturasi', aciklama: 'Satış faturası', borc: 18_450_000, alacak: 0, islemId: 'i9' },
     { cariId: 'c3', tarih: '2026-10-02', belgeNo: 'CG-2026-0036', islemTuru: 'cek-giris', aciklama: 'Çek girişi · İş Bankası · No 0092311', borc: 0, alacak: 10_000_000, islemId: 'i10' },
     { cariId: 'c4', tarih: '2026-11-11', belgeNo: 'SF-2026-0455', islemTuru: 'satis-faturasi', aciklama: 'Satış faturası', borc: 642_000, alacak: 0, islemId: 'i11' },
     { cariId: 'c6', tarih: '2026-01-01', belgeNo: 'DVR-2026', islemTuru: 'devir', aciklama: '2025 yılından devir (alacaklı)', borc: 0, alacak: 3_400_000, islemId: 'i12' },
     { cariId: 'c6', tarih: '2026-10-08', belgeNo: 'AF-2026-0230', islemTuru: 'alis-faturasi', aciklama: 'Alış faturası', borc: 0, alacak: 12_960_000, islemId: 'i13' },
-    { cariId: 'c6', tarih: '2026-10-28', belgeNo: 'OF-2026-0145', islemTuru: 'odeme', aciklama: 'Banka ile ödeme (havale)', borc: 8_000_000, alacak: 0, islemId: 'i14' },
+    { cariId: 'c6', tarih: '2026-10-28', belgeNo: 'OF-2026-0145', islemTuru: 'odeme', aciklama: 'Giden havale · İş Bankası', borc: 8_000_000, alacak: 0, islemId: 'i14' },
     { cariId: 'c6', tarih: '2026-11-15', belgeNo: 'CC-2026-0019', islemTuru: 'cek-cikis', aciklama: 'Çek çıkışı (ciro) · İş Bankası · No 0092311', borc: 10_000_000, alacak: 0, islemId: 'i15' },
     { cariId: 'c7', tarih: '2026-11-02', belgeNo: 'AF-2026-0251', islemTuru: 'alis-faturasi', aciklama: 'Alış faturası', borc: 0, alacak: 5_520_000, islemId: 'i16' },
     { cariId: 'c8', tarih: '2026-09-25', belgeNo: 'MM-2026-0007', islemTuru: 'mustahsil-makbuzu', aciklama: 'Müstahsil makbuzu (buğday)', borc: 0, alacak: 2_910_000, islemId: 'i17' },
@@ -57,6 +56,7 @@ export const ORNEK_HAREKETLER: CariHareket[] = (
     { cariId: 'c9', tarih: '2026-10-30', vadeTarihi: '2026-11-30', belgeNo: 'CC-2026-0018', islemTuru: 'cek-cikis', aciklama: 'Çek çıkışı (kendi çekimiz) · Garanti BBVA · No 1100457', borc: 1_260_000, alacak: 0, islemId: 'i24' },
     { cariId: 'c4', tarih: '2026-11-12', vadeTarihi: '2026-11-27', belgeNo: 'CG-2026-0042', islemTuru: 'cek-giris', aciklama: 'Çek girişi · Yapı Kredi · No 5520981', borc: 0, alacak: 642_000, islemId: 'i25' },
     { cariId: 'c7', tarih: '2026-11-20', vadeTarihi: '2026-12-15', belgeNo: 'CC-2026-0020', islemTuru: 'cek-cikis', aciklama: 'Çek çıkışı (kendi çekimiz) · Garanti BBVA · No 1100458', borc: 2_000_000, alacak: 0, islemId: 'i26' },
+    { cariId: 'c3', tarih: '2026-11-22', belgeNo: 'TF-2026-0205', islemTuru: 'tahsilat', aciklama: 'Gelen havale · İş Bankası', borc: 0, alacak: 3_000_000, islemId: 'i27' },
     { cariId: 'c14', tarih: '2026-11-12', belgeNo: 'AD-2026-0014', islemTuru: 'alacak-dekontu', aciklama: 'Ekim elektrik faturası', borc: 0, alacak: 615_400, karsiCariId: 'c17', islemId: 'i23' },
     { cariId: 'c17', tarih: '2026-11-12', belgeNo: 'AD-2026-0014', islemTuru: 'alacak-dekontu', aciklama: 'Ekim elektrik faturası', borc: 615_400, alacak: 0, karsiCariId: 'c14', islemId: 'i23' },
   ] satisfies H[]
@@ -75,9 +75,7 @@ export const ORNEK_CEKLER: Cek[] = [
  * Tahsilat/ödeme fişlerinde seçilen banka ve POS hesapları.
  * Kasalar artık depoda (`store.kasalar`) tutulur; yeni kasa eklenebilir.
  */
-export const KASA_BANKA_HESAPLARI: { id: string; tur: 'banka'; ad: string }[] = [
-  ...BANKA_HESAPLARI.map((b) => ({ id: b.id, tur: 'banka' as const, ad: b.ad })),
-  { id: 'pos-garanti', tur: 'banka', ad: 'Garanti POS (kredi kartı)' },
-];
+/** Kredi kartı ile tahsilatta kullanılan POS hesapları (banka hesapları banka modülünde). */
+export const POS_HESAPLARI: { id: string; ad: string }[] = [{ id: 'pos-garanti', ad: 'Garanti POS (kredi kartı)' }];
 
 export const BIRIMLER = ['Adet', 'Kg', 'Lt', 'Mt', 'M²', 'Paket', 'Koli', 'Saat', 'Ton'];

@@ -20,7 +20,10 @@ Her adım ayrı bir PR olarak ilerler.
    işlemler: cari tahsilat/ödeme (cari ekstresine de yazılır, carideki nakit fiş de kasaya düşer), bankaya yatırılan/bankadan çekilen (örnek banka hesapları),
    çek tahsilatı (portföydeki alınan çek → tahsil) ve çek ödemesi (verilen kendi çekimiz → ödendi). Kasa eksi bakiye veremez.
    Kalan: hareket düzeltme/silme, kasa sayımı, döviz kasası, yazdırma.
-   Banka: hesaplar, havale/EFT, virman (kasa işlemleri şimdilik `data/kasaData.ts`'teki örnek banka hesaplarını kullanır)
+   Banka ✅ (örnek veri): banka hesapları + yeni hesap ekleme (IBAN doğrulama, açılış bakiyesi), hesap hareketleri (yürüyen bakiye, devreden,
+   tarih/tür/arama filtresi); işlemler: para yatırma/çekme (kasa ile tek kayıt, iki tarafta görünür), hesaplar arası virman,
+   gelen/giden havale-EFT (cari ekstresine tahsilat/ödeme fişi; carideki banka fişi de bankaya düşer), masraf/komisyon (+%5 BSMV). Vadesiz hesap eksi bakiye veremez.
+   Kalan: hareket düzeltme/silme, banka ekstresi içe aktarma/mutabakat, döviz hesapları, POS/kredi kartı hesapları, KMH/kredi.
 6. Çek: alınan/verilen çekler, portföy, vade takibi, ciro
 7. Hesap Planı: tekdüzen hesap planı ağacı
 8. Yevmiye Fişleri: fiş listesi, borç/alacak dengeli fiş girişi
