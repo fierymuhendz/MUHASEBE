@@ -35,7 +35,9 @@ import {
   type CekCikisGirisi,
   type CekGirisi,
   type DekontGirisi,
+  type Fatura,
   type FaturaGirisi,
+  faturaPerakendeMi,
   type Kasa,
   type KasaBankaIslemGirisi,
   type KasaCariIslemGirisi,
@@ -61,6 +63,7 @@ import {
 } from '@muhasebe/shared';
 import { ORNEK_BANKA_HAREKETLERI, ORNEK_BANKA_HESAPLARI } from './bankaData';
 import { ORNEK_CARILER, ORNEK_CEKLER, ORNEK_HAREKETLER, POS_HESAPLARI } from './cariData';
+import { ORNEK_FATURALAR, PERAKENDE_CARI_HAREKETLERI, PERAKENDE_KASA_HAREKETLERI, PERAKENDE_STOK_HAREKETLERI } from './faturaData';
 import { ORNEK_KASALAR, ORNEK_KASA_HAREKETLERI } from './kasaData';
 import { ORNEK_STOKLAR, ORNEK_STOK_HAREKETLERI } from './stokData';
 
@@ -74,6 +77,8 @@ interface State {
   bankaHareketleri: BankaHareket[];
   stoklar: StokKart[];
   stokHareketleri: StokHareket[];
+  /** Fatura belgeleri (satırlar ve toplamlar); cari/kasa/stok satırlarıyla aynı islemId. */
+  faturalar: Fatura[];
 }
 
 type Action =
@@ -84,7 +89,7 @@ type Action =
   | { type: 'banka-kaydet'; hesap: BankaHesabi }
   | { type: 'stok-kaydet'; stok: StokKart }
   /** Tek işlemin tüm satırlarını (cari + kasa + banka + stok + çek durumu) birlikte yazar. */
-  | { type: 'toplu'; hareketler?: CariHareket[]; kasaHareketleri?: KasaHareket[]; bankaHareketleri?: BankaHareket[]; stokHareketleri?: StokHareket[]; cek?: Cek };
+  | { type: 'toplu'; hareketler?: CariHareket[]; kasaHareketleri?: KasaHareket[]; bankaHareketleri?: BankaHareket[]; stokHareketleri?: StokHareket[]; cek?: Cek; fatura?: Fatura };
 
 const upsert = <T extends { id: string }>(list: T[], x: T) => (list.some((y) => y.id === x.id) ? list.map((y) => (y.id === x.id ? x : y)) : [...list, x]);
 
@@ -125,12 +130,14 @@ function reducer(state: State, action: Action): State {
         bankaHareketleri: action.bankaHareketleri ? [...state.bankaHareketleri, ...action.bankaHareketleri] : state.bankaHareketleri,
         stokHareketleri: action.stokHareketleri ? [...state.stokHareketleri, ...action.stokHareketleri] : state.stokHareketleri,
         cekler: action.cek ? upsert(state.cekler, action.cek) : state.cekler,
+        faturalar: action.fatura ? [...state.faturalar, action.fatura] : state.faturalar,
       };
   }
 }
 
 /** Yalnızca kasada doğan işlemlerin belge önekleri (cari tahsilat/ödeme TF/OF kullanır). */
-export const KASA_BELGE_ONEK: Record<Exclude<KasaIslemTuru, 'cari-tahsilat' | 'cari-odeme'>, string> = {
+/** Perakende kasa satırları fatura numarasını (PSF/PSIF) taşır. */
+export const KASA_BELGE_ONEK: Record<Exclude<KasaIslemTuru, 'cari-tahsilat' | 'cari-odeme' | 'perakende-satis' | 'perakende-iade'>, string> = {
   devir: 'DVR',
   'bankaya-yatirilan': 'BY',
   'bankadan-cekilen': 'BC',
@@ -160,9 +167,13 @@ export const BELGE_ONEK: Record<CariIslemTuru, string> = {
   'satis-iade-faturasi': 'SIF',
   'alis-iade-faturasi': 'AIF',
   'mustahsil-makbuzu': 'MM',
+  'perakende-satis-faturasi': 'PSF',
+  'perakende-satis-iade-faturasi': 'PSIF',
   'cek-giris': 'CG',
   'cek-cikis': 'CC',
 };
+
+const cariAdiKisa = (c: Pick<CariKart, 'ad' | 'soyad'>) => (c.soyad ? `${c.ad} ${c.soyad}` : c.ad);
 
 let seq = 0;
 const yeniId = (p: string) => `${p}-${Date.now().toString(36)}-${(seq++).toString(36)}`;
@@ -193,14 +204,15 @@ function tekAyak(
 function useCariStoreValue() {
   const [state, dispatch] = useReducer(reducer, {
     cariler: ORNEK_CARILER,
-    hareketler: ORNEK_HAREKETLER,
+    hareketler: [...ORNEK_HAREKETLER, ...PERAKENDE_CARI_HAREKETLERI],
     cekler: ORNEK_CEKLER,
     kasalar: ORNEK_KASALAR,
-    kasaHareketleri: ORNEK_KASA_HAREKETLERI,
+    kasaHareketleri: [...ORNEK_KASA_HAREKETLERI, ...PERAKENDE_KASA_HAREKETLERI],
     bankaHesaplari: ORNEK_BANKA_HESAPLARI,
     bankaHareketleri: ORNEK_BANKA_HAREKETLERI,
     stoklar: ORNEK_STOKLAR,
-    stokHareketleri: ORNEK_STOK_HAREKETLERI,
+    stokHareketleri: [...ORNEK_STOK_HAREKETLERI, ...PERAKENDE_STOK_HAREKETLERI],
+    faturalar: ORNEK_FATURALAR,
   });
 
   return useMemo(() => {
@@ -211,7 +223,8 @@ function useCariStoreValue() {
       const yil = tarih.slice(0, 4);
       const onek = `${BELGE_ONEK[tur]}-${yil}-`;
       let max = 0;
-      for (const h of state.hareketler) {
+      // Carisiz perakende faturalar cari hareketi oluşturmadığından fatura belgeleri de taranır.
+      for (const h of [...state.hareketler, ...state.faturalar]) {
         if (h.belgeNo.startsWith(onek)) max = Math.max(max, Number(h.belgeNo.slice(onek.length)) || 0);
       }
       return `${onek}${String(max + 1).padStart(4, '0')}`;
@@ -375,6 +388,8 @@ function useCariStoreValue() {
       sonrakiKasaBelgeNo(tur: KasaIslemTuru, tarih = new Date().toISOString().slice(0, 10)) {
         if (tur === 'cari-tahsilat') return sonrakiBelgeNo('tahsilat', tarih);
         if (tur === 'cari-odeme') return sonrakiBelgeNo('odeme', tarih);
+        if (tur === 'perakende-satis') return sonrakiBelgeNo('perakende-satis-faturasi', tarih);
+        if (tur === 'perakende-iade') return sonrakiBelgeNo('perakende-satis-iade-faturasi', tarih);
         return sonrakiSeri(`${KASA_BELGE_ONEK[tur]}-${tarih.slice(0, 4)}-`, state.kasaHareketleri, state.bankaHareketleri);
       },
 
@@ -603,17 +618,51 @@ function useCariStoreValue() {
         });
       },
 
-      /** Cari hareketi + stok seçili satırların stok hareketleri aynı islemId ile yazılır. */
-      faturaKaydet(g: FaturaGirisi) {
+      /**
+       * Fatura belgesi + cari hareketi + stok seçili satırların stok hareketleri aynı islemId ile yazılır.
+       * Perakende faturada:
+       * - Peşin (kasaId dolu): tutar kasaya giriş (iadede çıkış) olarak yazılır. Cari seçildiyse
+       *   ekstrede fatura ve aynı belge no'lu tahsilat/ödeme satırı birlikte görünür (bakiye değişmez).
+       * - Açık hesap (kasaId boş): cari zorunludur; tutar yalnızca cari karta yazılır.
+       */
+      faturaKaydet(g: FaturaGirisi): Fatura {
         const t = faturaHesapla(g);
         const aciklama = g.aciklama || (g.iadeFaturaNo ? `${CARI_ISLEM_ETIKET[g.tur]} (${g.iadeFaturaNo})` : CARI_ISLEM_ETIKET[g.tur]);
+        const perakende = faturaPerakendeMi(g.tur);
+        const kasaId = perakende ? g.kasaId || undefined : undefined;
+        const cari = cariById(g.cariId);
+        if (g.cariId && !cari) throw new Error('Cari kart bulunamadı.');
+        if (!cari && !kasaId) throw new Error(perakende ? 'Açık hesap (veresiye) perakende faturada cari kart seçilmelidir.' : 'Cari kart seçilmelidir.');
+        if (state.faturalar.some((f) => f.belgeNo === g.belgeNo)) throw new Error(`${g.belgeNo} numaralı fatura zaten var.`);
         const islemId = yeniId('i');
+        const fatura: Fatura = { ...g, cariId: cari?.id, kasaId, aciklama, id: yeniId('f'), islemId, toplam: t };
+        const hareketler: CariHareket[] = [];
+        const kasaHareketleri: KasaHareket[] = [];
+        if (cari) {
+          const base = { ...g, cariId: cari.id, aciklama };
+          hareketler.push(tekAyak(base, g.tur, t.cariTutar, islemId));
+          // Peşin perakende: tahsilat (iadede ödeme) satırı faturayı kapatır.
+          if (kasaId) hareketler.push(tekAyak({ ...base, vadeTarihi: undefined, aciklama: `${aciklama} · peşin` }, g.tur === 'perakende-satis-iade-faturasi' ? 'odeme' : 'tahsilat', t.cariTutar, islemId));
+        }
+        if (kasaId) {
+          const kasaAciklama = `${aciklama} · ${cari ? cariAdiKisa(cari) : g.musteriAdi || 'Perakende müşteri'}`;
+          kasaHareketleri.push(
+            kasaSatiri({ kasaId, tarih: g.tarih, belgeNo: g.belgeNo, aciklama: kasaAciklama, cariId: cari?.id }, g.tur === 'perakende-satis-iade-faturasi' ? 'perakende-iade' : 'perakende-satis', t.cariTutar, islemId),
+          );
+        }
         dispatch({
           type: 'toplu',
-          hareketler: [tekAyak({ ...g, aciklama }, g.tur, t.cariTutar, islemId)],
-          stokHareketleri: faturaStokSatirlari({ ...g, aciklama }, islemId),
+          hareketler,
+          kasaHareketleri,
+          stokHareketleri: faturaStokSatirlari({ ...g, cariId: cari?.id, aciklama }, islemId),
+          fatura,
         });
+        return fatura;
       },
+      faturaById: (id: string | undefined) => state.faturalar.find((f) => f.id === id),
+      /** Bir cari/kasa/stok hareketinin bağlı olduğu fatura. */
+      faturaOfIslem: (islemId: string) => state.faturalar.find((f) => f.islemId === islemId),
+      faturaByBelgeNo: (belgeNo: string | undefined) => (belgeNo ? state.faturalar.find((f) => f.belgeNo === belgeNo) : undefined),
 
       /* ---------------------------- Stok ----------------------------- */
       stokById,

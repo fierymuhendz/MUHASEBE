@@ -201,3 +201,10 @@ export const BoxIcon = ({ className }: IconProps) => (
     <path d="M3.8 7.6 12 12l8.2-4.4M12 12v9M7.8 5.2l8.4 4.6" />
   </svg>
 );
+
+export const PrinterIcon = ({ className }: IconProps) => (
+  <svg {...base} className={className}>
+    <path d="M7 9V3h10v6M7 18H5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
+    <path d="M7 14h10v7H7z" />
+  </svg>
+);

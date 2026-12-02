@@ -25,7 +25,7 @@ type Islem = Exclude<CariIslemTuru, 'devir'>;
 const ISLEM_GRUPLARI: { baslik: string; aciklama: string; icon: ComponentType<{ className?: string }>; tone: string; islemler: Islem[] }[] = [
   { baslik: 'Fişler', aciklama: 'Kasa / banka', icon: CashIcon, tone: 'from-emerald-400 to-teal-500', islemler: ['tahsilat', 'odeme'] },
   { baslik: 'Dekontlar', aciklama: 'Kartlar arası virman', icon: SwapIcon, tone: 'from-indigo-500 to-violet-500', islemler: ['borc-dekontu', 'alacak-dekontu'] },
-  { baslik: 'Faturalar', aciklama: 'Satış, alış, iade, müstahsil', icon: InvoiceIcon, tone: 'from-brand-500 to-sky-500', islemler: [...FATURA_TURLERI] },
+  { baslik: 'Faturalar', aciklama: 'Satış, alış, iade, perakende, müstahsil', icon: InvoiceIcon, tone: 'from-brand-500 to-sky-500', islemler: [...FATURA_TURLERI] },
   { baslik: 'Çekler', aciklama: 'Portföy giriş / çıkış', icon: ChequeIcon, tone: 'from-fuchsia-500 to-pink-500', islemler: ['cek-giris', 'cek-cikis'] },
 ];
 
@@ -34,6 +34,8 @@ const KISA_ETIKET: Partial<Record<Islem, string>> = {
   'cek-cikis': 'Çek çıkışı',
   'satis-iade-faturasi': 'Satış iade',
   'alis-iade-faturasi': 'Alış iade',
+  'perakende-satis-faturasi': 'Perakende satış',
+  'perakende-satis-iade-faturasi': 'Perakende iade',
 };
 
 type Filtre = 'hepsi' | 'fis' | 'dekont' | 'fatura' | 'cek';
@@ -252,7 +254,7 @@ export function CariKartPage() {
                               <IslemSimge tur={h.islemTuru} className="size-8" />
                               <div>
                                 <p className="font-medium whitespace-nowrap text-slate-900">{CARI_ISLEM_ETIKET[h.islemTuru]}</p>
-                                <p className="font-mono text-xs text-slate-500">{h.belgeNo}</p>
+                                <BelgeNo islemId={h.islemId} belgeNo={h.belgeNo} />
                               </div>
                             </div>
                           </td>
@@ -399,5 +401,17 @@ function Bilgi({ l, v }: { l: string; v: ReactNode }) {
       <dt className="text-xs font-medium text-slate-500">{l}</dt>
       <dd className="mt-0.5 text-sm text-slate-900">{v || <span className="text-slate-300">—</span>}</dd>
     </div>
+  );
+}
+
+/** Faturadan doğan satırlarda belge no fatura detayına bağlantıdır. */
+function BelgeNo({ islemId, belgeNo }: { islemId: string; belgeNo: string }) {
+  const store = useCariStore();
+  const f = store.faturaOfIslem(islemId);
+  if (!f) return <p className="font-mono text-xs text-slate-500">{belgeNo}</p>;
+  return (
+    <Link to={`/faturalar/${f.id}`} className="font-mono text-xs text-brand-600 hover:underline">
+      {belgeNo}
+    </Link>
   );
 }

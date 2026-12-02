@@ -10,7 +10,8 @@ import { CariSecici } from '../../cari/forms/CariSecici';
 import { BakiyeEtkisi } from '../../cari/forms/ortak';
 import { KasaIslemSimge } from '../kasaUi';
 
-export type KasaIslem = Exclude<KasaIslemTuru, 'devir'>;
+/** Kasadan başlatılabilen işlemler (perakende satırları faturadan gelir). */
+export type KasaIslem = Exclude<KasaIslemTuru, 'devir' | 'perakende-satis' | 'perakende-iade'>;
 
 interface Props {
   tur: KasaIslem;

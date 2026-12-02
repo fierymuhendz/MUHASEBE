@@ -13,6 +13,8 @@
  * - Bankadan çekilen:   100 B / 102 A
  * - Çek tahsilatı:      100 B / 101 A   (portföydeki alınan çek nakit tahsil edilir)
  * - Çek ödemesi:        103 B / 100 A   (verdiğimiz kendi çekimiz kasadan ödenir)
+ * - Perakende satış:    100 B / 600 + 391 A   (peşin perakende satış faturası)
+ * - Perakende iade:     610 + 191 B / 100 A   (peşin perakende satış iadesi)
  */
 
 export type KasaIslemTuru =
@@ -22,7 +24,9 @@ export type KasaIslemTuru =
   | 'bankaya-yatirilan'
   | 'bankadan-cekilen'
   | 'cek-tahsilat'
-  | 'cek-odeme';
+  | 'cek-odeme'
+  | 'perakende-satis'
+  | 'perakende-iade';
 
 export type KasaYon = 'giris' | 'cikis';
 
@@ -34,6 +38,8 @@ export const KASA_ISLEM_YON: Record<KasaIslemTuru, KasaYon> = {
   'bankadan-cekilen': 'giris',
   'cek-tahsilat': 'giris',
   'cek-odeme': 'cikis',
+  'perakende-satis': 'giris',
+  'perakende-iade': 'cikis',
 };
 
 export const KASA_ISLEM_ETIKET: Record<KasaIslemTuru, string> = {
@@ -44,6 +50,8 @@ export const KASA_ISLEM_ETIKET: Record<KasaIslemTuru, string> = {
   'bankadan-cekilen': 'Bankadan Çekilen',
   'cek-tahsilat': 'Çek Tahsilatı',
   'cek-odeme': 'Çek Ödemesi',
+  'perakende-satis': 'Perakende Satış',
+  'perakende-iade': 'Perakende Satış İadesi',
 };
 
 /** Yevmiye karşılığı (bilgi amaçlı gösterim). */
@@ -55,6 +63,8 @@ export const KASA_ISLEM_HESAP: Record<KasaIslemTuru, { borc: string; alacak: str
   'bankadan-cekilen': { borc: '100 Kasa', alacak: '102 Bankalar' },
   'cek-tahsilat': { borc: '100 Kasa', alacak: '101 Alınan Çekler' },
   'cek-odeme': { borc: '103 Verilen Çekler', alacak: '100 Kasa' },
+  'perakende-satis': { borc: '100 Kasa', alacak: '600 Yurtiçi Satışlar + 391 Hesaplanan KDV' },
+  'perakende-iade': { borc: '610 Satıştan İadeler + 191 İndirilecek KDV', alacak: '100 Kasa' },
 };
 
 export interface Kasa {
@@ -86,6 +96,8 @@ export interface KasaHareket {
   bankaHesapId?: string;
   /** Çek tahsilatı / ödemesinde çek. */
   cekId?: string;
+  /** Perakende fatura tahsilatı / iadesinde fatura. */
+  faturaId?: string;
   /** Aynı işlemden doğan satırları bağlar (cari hareketiyle ortak). */
   islemId: string;
 }

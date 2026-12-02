@@ -43,7 +43,7 @@ const ISLEM_GRUPLARI: { baslik: string; aciklama: string; icon: ComponentType<{ 
   },
 ];
 
-type Filtre = 'hepsi' | 'giris' | 'cikis' | 'cari' | 'banka' | 'cek';
+type Filtre = 'hepsi' | 'giris' | 'cikis' | 'cari' | 'banka' | 'cek' | 'perakende';
 const FILTRELER: [Filtre, string][] = [
   ['hepsi', 'Tümü'],
   ['giris', 'Girişler'],
@@ -51,11 +51,13 @@ const FILTRELER: [Filtre, string][] = [
   ['cari', 'Cari'],
   ['banka', 'Banka'],
   ['cek', 'Çek'],
+  ['perakende', 'Perakende'],
 ];
-const FILTRE_TURLERI: Record<'cari' | 'banka' | 'cek', KasaIslemTuru[]> = {
+const FILTRE_TURLERI: Record<'cari' | 'banka' | 'cek' | 'perakende', KasaIslemTuru[]> = {
   cari: ['cari-tahsilat', 'cari-odeme'],
   banka: ['bankaya-yatirilan', 'bankadan-cekilen'],
   cek: ['cek-tahsilat', 'cek-odeme'],
+  perakende: ['perakende-satis', 'perakende-iade'],
 };
 
 function filtreUygun(h: KasaHareket, f: Filtre) {

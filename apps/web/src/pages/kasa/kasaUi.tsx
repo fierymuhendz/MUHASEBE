@@ -1,7 +1,7 @@
 /* Kasa sayfalarında ortak küçük parçalar. */
 import type { ComponentType } from 'react';
 import { KASA_ISLEM_YON, formatMoney, type KasaIslemTuru } from '@muhasebe/shared';
-import { ArrowDownLeftIcon, ArrowUpRightIcon, BankIcon, ChequeIcon, FileIcon } from '@/components/icons';
+import { ArrowDownLeftIcon, ArrowUpRightIcon, BankIcon, ChequeIcon, FileIcon, InvoiceIcon } from '@/components/icons';
 
 type IconC = ComponentType<{ className?: string }>;
 
@@ -13,6 +13,8 @@ export const KASA_ISLEM_STIL: Record<KasaIslemTuru, { icon: IconC; tone: string 
   'bankadan-cekilen': { icon: BankIcon, tone: 'bg-indigo-50 text-indigo-600' },
   'cek-tahsilat': { icon: ChequeIcon, tone: 'bg-teal-50 text-teal-600' },
   'cek-odeme': { icon: ChequeIcon, tone: 'bg-pink-50 text-pink-600' },
+  'perakende-satis': { icon: InvoiceIcon, tone: 'bg-cyan-50 text-cyan-700' },
+  'perakende-iade': { icon: InvoiceIcon, tone: 'bg-orange-50 text-orange-600' },
 };
 
 export function KasaIslemSimge({ tur, className = 'size-9' }: { tur: KasaIslemTuru; className?: string }) {

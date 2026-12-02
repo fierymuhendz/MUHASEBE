@@ -74,6 +74,8 @@ export const ISLEM_STIL: Record<CariIslemTuru, { icon: IconC; tone: string }> = 
   'satis-iade-faturasi': { icon: InvoiceIcon, tone: 'bg-amber-50 text-amber-600' },
   'alis-iade-faturasi': { icon: InvoiceIcon, tone: 'bg-orange-50 text-orange-600' },
   'mustahsil-makbuzu': { icon: InvoiceIcon, tone: 'bg-lime-50 text-lime-700' },
+  'perakende-satis-faturasi': { icon: InvoiceIcon, tone: 'bg-cyan-50 text-cyan-700' },
+  'perakende-satis-iade-faturasi': { icon: InvoiceIcon, tone: 'bg-rose-50 text-rose-600' },
   'cek-giris': { icon: ChequeIcon, tone: 'bg-teal-50 text-teal-600' },
   'cek-cikis': { icon: ChequeIcon, tone: 'bg-pink-50 text-pink-600' },
 };
