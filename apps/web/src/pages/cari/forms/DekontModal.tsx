@@ -4,6 +4,7 @@ import { Modal } from '@/components/Modal';
 import { MoneyInput } from '@/components/MoneyInput';
 import { Button, Field, bugunISO, inputClass } from '@/components/form';
 import { useCariStore } from '@/data/cariStore';
+import { useBelgeAlani } from '@/components/belge/belgeAlani';
 import { CariAvatar, IslemSimge, cariAdi } from '../cariUi';
 import { CariSecici } from './CariSecici';
 import { type IslemFormProps } from './ortak';
@@ -29,6 +30,8 @@ export function DekontModal({
   const [karsiId, setKarsiId] = useState<string | null>(duzenle?.karsiCariId ?? null);
   const [denendi, setDenendi] = useState(false);
   const [cikisUyarisi, setCikisUyarisi] = useState(false);
+  const [kayitHatasi, setKayitHatasi] = useState('');
+  const belge = useBelgeAlani([{ tur: 'dekont', etiket: 'Dekont görüntüsü / dosyası' }]);
 
   const borcDekontu = tur === 'borc-dekontu';
   const karsiTaraf = borcDekontu ? 'alacak' : 'borç';
@@ -40,9 +43,15 @@ export function DekontModal({
     if (!hata1) setAdim(2);
   }
 
-  function kaydet() {
+  async function kaydet() {
     if (!karsiId || !tutar) return;
-    store.dekontKaydet({ tur, cariId: cari.id, karsiCariId: karsiId, tarih, belgeNo: belgeNo.trim(), tutar, aciklama: aciklama.trim() });
+    setKayitHatasi('');
+    try {
+      await belge.kaydet(() => store.dekontKaydet({ tur, cariId: cari.id, karsiCariId: karsiId, tarih, belgeNo: belgeNo.trim(), tutar, aciklama: aciklama.trim() }));
+    } catch (e) {
+      setKayitHatasi(e instanceof Error ? e.message : 'Dekont kaydedilemedi.');
+      return;
+    }
     onSaved(`${CARI_ISLEM_ETIKET[tur]} ${duzenle ? 'güncellendi' : 'kaydedildi'} · karşı kart: ${karsi ? cariAdi(karsi) : ''}`);
   }
 
@@ -79,6 +88,7 @@ export function DekontModal({
             <Button variant="ghost" onClick={() => setAdim(1)} className="mr-auto">
               Geri
             </Button>
+            {kayitHatasi && <p className="w-full text-xs text-rose-600 sm:order-first sm:w-auto">{kayitHatasi}</p>}
             <Button onClick={kaydet} disabled={!karsiId}>
               {duzenle ? 'Değişiklikleri kaydet' : 'Dekontu kaydet'}
             </Button>
@@ -120,6 +130,7 @@ export function DekontModal({
             Bu kart <b>{borcDekontu ? 'borç' : 'alacak'}</b> tarafına yazılır. Bir sonraki adımda <b>{karsiTaraf}</b> karşılığının yazılacağı kartı
             seçeceksiniz; seçim yapılmadan dekont kaydedilmez.
           </p>
+          {belge.alan}
         </div>
       ) : (
         <div className="space-y-4">

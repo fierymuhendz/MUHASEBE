@@ -7,6 +7,7 @@
  * Silinen her şeyin tam kopyası `veri` içinde saklanır; geri yükleme bu kopyayı aynen geri yazar.
  */
 import type { BankaHareket, BankaHesabi } from './banka.js';
+import type { BelgeKaydi } from './belge.js';
 import type { CariHareket, CariKart, Cek, Fatura } from './cari.js';
 import type { Kasa, KasaHareket } from './kasa.js';
 import type { StokHareket, StokKart } from './stok.js';
@@ -51,12 +52,14 @@ export interface SilinenVeri {
   kasalar?: Kasa[];
   bankaHesaplari?: BankaHesabi[];
   stoklar?: StokKart[];
+  /** İşleme eklenmiş belgeler (dosyalar dosya deposunda kalır; geri yüklemede bağlantı geri gelir). */
+  belgeler?: BelgeKaydi[];
 }
 
 export interface SilinenKayit {
   id: string;
-  /** 'islem' = hareket/fatura/çek işlemi; diğerleri kart silme. */
-  tur: 'islem' | 'cari' | 'kasa' | 'banka-hesabi' | 'stok';
+  /** 'islem' = hareket/fatura/çek işlemi; 'belge' = işleme eklenmiş tek belge; diğerleri kart silme. */
+  tur: 'islem' | 'belge' | 'cari' | 'kasa' | 'banka-hesabi' | 'stok';
   modul: SilinenModul;
   /** Örn. "Satış Faturası SF-2026-0012". */
   baslik: string;

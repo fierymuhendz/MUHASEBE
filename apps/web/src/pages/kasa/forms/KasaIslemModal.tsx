@@ -5,6 +5,7 @@ import { MoneyInput } from '@/components/MoneyInput';
 import { Button, Field, bugunISO, formatTarih, inputClass } from '@/components/form';
 import { BankIcon, CheckIcon } from '@/components/icons';
 import { useCariStore } from '@/data/cariStore';
+import { useBelgeAlani } from '@/components/belge/belgeAlani';
 import { cariAdi } from '../../cari/cariUi';
 import { CariSecici } from '../../cari/forms/CariSecici';
 import { BakiyeEtkisi } from '../../cari/forms/ortak';
@@ -68,6 +69,10 @@ export function KasaIslemModal({ tur, kasaId: ilkKasa, cekId: ilkCek, duzenle, o
   const seciliCek = uygunCekler.find((c) => c.id === cekId);
   const cari = store.cariById(cariId ?? undefined);
 
+  const belge = useBelgeAlani([
+    bankaIslem ? { tur: 'dekont', etiket: 'Banka dekontu / fiş görüntüsü' } : { tur: 'makbuz', etiket: `${KASA_ISLEM_ETIKET[tur]} fişi / makbuz görüntüsü` },
+  ]);
+
   const islemTutar = cekIslem ? (seciliCek?.tutar ?? null) : tutar;
   const yon = KASA_ISLEM_YON[tur];
   const mevcut = store.kasaBakiyesi(kasaId);
@@ -84,15 +89,17 @@ export function KasaIslemModal({ tur, kasaId: ilkKasa, cekId: ilkCek, duzenle, o
     (sonra < 0 && `Kasa bakiyesi yetersiz (mevcut ${formatMoney(mevcut)}). Kasa eksi bakiye veremez.`) ||
     '';
 
-  function kaydet() {
+  async function kaydet() {
     setDenendi(true);
     setKayitHatasi('');
     if (hata) return;
     const ortak = { kasaId, tarih, belgeNo: belgeNo.trim(), aciklama: aciklama.trim() };
     try {
-      if (cariIslem && cari && tutar) store.kasaCariIslemKaydet({ ...ortak, tur, cariId: cari.id, tutar });
-      else if (bankaIslem && tutar) store.kasaBankaIslemKaydet({ ...ortak, tur, bankaHesapId: bankaId, tutar });
-      else if (cekIslem && seciliCek) store.kasaCekIslemKaydet({ ...ortak, tur, cekId: seciliCek.id });
+      await belge.kaydet(() => {
+        if (cariIslem && cari && tutar) store.kasaCariIslemKaydet({ ...ortak, tur, cariId: cari.id, tutar });
+        else if (bankaIslem && tutar) store.kasaBankaIslemKaydet({ ...ortak, tur, bankaHesapId: bankaId, tutar });
+        else if (cekIslem && seciliCek) store.kasaCekIslemKaydet({ ...ortak, tur, cekId: seciliCek.id });
+      });
     } catch (e) {
       setKayitHatasi(e instanceof Error ? e.message : String(e));
       return;
@@ -276,6 +283,7 @@ export function KasaIslemModal({ tur, kasaId: ilkKasa, cekId: ilkCek, duzenle, o
           </div>
         </div>
         {cariIslem && cari && <BakiyeEtkisi cari={cari} tur={tur === 'cari-tahsilat' ? 'tahsilat' : 'odeme'} tutar={tutar} />}
+        {belge.alan}
         <p className="text-center text-[11px] text-slate-400">
           Muhasebe kaydı: <span className="font-medium text-slate-500">{hesap.borc}</span> (B) / <span className="font-medium text-slate-500">{hesap.alacak}</span> (A)
         </p>

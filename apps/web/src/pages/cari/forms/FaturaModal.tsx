@@ -25,6 +25,7 @@ import { Button, Field, bugunISO, gunEkle, inputClass } from '@/components/form'
 import { BoxIcon, CloseIcon, PlusIcon, TrashIcon } from '@/components/icons';
 import { BIRIMLER } from '@/data/cariData';
 import { useCariStore } from '@/data/cariStore';
+import { FATURA_BELGE_SLOTLARI, useBelgeAlani } from '@/components/belge/belgeAlani';
 import { Bakiye, CariAvatar, IslemSimge, cariAdi } from '../cariUi';
 import { CariSecici } from './CariSecici';
 import { BakiyeEtkisi, Segment } from './ortak';
@@ -100,6 +101,7 @@ export function FaturaModal({ tur: ilkTur, cari: sabitCari, duzenle, onClose, on
   const [tarih, setTarih] = useState(duzenle?.tarih ?? bugunISO());
   const [vadeTarihi, setVadeTarihi] = useState(duzenle?.vadeTarihi ?? gunEkle(duzenle?.tarih ?? bugunISO(), sabitCari?.vadeGun ?? 0));
   const [kayitHatasi, setKayitHatasi] = useState('');
+  const belge = useBelgeAlani(FATURA_BELGE_SLOTLARI);
   const [belgeNo, setBelgeNo] = useState(() => duzenle?.belgeNo ?? store.sonrakiBelgeNo(ilkTur));
   const [belgeNoElle, setBelgeNoElle] = useState(!!duzenle);
   const [iadeFaturaNo, setIadeFaturaNo] = useState(duzenle?.iadeFaturaNo ?? '');
@@ -209,13 +211,14 @@ export function FaturaModal({ tur: ilkTur, cari: sabitCari, duzenle, onClose, on
     if (c) setVadeTarihi(gunEkle(tarih, c.vadeGun ?? 0));
   }
 
-  function kaydet() {
+  async function kaydet() {
     setDenendi(true);
     setKayitHatasi('');
     if (hata) return;
-    let fatura: Fatura;
+    let fatura!: Fatura;
     try {
-      fatura = store.faturaKaydet({
+      await belge.kaydet(() => {
+        fatura = store.faturaKaydet({
         tur,
         cariId: cari?.id,
         musteriAdi: perakende && !cari ? musteriAdi.trim() || undefined : undefined,
@@ -229,6 +232,7 @@ export function FaturaModal({ tur: ilkTur, cari: sabitCari, duzenle, onClose, on
         stopajOrani: mustahsil ? stopajOrani : undefined,
         sgkKesintiOrani: mustahsil ? sayi(sgkOrani) : undefined,
         aciklama: aciklama.trim(),
+        });
       });
     } catch (e) {
       setKayitHatasi(e instanceof Error ? e.message : 'Fatura kaydedilemedi.');
@@ -600,6 +604,9 @@ export function FaturaModal({ tur: ilkTur, cari: sabitCari, duzenle, onClose, on
             </p>
           </dl>
         </div>
+
+        {/* Belgeler: fatura ve irsaliye görüntüsü / dosyası */}
+        {belge.alan}
       </div>
     </Modal>
   );
