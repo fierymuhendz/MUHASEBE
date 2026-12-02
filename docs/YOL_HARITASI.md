@@ -49,11 +49,12 @@ Her adım ayrı bir PR olarak ilerler.
    Detaylı genel rapor (hepsi bir arada, içindekiler). Tarih aralığı + hazır dönemler, filtreler URL'de; yazdır/PDF (yatay A4) ve Excel uyumlu CSV.
    Kalan (yevmiye modülüyle): mizan, bilanço, resmi gelir tablosu, yevmiye defteri/defter-i kebir; karşılaştırmalı dönem; gerçek .xlsx/PDF.
 10. Ana Ekran ✅ (özet şeridi + modül kartları, örnek veri); grafikler sonra
-11. Ayarlar: firma bilgileri, kullanıcılar, mali dönem
+11. Ayarlar: firma bilgileri, mali dönem (Kullanıcılar `/kullanicilar` ve Hesabım `/hesap` ✅)
 
 ## Aşama 2 · Arka plan (backend)
 1. Veritabanı: PostgreSQL + ORM (Prisma veya Drizzle), migration ve seed (tekdüzen hesap planı)
-2. Kimlik doğrulama: kullanıcılar, şifre hash, oturum/JWT, roller
+2. Kimlik doğrulama ✅ (ilk adım): scrypt şifre özeti, HMAC imzalı JWT, admin/kullanıcı rolleri, korumalı uçlar, yönetici kullanıcı ekler (kayıt yok), şifre değiştirme.
+   Kalan: kullanıcıları veritabanına taşıma (şu an bellekte), ilk girişte şifre değişikliğini zorunlu kılma, şifre sıfırlama.
 3. Modül modül CRUD uçları (cari, stok, fatura, kasa/banka, yevmiye) + zod şemaları + testler
 4. Muhasebe çekirdeği: faturadan ve tahsilat/ödemeden otomatik yevmiye kaydı, çift taraflı kayıt kontrolü
 5. Raporlar: mizan, bilanço, gelir tablosu sorguları

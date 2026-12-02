@@ -1,5 +1,11 @@
 import { useState, type FormEvent, type InputHTMLAttributes, type ReactNode } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
+import { useAuth } from '@/auth/AuthContext';
+
+/** Yalnızca uygulama içi yollara dönülür (açık yönlendirme engeli). */
+function guvenliDonus(sonra: string | null): string {
+  return sonra && sonra.startsWith('/') && !sonra.startsWith('//') ? sonra : '/';
+}
 
 /* ------------------------------------------------------------------ */
 /* Simgeler (harici bağımlılık olmadan, satır içi SVG)                  */
@@ -190,28 +196,33 @@ function Field({
 
 export function LoginPage() {
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const { kullanici, giris, demo } = useAuth();
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const donus = guvenliDonus(params.get('sonra'));
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const data = new FormData(e.currentTarget);
+    const eposta = String(data.get('email') ?? '');
     const password = String(data.get('password') ?? '');
+    const hatirla = data.get('remember') === 'on';
 
     setError(null);
     setLoading(true);
-    // TODO: Kimlik doğrulama backend aşamasında POST /api/auth/login ile bağlanacak.
-    // Şimdilik yalnızca arayüz akışı gösterilir.
-    await new Promise((r) => setTimeout(r, 700));
-    setLoading(false);
-
-    if (password.length < 6) {
-      setError('E-posta adresi veya şifre hatalı. Lütfen tekrar deneyin.');
-      return;
+    try {
+      await giris(eposta, password, hatirla);
+      navigate(donus, { replace: true });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Giriş yapılamadı. Lütfen tekrar deneyin.');
+      setLoading(false);
     }
-    navigate('/');
   }
+
+  // Zaten oturum açıksa giriş ekranını gösterme
+  if (kullanici && !loading) return <Navigate to={donus} replace />;
 
   return (
     <div className="flex min-h-screen">
@@ -302,6 +313,13 @@ export function LoginPage() {
               )}
             </button>
           </form>
+
+          {demo && (
+            <div className="mt-8 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-relaxed text-amber-800">
+              <span className="font-medium">Demo ortamı:</span> Sunucu yok; kullanıcılar ve veriler yalnızca bu
+              tarayıcıda saklanır. Gerçek kullanım için API ile çalıştırın.
+            </div>
+          )}
 
           {/* Yalnızca admin kullanıcı ekler bilgisi */}
           <div className="mt-8 flex gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4">

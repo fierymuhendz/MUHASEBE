@@ -13,13 +13,14 @@ import {
   ChartIcon,
   ChequeIcon,
   InvoiceIcon,
-  LogoutIcon,
   SettingsIcon,
   UsersIcon,
 } from '@/components/icons';
 import { MODULE_STATS, SUMMARY, type SummaryFigure } from '@/data/sampleData';
-import { useCariStore } from '@/data/cariStore';
+import { BOS_VERI, useCariStore } from '@/data/cariStore';
 import { MAIN_MODULES } from '@/navigation';
+import { useAuth } from '@/auth/AuthContext';
+import { KullaniciMenu, SifreUyarisi } from '@/auth/OturumParcalari';
 
 /* ------------------------------------------------------------------ */
 /* Özet şeridi                                                          */
@@ -34,11 +35,21 @@ const SUMMARY_STYLE: Record<SummaryFigure['key'], { icon: ComponentType<{ classN
 
 function SummaryStrip() {
   const store = useCariStore();
-  // Kasa rakamı ortak veri deposundan gelir; diğerleri modülleri yazılana kadar örnek.
+  // Tüm rakamlar ortak veri deposundan hesaplanır.
   const kasalar = store.kasalar.filter((k) => k.aktif);
-  const ozet = SUMMARY.map((s) =>
-    s.key === 'kasa' ? { ...s, value: kasalar.reduce((t, k) => t + store.kasaBakiyesi(k.id), 0), hint: `${kasalar.length} kasa` } : s,
-  );
+  const bankalar = store.bankaHesaplari.filter((b) => b.aktif);
+  const cariBakiye = new Map<string, number>();
+  for (const h of store.hareketler) cariBakiye.set(h.cariId, (cariBakiye.get(h.cariId) ?? 0) + h.borc - h.alacak);
+  const bakiyeler = [...cariBakiye.values()];
+  const alacaklar = bakiyeler.filter((b) => b > 0);
+  const borclar = bakiyeler.filter((b) => b < 0);
+  const deger: Record<SummaryFigure['key'], { value: number; hint: string }> = {
+    kasa: { value: kasalar.reduce((t, k) => t + store.kasaBakiyesi(k.id), 0), hint: `${kasalar.length} kasa` },
+    banka: { value: bankalar.reduce((t, b) => t + store.bankaBakiyesi(b.id), 0), hint: `${bankalar.length} hesap` },
+    alacak: { value: alacaklar.reduce((t, b) => t + b, 0), hint: `${alacaklar.length} cari` },
+    borc: { value: borclar.reduce((t, b) => t - b, 0), hint: `${borclar.length} cari` },
+  };
+  const ozet = SUMMARY.map((s) => ({ ...s, ...deger[s.key] }));
   return (
     <section
       aria-label="Özet bakiyeler"
@@ -82,7 +93,16 @@ function ModuleGrid() {
   // Stok kartı durum satırı depodan gelir.
   const stoklu = store.stoklar.filter((x) => x.tur !== 'hizmet');
   const kritik = stoklu.filter((x) => store.stokKritik(x.id)).length;
-  const stats: Record<string, string> = { ...MODULE_STATS, '/stok': `${store.stoklar.length} kart · ${kritik} kritik stokta` };
+  const portfoy = store.cekler.filter((c) => c.durum === 'portfoy').length;
+  const stats: Record<string, string> = {
+    ...MODULE_STATS,
+    '/cari': `${store.cariler.length} kart`,
+    '/kasa': `${store.kasalar.length} kasa · ${store.kasaHareketleri.length} hareket`,
+    '/banka': `${store.bankaHesaplari.length} hesap · ${store.bankaHareketleri.length} hareket`,
+    '/cek': `${store.cekler.length} çek · ${portfoy} portföyde`,
+    '/faturalar': `${store.faturalar.length} fatura`,
+    '/stok': `${store.stoklar.length} kart · ${kritik} kritik stokta`,
+  };
   return (
     <nav aria-label="Modüller" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
       {MAIN_MODULES.map((m, i) => {
@@ -139,6 +159,8 @@ function greeting(date: Date) {
 export function HomePage() {
   const now = new Date();
   const today = new Intl.DateTimeFormat('tr-TR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(now);
+  const { kullanici } = useAuth();
+  const ad = kullanici?.adSoyad.split(/\s+/)[0];
 
   return (
     <div className="relative min-h-full overflow-hidden bg-slate-50">
@@ -161,24 +183,19 @@ export function HomePage() {
             >
               <SettingsIcon className="size-5" />
             </Link>
-            <Link
-              to="/giris"
-              className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-            >
-              <LogoutIcon className="size-4" />
-              <span className="hidden sm:inline">Çıkış</span>
-            </Link>
+            <KullaniciMenu />
           </div>
         </div>
       </header>
 
       <main className="relative z-10 mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
+        <SifreUyarisi className="mb-4" />
         <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
           <div>
             <p className="text-sm text-slate-500 first-letter:uppercase">{today}</p>
-            <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{greeting(now)} 👋</h1>
+            <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{greeting(now)}{ad ? `, ${ad}` : ''} 👋</h1>
           </div>
-          <p className="text-xs text-slate-400">Örnek veriler gösteriliyor</p>
+          {!BOS_VERI && <p className="text-xs text-slate-400">Örnek veriler gösteriliyor</p>}
         </div>
 
         <SummaryStrip />

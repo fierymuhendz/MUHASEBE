@@ -11,10 +11,10 @@ describe('API iskeleti', () => {
     expect(res.body.status).toBe('ok');
   });
 
-  it('geliştirilmemiş modüller 501 döner', async () => {
+  it('iş modülleri oturum olmadan 401 döner', async () => {
     const res = await request(app).get('/api/faturalar');
-    expect(res.status).toBe(501);
-    expect(res.body.error.code).toBe('NOT_IMPLEMENTED');
+    expect(res.status).toBe(401);
+    expect(res.body.error.code).toBe('OTURUM_GEREKLI');
   });
 
   it('bilinmeyen yollar 404 döner', async () => {

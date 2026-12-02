@@ -201,19 +201,40 @@ function tekAyak(
   };
 }
 
+/**
+ * VITE_BOS_VERI=true ise uygulama örnek veriler olmadan, sıfırdan açılır (test/demo yayını).
+ * Yalnızca varsayılan "Merkez Kasa" (bakiyesiz) kalır; cariler, banka hesapları, stok kartları ve tüm işlemler boştur.
+ */
+export const BOS_VERI = import.meta.env.VITE_BOS_VERI === 'true';
+
+const ORNEK_DURUM: State = {
+  cariler: ORNEK_CARILER,
+  hareketler: [...ORNEK_HAREKETLER, ...PERAKENDE_CARI_HAREKETLERI],
+  cekler: ORNEK_CEKLER,
+  kasalar: ORNEK_KASALAR,
+  kasaHareketleri: [...ORNEK_KASA_HAREKETLERI, ...PERAKENDE_KASA_HAREKETLERI],
+  bankaHesaplari: ORNEK_BANKA_HESAPLARI,
+  bankaHareketleri: ORNEK_BANKA_HAREKETLERI,
+  stoklar: ORNEK_STOKLAR,
+  stokHareketleri: [...ORNEK_STOK_HAREKETLERI, ...PERAKENDE_STOK_HAREKETLERI],
+  faturalar: ORNEK_FATURALAR,
+};
+
+const BOS_DURUM: State = {
+  cariler: [],
+  hareketler: [],
+  cekler: [],
+  kasalar: ORNEK_KASALAR.filter((k) => k.varsayilan),
+  kasaHareketleri: [],
+  bankaHesaplari: [],
+  bankaHareketleri: [],
+  stoklar: [],
+  stokHareketleri: [],
+  faturalar: [],
+};
+
 function useCariStoreValue() {
-  const [state, dispatch] = useReducer(reducer, {
-    cariler: ORNEK_CARILER,
-    hareketler: [...ORNEK_HAREKETLER, ...PERAKENDE_CARI_HAREKETLERI],
-    cekler: ORNEK_CEKLER,
-    kasalar: ORNEK_KASALAR,
-    kasaHareketleri: [...ORNEK_KASA_HAREKETLERI, ...PERAKENDE_KASA_HAREKETLERI],
-    bankaHesaplari: ORNEK_BANKA_HESAPLARI,
-    bankaHareketleri: ORNEK_BANKA_HAREKETLERI,
-    stoklar: ORNEK_STOKLAR,
-    stokHareketleri: [...ORNEK_STOK_HAREKETLERI, ...PERAKENDE_STOK_HAREKETLERI],
-    faturalar: ORNEK_FATURALAR,
-  });
+  const [state, dispatch] = useReducer(reducer, BOS_VERI ? BOS_DURUM : ORNEK_DURUM);
 
   return useMemo(() => {
     const cariById = (id: string | undefined) => state.cariler.find((c) => c.id === id);

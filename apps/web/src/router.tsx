@@ -17,39 +17,56 @@ import { FaturaDetayPage } from './pages/fatura/FaturaDetayPage';
 import { FaturaListPage } from './pages/fatura/FaturaListPage';
 import { RaporlarPage } from './pages/rapor/RaporlarPage';
 import { RaporPage } from './pages/rapor/RaporPage';
+import { HesapPage } from './pages/hesap/HesapPage';
+import { KullanicilarPage } from './pages/hesap/KullanicilarPage';
+import { RequireAuth } from './auth/RequireAuth';
 
 // Henüz geliştirilmemiş sayfalar (Hesap planı, yevmiye, ayarlar)
 // yer tutucu ile açılır. Her sayfa geliştirildikçe buradaki eşleme gerçek bileşenle değiştirilecek.
-const GERCEK_SAYFALAR = new Set(['/', '/cari', '/kasa', '/banka', '/stok', '/cek', '/faturalar', '/raporlar']);
+const GERCEK_SAYFALAR = new Set(['/', '/cari', '/kasa', '/banka', '/stok', '/cek', '/faturalar', '/raporlar', '/hesap', '/kullanicilar']);
 const placeholderRoutes = ALL_NAV_ITEMS.filter((item) => !GERCEK_SAYFALAR.has(item.path)).map((item) => ({
   path: item.path.slice(1),
   element: <PlaceholderPage item={item} />,
 }));
 
-export const router = createBrowserRouter([
-  {
-    element: <AuthLayout />,
-    children: [{ path: '/giris', element: <LoginPage /> }],
-  },
-  // Ana ekran: yan menü yok, modüller ekranda büyük kartlar olarak sıralanır.
-  { path: '/', element: <HomePage /> },
-  // Modül sayfaları: modüller arası hızlı geçiş için yan menülü düzen.
-  {
-    element: <AppLayout />,
-    children: [
-      { path: 'cari', element: <CariListPage /> },
-      { path: 'cari/:id', element: <CariKartPage /> },
-      { path: 'kasa', element: <KasaPage /> },
-      { path: 'banka', element: <BankaPage /> },
-      { path: 'stok', element: <StokPage /> },
-      { path: 'stok/:id', element: <StokKartPage /> },
-      { path: 'cek', element: <CekPage /> },
-      { path: 'faturalar', element: <FaturaListPage /> },
-      { path: 'faturalar/:id', element: <FaturaDetayPage /> },
-      { path: 'raporlar', element: <RaporlarPage /> },
-      { path: 'raporlar/:id', element: <RaporPage /> },
-      ...placeholderRoutes,
-      { path: '*', element: <NotFoundPage /> },
-    ],
-  },
-]);
+/** GitHub Pages gibi alt yolda yayınlarda (ör. /MUHASEBE/) rotalar bu tabana göre çalışır. */
+const basename = import.meta.env.BASE_URL.replace(/\/$/, '') || '/';
+
+export const router = createBrowserRouter(
+  [
+    {
+      element: <AuthLayout />,
+      children: [{ path: '/giris', element: <LoginPage /> }],
+    },
+    // Aşağıdaki tüm sayfalar oturum gerektirir; oturum yoksa /giris'e yönlendirilir.
+    {
+      element: <RequireAuth />,
+      children: [
+        // Ana ekran: yan menü yok, modüller ekranda büyük kartlar olarak sıralanır.
+        { path: '/', element: <HomePage /> },
+        // Modül sayfaları: modüller arası hızlı geçiş için yan menülü düzen.
+        {
+          element: <AppLayout />,
+          children: [
+            { path: 'cari', element: <CariListPage /> },
+            { path: 'cari/:id', element: <CariKartPage /> },
+            { path: 'kasa', element: <KasaPage /> },
+            { path: 'banka', element: <BankaPage /> },
+            { path: 'stok', element: <StokPage /> },
+            { path: 'stok/:id', element: <StokKartPage /> },
+            { path: 'cek', element: <CekPage /> },
+            { path: 'faturalar', element: <FaturaListPage /> },
+            { path: 'faturalar/:id', element: <FaturaDetayPage /> },
+            { path: 'raporlar', element: <RaporlarPage /> },
+            { path: 'raporlar/:id', element: <RaporPage /> },
+            { path: 'hesap', element: <HesapPage /> },
+            { element: <RequireAuth adminOnly />, children: [{ path: 'kullanicilar', element: <KullanicilarPage /> }] },
+            ...placeholderRoutes,
+            { path: '*', element: <NotFoundPage /> },
+          ],
+        },
+      ],
+    },
+  ],
+  { basename },
+);

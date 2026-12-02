@@ -1,10 +1,11 @@
 import { Router } from 'express';
+import { requireAuth } from '../middleware/auth.js';
+import { authRouter } from './auth/auth.routes.js';
 import { healthRouter } from './health.routes.js';
 import { placeholderRouter } from './placeholder.js';
 
-/** Uygulamanın iş modülleri. Her biri /api/<yol> altında yayınlanır. */
+/** Uygulamanın iş modülleri. Her biri /api/<yol> altında yayınlanır ve oturum gerektirir. */
 export const MODULES = [
-  { path: 'auth', name: 'Kimlik doğrulama' },
   { path: 'cari', name: 'Cari hesaplar' },
   { path: 'faturalar', name: 'Faturalar' },
   { path: 'kasa-banka', name: 'Kasa ve banka' },
@@ -18,9 +19,12 @@ export const MODULES = [
 
 export function apiRouter(): Router {
   const router = Router();
+  // Herkese açık uçlar
   router.use('/health', healthRouter);
+  router.use('/auth', authRouter);
+  // İş modülleri: geçerli token olmadan erişilemez
   for (const m of MODULES) {
-    router.use(`/${m.path}`, placeholderRouter(m.name));
+    router.use(`/${m.path}`, requireAuth, placeholderRouter(m.name));
   }
   return router;
 }
