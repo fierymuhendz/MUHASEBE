@@ -1,0 +1,120 @@
+import { useState } from 'react';
+import { formatMoney, ibanBicimle, ibanGecerli, ibanTemizle, type BankaHesabi } from '@muhasebe/shared';
+import { Modal } from '@/components/Modal';
+import { MoneyInput } from '@/components/MoneyInput';
+import { Button, Field, bugunISO, inputClass } from '@/components/form';
+import { BankIcon } from '@/components/icons';
+import { useCariStore } from '@/data/cariStore';
+
+const BANKALAR = ['Akbank', 'Garanti BBVA', 'Halkbank', 'ING', 'İş Bankası', 'QNB', 'Vakıfbank', 'Yapı Kredi', 'Ziraat Bankası', 'Denizbank', 'TEB', 'Kuveyt Türk'];
+
+/** Yeni banka hesabı. Açılış bakiyesi girilirse devir hareketi oluşur. */
+export function BankaHesapFormModal({ onClose, onSaved }: { onClose: () => void; onSaved: (hesap: BankaHesabi, mesaj: string) => void }) {
+  const store = useCariStore();
+  const [kod, setKod] = useState(() => store.sonrakiBankaKod());
+  const [banka, setBanka] = useState('');
+  const [sube, setSube] = useState('');
+  const [hesapNo, setHesapNo] = useState('');
+  const [iban, setIban] = useState('TR');
+  const [aciklama, setAciklama] = useState('');
+  const [acilis, setAcilis] = useState<number | null>(null);
+  const [acilisTarihi, setAcilisTarihi] = useState(bugunISO());
+  const [varsayilan, setVarsayilan] = useState(false);
+  const [denendi, setDenendi] = useState(false);
+  const [kayitHatasi, setKayitHatasi] = useState('');
+
+  const ibanHata = ibanTemizle(iban).length < 26 ? 'IBAN TR + 24 haneden oluşur.' : !ibanGecerli(iban) ? 'IBAN kontrol hanesi hatalı.' : '';
+  const hata = !kod.trim() ? 'Hesap kodu zorunlu.' : !banka.trim() ? 'Banka adı zorunlu.' : ibanHata || (acilis != null && acilis < 0 ? 'Açılış bakiyesi eksi olamaz.' : '');
+
+  function kaydet() {
+    setDenendi(true);
+    setKayitHatasi('');
+    if (hata) return;
+    try {
+      const h = store.bankaHesabiKaydet({ kod: kod.trim(), banka, sube, hesapNo, iban, aciklama: aciklama.trim() || undefined, acilisBakiyesi: acilis ?? 0, acilisTarihi, varsayilan });
+      onSaved(h, `${h.ad} hesabı eklendi${acilis ? ` · açılış ${formatMoney(acilis)}` : ''}`);
+    } catch (e) {
+      setKayitHatasi(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title="Yeni banka hesabı"
+      subtitle="Vadesiz TL hesabı"
+      icon={
+        <span className="grid size-10 place-items-center rounded-xl bg-sky-50 text-sky-600">
+          <BankIcon className="size-5" />
+        </span>
+      }
+      footer={
+        <>
+          {((denendi && hata) || kayitHatasi) && <p className="mr-auto text-xs text-rose-600">{(denendi && hata) || kayitHatasi}</p>}
+          <Button variant="secondary" onClick={onClose}>
+            Vazgeç
+          </Button>
+          <Button onClick={kaydet}>Hesabı ekle</Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <div className="grid grid-cols-3 gap-3">
+          <Field label="Kod" required>
+            {(id) => <input id={id} className={`${inputClass} font-mono`} value={kod} onChange={(e) => setKod(e.target.value)} />}
+          </Field>
+          <Field label="Banka" required className="col-span-2" error={denendi && !banka.trim() && 'Banka adı zorunlu.'}>
+            {(id) => (
+              <>
+                <input id={id} list="banka-listesi" className={inputClass} value={banka} onChange={(e) => setBanka(e.target.value)} placeholder="Örn. Yapı Kredi" />
+                <datalist id="banka-listesi">
+                  {BANKALAR.map((b) => (
+                    <option key={b} value={b} />
+                  ))}
+                </datalist>
+              </>
+            )}
+          </Field>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Şube">
+            {(id) => <input id={id} className={inputClass} value={sube} onChange={(e) => setSube(e.target.value)} placeholder="Örn. Levent" />}
+          </Field>
+          <Field label="Hesap no">
+            {(id) => <input id={id} className={`${inputClass} font-mono`} value={hesapNo} onChange={(e) => setHesapNo(e.target.value)} />}
+          </Field>
+        </div>
+        <Field label="IBAN" required error={denendi && ibanHata} hint={ibanGecerli(iban) ? '✓ Geçerli IBAN' : undefined}>
+          {(id) => (
+            <input
+              id={id}
+              className={`${inputClass} font-mono tracking-wide`}
+              value={iban}
+              inputMode="text"
+              maxLength={32}
+              onChange={(e) => setIban(e.target.value.toUpperCase())}
+              onBlur={() => setIban((v) => ibanBicimle(v))}
+              placeholder="TR00 0000 0000 0000 0000 0000 00"
+            />
+          )}
+        </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Açılış bakiyesi" hint="Boş bırakılabilir">
+            {(id) => <MoneyInput id={id} value={acilis} onChange={setAcilis} />}
+          </Field>
+          <Field label="Açılış tarihi">
+            {(id) => <input id={id} type="date" className={inputClass} value={acilisTarihi} onChange={(e) => setAcilisTarihi(e.target.value)} />}
+          </Field>
+        </div>
+        <Field label="Açıklama">
+          {(id) => <input id={id} className={inputClass} value={aciklama} onChange={(e) => setAciklama(e.target.value)} />}
+        </Field>
+        <label className="flex items-center gap-2.5 text-sm text-slate-700">
+          <input type="checkbox" className="size-4 rounded border-slate-300 accent-brand-600" checked={varsayilan} onChange={(e) => setVarsayilan(e.target.checked)} />
+          Varsayılan hesap yap (işlem formlarında önce bu hesap seçilir)
+        </label>
+      </div>
+    </Modal>
+  );
+}

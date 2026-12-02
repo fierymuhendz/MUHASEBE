@@ -1,13 +1,28 @@
 /**
- * Cari ve kasa modülleri için ortak istemci tarafı veri deposu (backend gelene kadar).
+ * Cari, kasa ve banka modülleri için ortak istemci tarafı veri deposu (backend gelene kadar).
  * Cari işlemleri `CariHareket`, kasa işlemleri `KasaHareket` satırlarına dönüştürülür.
  * Kasadan yapılan cari tahsilat/ödeme ile carideki nakit tahsilat/ödeme aynı `islemId`
  * ile iki tarafa birden yazılır; böylece kasa ve cari ekstresi her zaman tutarlıdır.
+ * Banka için de aynı kural geçerlidir: para yatırma/çekme kasa satırıyla, gelen/giden
+ * havale cari tahsilat/ödeme fişiyle aynı `islemId`'yi taşır.
  * API bağlandığında
  * aynı giriş tipleri (`@muhasebe/shared`) istek gövdesi olarak gönderilecek.
  */
 import { createContext, useContext, useMemo, useReducer, type ReactNode } from 'react';
 import {
+  BANKA_ISLEM_ETIKET,
+  BANKA_ISLEM_YON,
+  BANKA_MASRAF_ETIKET,
+  BSMV_ORANI,
+  bsmvHesapla,
+  ibanBicimle,
+  ibanGecerli,
+  type BankaHareket,
+  type BankaHesabi,
+  type BankaHesabiGirisi,
+  type BankaIslemGirisi,
+  type BankaIslemTuru,
+  type BankaMasrafTuru,
   CARI_ISLEM_ETIKET,
   CARI_ISLEM_YON,
   CARI_KOD_ONEK,
@@ -33,8 +48,9 @@ import {
   KASA_ISLEM_YON,
   formatMoney,
 } from '@muhasebe/shared';
-import { KASA_BANKA_HESAPLARI, ORNEK_CARILER, ORNEK_CEKLER, ORNEK_HAREKETLER } from './cariData';
-import { BANKA_HESAPLARI, ORNEK_KASALAR, ORNEK_KASA_HAREKETLERI } from './kasaData';
+import { ORNEK_BANKA_HAREKETLERI, ORNEK_BANKA_HESAPLARI } from './bankaData';
+import { ORNEK_CARILER, ORNEK_CEKLER, ORNEK_HAREKETLER, POS_HESAPLARI } from './cariData';
+import { ORNEK_KASALAR, ORNEK_KASA_HAREKETLERI } from './kasaData';
 
 interface State {
   cariler: CariKart[];
@@ -42,6 +58,8 @@ interface State {
   cekler: Cek[];
   kasalar: Kasa[];
   kasaHareketleri: KasaHareket[];
+  bankaHesaplari: BankaHesabi[];
+  bankaHareketleri: BankaHareket[];
 }
 
 type Action =
@@ -49,8 +67,9 @@ type Action =
   | { type: 'hareket-ekle'; hareketler: CariHareket[] }
   | { type: 'cek-kaydet'; cek: Cek }
   | { type: 'kasa-kaydet'; kasa: Kasa }
-  /** Tek işlemin tüm satırlarını (cari + kasa + çek durumu) birlikte yazar. */
-  | { type: 'toplu'; hareketler?: CariHareket[]; kasaHareketleri?: KasaHareket[]; cek?: Cek };
+  | { type: 'banka-kaydet'; hesap: BankaHesabi }
+  /** Tek işlemin tüm satırlarını (cari + kasa + banka + çek durumu) birlikte yazar. */
+  | { type: 'toplu'; hareketler?: CariHareket[]; kasaHareketleri?: KasaHareket[]; bankaHareketleri?: BankaHareket[]; cek?: Cek };
 
 const upsert = <T extends { id: string }>(list: T[], x: T) => (list.some((y) => y.id === x.id) ? list.map((y) => (y.id === x.id ? x : y)) : [...list, x]);
 
@@ -77,11 +96,16 @@ function reducer(state: State, action: Action): State {
       const digerleri = action.kasa.varsayilan ? state.kasalar.map((k) => ({ ...k, varsayilan: false })) : state.kasalar;
       return { ...state, kasalar: upsert(digerleri, action.kasa) };
     }
+    case 'banka-kaydet': {
+      const digerleri = action.hesap.varsayilan ? state.bankaHesaplari.map((b) => ({ ...b, varsayilan: false })) : state.bankaHesaplari;
+      return { ...state, bankaHesaplari: upsert(digerleri, action.hesap) };
+    }
     case 'toplu':
       return {
         ...state,
         hareketler: action.hareketler ? [...state.hareketler, ...action.hareketler] : state.hareketler,
         kasaHareketleri: action.kasaHareketleri ? [...state.kasaHareketleri, ...action.kasaHareketleri] : state.kasaHareketleri,
+        bankaHareketleri: action.bankaHareketleri ? [...state.bankaHareketleri, ...action.bankaHareketleri] : state.bankaHareketleri,
         cekler: action.cek ? upsert(state.cekler, action.cek) : state.cekler,
       };
   }
@@ -95,6 +119,17 @@ export const KASA_BELGE_ONEK: Record<Exclude<KasaIslemTuru, 'cari-tahsilat' | 'c
   'cek-tahsilat': 'CT',
   'cek-odeme': 'CO',
 };
+
+/** Banka işlemi belge serileri. Para yatırma/çekme kasa ile ortak (BY/BC), havaleler cari fiş serisini (TF/OF) kullanır. */
+export type BankaBelgeTuru = 'para-yatirma' | 'para-cekme' | 'virman' | 'gelen-havale' | 'giden-havale' | 'masraf';
+const BANKA_BELGE_ONEK: Record<'virman' | 'masraf', string> = { virman: 'VR', masraf: 'BM' };
+
+/** Aynı önekteki en büyük sıra + 1 (örn. BY-2026-0002). */
+function sonrakiSeri(onek: string, ...listeler: { belgeNo: string }[][]) {
+  let max = 0;
+  for (const liste of listeler) for (const h of liste) if (h.belgeNo.startsWith(onek)) max = Math.max(max, Number(h.belgeNo.slice(onek.length)) || 0);
+  return `${onek}${String(max + 1).padStart(4, '0')}`;
+}
 
 export const BELGE_ONEK: Record<CariIslemTuru, string> = {
   devir: 'DVR',
@@ -144,6 +179,8 @@ function useCariStoreValue() {
     cekler: ORNEK_CEKLER,
     kasalar: ORNEK_KASALAR,
     kasaHareketleri: ORNEK_KASA_HAREKETLERI,
+    bankaHesaplari: ORNEK_BANKA_HESAPLARI,
+    bankaHareketleri: ORNEK_BANKA_HAREKETLERI,
   });
 
   return useMemo(() => {
@@ -200,9 +237,81 @@ function useCariStoreValue() {
       };
     };
 
+    const bankaById = (id: string | undefined) => state.bankaHesaplari.find((b) => b.id === id);
+    const bankaBakiyesi = (id: string) => state.bankaHareketleri.reduce((t, h) => (h.bankaHesapId === id ? t + h.giris - h.cikis : t), 0);
+
+    /** Banka satırı oluşturur (bakiye kontrolü `bankaBakiyeKontrol` ile işlem bazında yapılır). */
+    const bankaSatiri = (
+      base: { bankaHesapId: string; tarih: string; belgeNo: string; aciklama: string; kasaId?: string; cariId?: string; karsiBankaHesapId?: string; masrafTuru?: BankaMasrafTuru },
+      islemTuru: BankaIslemTuru,
+      tutar: number,
+      islemId: string,
+    ): BankaHareket => {
+      const hesap = bankaById(base.bankaHesapId);
+      if (!hesap) throw new Error('Banka hesabı seçilmelidir.');
+      if (!(tutar > 0)) throw new Error('Tutar sıfırdan büyük olmalı.');
+      const yon = BANKA_ISLEM_YON[islemTuru];
+      return {
+        id: yeniId('bh'),
+        islemId,
+        islemTuru,
+        bankaHesapId: hesap.id,
+        tarih: base.tarih,
+        belgeNo: base.belgeNo,
+        aciklama: base.aciklama || BANKA_ISLEM_ETIKET[islemTuru],
+        kasaId: base.kasaId,
+        cariId: base.cariId,
+        karsiBankaHesapId: base.karsiBankaHesapId,
+        masrafTuru: base.masrafTuru,
+        giris: yon === 'giris' ? tutar : 0,
+        cikis: yon === 'cikis' ? tutar : 0,
+      };
+    };
+
+    /** Bir işlemin tüm banka satırları yazıldıktan sonra hiçbir hesap eksiye düşemez. */
+    const bankaBakiyeKontrol = (satirlar: BankaHareket[]) => {
+      const fark = new Map<string, number>();
+      for (const s of satirlar) fark.set(s.bankaHesapId, (fark.get(s.bankaHesapId) ?? 0) + s.giris - s.cikis);
+      for (const [id, f] of fark) {
+        const mevcut = bankaBakiyesi(id);
+        if (mevcut + f < 0) throw new Error(`${bankaById(id)?.ad ?? 'Banka'} bakiyesi yetersiz (mevcut ${formatMoney(mevcut)}). Vadesiz hesap eksi bakiye veremez.`);
+      }
+    };
+
+    /** Masraf + isteğe bağlı BSMV satırları (aynı işleme bağlı). */
+    const masrafSatirlari = (
+      base: { bankaHesapId: string; tarih: string; belgeNo: string },
+      masrafTuru: BankaMasrafTuru,
+      tutar: number,
+      bsmv: boolean | undefined,
+      islemId: string,
+      aciklama = BANKA_MASRAF_ETIKET[masrafTuru],
+    ) => {
+      const satirlar = [bankaSatiri({ ...base, aciklama, masrafTuru }, 'masraf', tutar, islemId)];
+      const vergi = bsmv ? bsmvHesapla(tutar) : 0;
+      if (vergi > 0) satirlar.push(bankaSatiri({ ...base, aciklama: `BSMV (%${BSMV_ORANI})`, masrafTuru: 'bsmv' }, 'masraf', vergi, islemId));
+      return satirlar;
+    };
+
+    /** Kasa ↔ banka: aynı belge ve islemId ile kasa ve banka satırı birlikte yazılır. */
+    const kasaBankaTransfer = (g: { kasaId: string; bankaHesapId: string; tarih: string; belgeNo: string; tutar: number; aciklama: string }, yatirma: boolean) => {
+      const banka = bankaById(g.bankaHesapId);
+      if (!banka) throw new Error('Banka hesabı seçilmelidir.');
+      const kasa = kasaById(g.kasaId);
+      if (!kasa) throw new Error('Kasa seçilmelidir.');
+      const islemId = yeniId('i');
+      const kasaTur: KasaIslemTuru = yatirma ? 'bankaya-yatirilan' : 'bankadan-cekilen';
+      const kasaAciklama = g.aciklama || `${KASA_ISLEM_ETIKET[kasaTur]} · ${banka.banka}`;
+      const bankaAciklama = g.aciklama || `${yatirma ? 'Kasadan yatırılan' : 'Kasaya çekilen'} · ${kasa.ad}`;
+      const kasaSatir = kasaSatiri({ ...g, aciklama: kasaAciklama }, kasaTur, g.tutar, islemId);
+      const bankaSatir = bankaSatiri({ ...g, aciklama: bankaAciklama }, yatirma ? 'para-yatirma' : 'para-cekme', g.tutar, islemId);
+      bankaBakiyeKontrol([bankaSatir]);
+      dispatch({ type: 'toplu', kasaHareketleri: [kasaSatir], bankaHareketleri: [bankaSatir] });
+    };
+
     return {
       ...state,
-      bankaHesaplari: BANKA_HESAPLARI,
+      posHesaplari: POS_HESAPLARI,
       kasaById,
       kasaBakiyesi,
       varsayilanKasa: state.kasalar.find((k) => k.varsayilan && k.aktif) ?? state.kasalar[0],
@@ -212,10 +321,7 @@ function useCariStoreValue() {
       sonrakiKasaBelgeNo(tur: KasaIslemTuru, tarih = new Date().toISOString().slice(0, 10)) {
         if (tur === 'cari-tahsilat') return sonrakiBelgeNo('tahsilat', tarih);
         if (tur === 'cari-odeme') return sonrakiBelgeNo('odeme', tarih);
-        const onek = `${KASA_BELGE_ONEK[tur]}-${tarih.slice(0, 4)}-`;
-        let max = 0;
-        for (const h of state.kasaHareketleri) if (h.belgeNo.startsWith(onek)) max = Math.max(max, Number(h.belgeNo.slice(onek.length)) || 0);
-        return `${onek}${String(max + 1).padStart(4, '0')}`;
+        return sonrakiSeri(`${KASA_BELGE_ONEK[tur]}-${tarih.slice(0, 4)}-`, state.kasaHareketleri, state.bankaHareketleri);
       },
 
       sonrakiKasaKod() {
@@ -266,11 +372,112 @@ function useCariStoreValue() {
         });
       },
 
+      /** Kasadan bankaya yatırma / bankadan çekme: banka hesabına da aynı kayıt yazılır. */
       kasaBankaIslemKaydet(g: KasaBankaIslemGirisi) {
-        const banka = BANKA_HESAPLARI.find((b) => b.id === g.bankaHesapId);
+        kasaBankaTransfer(g, g.tur === 'bankaya-yatirilan');
+      },
+
+      /* ---------------------------- Banka ---------------------------- */
+      bankaById,
+      bankaBakiyesi,
+      varsayilanBanka: state.bankaHesaplari.find((b) => b.varsayilan && b.aktif) ?? state.bankaHesaplari.find((b) => b.aktif),
+      bankaHareketleriOf: (id: string) => state.bankaHareketleri.filter((h) => h.bankaHesapId === id),
+
+      sonrakiBankaBelgeNo(tur: BankaBelgeTuru, tarih = new Date().toISOString().slice(0, 10)) {
+        const yil = tarih.slice(0, 4);
+        if (tur === 'gelen-havale') return sonrakiBelgeNo('tahsilat', tarih);
+        if (tur === 'giden-havale') return sonrakiBelgeNo('odeme', tarih);
+        if (tur === 'para-yatirma' || tur === 'para-cekme') return sonrakiSeri(`${tur === 'para-yatirma' ? 'BY' : 'BC'}-${yil}-`, state.kasaHareketleri, state.bankaHareketleri);
+        return sonrakiSeri(`${BANKA_BELGE_ONEK[tur]}-${yil}-`, state.bankaHareketleri);
+      },
+
+      sonrakiBankaKod() {
+        let max = 0;
+        for (const b of state.bankaHesaplari) if (b.kod.startsWith('BNK-')) max = Math.max(max, Number(b.kod.slice(4)) || 0);
+        return `BNK-${String(max + 1).padStart(2, '0')}`;
+      },
+
+      bankaHesabiKaydet(g: BankaHesabiGirisi) {
+        if (!g.banka.trim()) throw new Error('Banka adı zorunlu.');
+        if (!ibanGecerli(g.iban)) throw new Error('Geçerli bir TR IBAN girin (TR + 24 hane).');
+        if (state.bankaHesaplari.some((b) => b.kod === g.kod)) throw new Error('Bu hesap kodu zaten kullanılıyor.');
+        const iban = ibanBicimle(g.iban);
+        if (state.bankaHesaplari.some((b) => ibanBicimle(b.iban) === iban)) throw new Error('Bu IBAN ile kayıtlı bir hesap zaten var.');
+        const hesap: BankaHesabi = {
+          id: yeniId('banka'),
+          kod: g.kod,
+          banka: g.banka.trim(),
+          sube: g.sube?.trim() || undefined,
+          hesapNo: g.hesapNo?.trim() || undefined,
+          iban,
+          ad: g.sube?.trim() ? `${g.banka.trim()} · ${g.sube.trim()}` : g.banka.trim(),
+          aciklama: g.aciklama,
+          paraBirimi: 'TRY',
+          varsayilan: !!g.varsayilan || !state.bankaHesaplari.some((b) => b.aktif),
+          aktif: true,
+          olusturma: g.acilisTarihi ?? new Date().toISOString().slice(0, 10),
+        };
+        dispatch({ type: 'banka-kaydet', hesap });
+        if (g.acilisBakiyesi && g.acilisBakiyesi > 0) {
+          const tarih = g.acilisTarihi ?? hesap.olusturma;
+          dispatch({
+            type: 'toplu',
+            bankaHareketleri: [
+              { id: yeniId('bh'), islemId: yeniId('i'), islemTuru: 'devir', bankaHesapId: hesap.id, tarih, belgeNo: `DVR-${tarih.slice(0, 4)}`, aciklama: 'Açılış bakiyesi', giris: g.acilisBakiyesi, cikis: 0 },
+            ],
+          });
+        }
+        return hesap;
+      },
+
+      /** Banka modülündeki tüm işlemler tek giriş noktasından. */
+      bankaIslemKaydet(g: BankaIslemGirisi) {
+        const banka = bankaById(g.bankaHesapId);
         if (!banka) throw new Error('Banka hesabı seçilmelidir.');
-        const aciklama = g.aciklama || `${KASA_ISLEM_ETIKET[g.tur]} · ${banka.banka}`;
-        dispatch({ type: 'toplu', kasaHareketleri: [kasaSatiri({ ...g, aciklama }, g.tur, g.tutar, yeniId('i'))] });
+        const ortak = { bankaHesapId: banka.id, tarih: g.tarih, belgeNo: g.belgeNo };
+        const islemId = yeniId('i');
+        switch (g.tur) {
+          case 'para-yatirma':
+          case 'para-cekme':
+            kasaBankaTransfer(g, g.tur === 'para-yatirma');
+            return;
+          case 'virman': {
+            const hedef = bankaById(g.hedefBankaHesapId);
+            if (!hedef || hedef.id === banka.id) throw new Error('Farklı bir hedef hesap seçilmelidir.');
+            const satirlar = [
+              bankaSatiri({ ...ortak, aciklama: g.aciklama || `${hedef.ad} hesabına virman`, karsiBankaHesapId: hedef.id }, 'virman-giden', g.tutar, islemId),
+              bankaSatiri({ ...ortak, bankaHesapId: hedef.id, aciklama: g.aciklama || `${banka.ad} hesabından virman`, karsiBankaHesapId: banka.id }, 'virman-gelen', g.tutar, islemId),
+              ...(g.masraf ? masrafSatirlari(ortak, 'havale-eft', g.masraf, g.bsmv, islemId, 'Virman ücreti') : []),
+            ];
+            bankaBakiyeKontrol(satirlar);
+            dispatch({ type: 'toplu', bankaHareketleri: satirlar });
+            return;
+          }
+          case 'gelen-havale':
+          case 'giden-havale': {
+            const cari = cariById(g.cariId);
+            if (!cari) throw new Error('Cari kart seçilmelidir.');
+            const gelen = g.tur === 'gelen-havale';
+            const aciklama = g.aciklama || `${gelen ? 'Gelen havale/EFT' : 'Giden havale/EFT'} · ${banka.banka}`;
+            const satirlar = [
+              bankaSatiri({ ...ortak, aciklama, cariId: cari.id }, g.tur, g.tutar, islemId),
+              ...(g.masraf ? masrafSatirlari(ortak, 'havale-eft', g.masraf, g.bsmv, islemId) : []),
+            ];
+            bankaBakiyeKontrol(satirlar);
+            dispatch({
+              type: 'toplu',
+              bankaHareketleri: satirlar,
+              hareketler: [tekAyak({ cariId: cari.id, tarih: g.tarih, belgeNo: g.belgeNo, aciklama }, gelen ? 'tahsilat' : 'odeme', g.tutar, islemId)],
+            });
+            return;
+          }
+          case 'masraf': {
+            const satirlar = masrafSatirlari(ortak, g.masrafTuru, g.tutar, g.bsmv && g.masrafTuru !== 'bsmv' && g.masrafTuru !== 'faiz', islemId, g.aciklama || undefined);
+            bankaBakiyeKontrol(satirlar);
+            dispatch({ type: 'toplu', bankaHareketleri: satirlar });
+            return;
+          }
+        }
       },
 
       /** Çek tahsilatı: portföydeki alınan çek nakit tahsil edilir. Çek ödemesi: verdiğimiz kendi çekimiz kasadan ödenir. */
@@ -312,7 +519,17 @@ function useCariStoreValue() {
           });
           return;
         }
-        const hesap = KASA_BANKA_HESAPLARI.find((x) => x.id === g.hesapId);
+        if (g.odemeSekli === 'banka') {
+          // Banka hesabına da gelen/giden havale olarak yazılır.
+          const banka = bankaById(g.hesapId);
+          if (!banka) throw new Error('Banka hesabı seçilmelidir.');
+          const aciklama = g.aciklama || `${g.tur === 'tahsilat' ? 'Gelen havale/EFT' : 'Giden havale/EFT'} · ${banka.banka}`;
+          const satir = bankaSatiri({ bankaHesapId: banka.id, tarih: g.tarih, belgeNo: g.belgeNo, aciklama, cariId: g.cariId }, g.tur === 'tahsilat' ? 'gelen-havale' : 'giden-havale', g.tutar, islemId);
+          bankaBakiyeKontrol([satir]);
+          dispatch({ type: 'toplu', bankaHareketleri: [satir], hareketler: [tekAyak({ ...g, aciklama }, g.tur, g.tutar, islemId)] });
+          return;
+        }
+        const hesap = POS_HESAPLARI.find((x) => x.id === g.hesapId);
         const aciklama = g.aciklama || `${g.tur === 'tahsilat' ? 'Tahsilat' : 'Ödeme'} · ${hesap?.ad ?? ''}`;
         dispatch({ type: 'hareket-ekle', hareketler: [tekAyak({ ...g, aciklama }, g.tur, g.tutar, islemId)] });
       },

@@ -70,15 +70,6 @@ export interface Kasa {
   olusturma: string;
 }
 
-/** Banka modülü gelene kadar kasa işlemlerinde seçilen basit banka hesabı. */
-export interface BankaHesabi {
-  id: string;
-  banka: string;
-  sube?: string;
-  iban: string;
-  ad: string;
-}
-
 export interface KasaHareket {
   id: string;
   kasaId: string;
