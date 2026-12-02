@@ -57,6 +57,10 @@ export const ORNEK_HAREKETLER: CariHareket[] = (
     { cariId: 'c4', tarih: '2026-11-12', vadeTarihi: '2026-11-27', belgeNo: 'CG-2026-0042', islemTuru: 'cek-giris', aciklama: 'Çek girişi · Yapı Kredi · No 5520981', borc: 0, alacak: 642_000, islemId: 'i25' },
     { cariId: 'c7', tarih: '2026-11-20', vadeTarihi: '2026-12-15', belgeNo: 'CC-2026-0020', islemTuru: 'cek-cikis', aciklama: 'Çek çıkışı (kendi çekimiz) · Garanti BBVA · No 1100458', borc: 2_000_000, alacak: 0, islemId: 'i26' },
     { cariId: 'c3', tarih: '2026-11-22', belgeNo: 'TF-2026-0205', islemTuru: 'tahsilat', aciklama: 'Gelen havale · İş Bankası', borc: 0, alacak: 3_000_000, islemId: 'i27' },
+    { cariId: 'c1', tarih: '2026-11-14', vadeTarihi: '2026-11-28', belgeNo: 'CG-2026-0043', islemTuru: 'cek-giris', aciklama: 'Çek girişi · Akbank · No 3307719', borc: 0, alacak: 1_000_000, islemId: 'i28' },
+    { cariId: 'c3', tarih: '2026-11-24', vadeTarihi: '2026-12-04', belgeNo: 'CG-2026-0044', islemTuru: 'cek-giris', aciklama: 'Çek girişi · İş Bankası · No 0092377', borc: 0, alacak: 4_500_000, islemId: 'i29' },
+    { cariId: 'c8', tarih: '2026-11-25', vadeTarihi: '2026-12-04', belgeNo: 'CC-2026-0021', islemTuru: 'cek-cikis', aciklama: 'Çek çıkışı (kendi çekimiz) · Garanti BBVA · No 1100459', borc: 1_500_000, alacak: 0, islemId: 'i30' },
+    { cariId: 'c13', tarih: '2026-11-27', vadeTarihi: '2026-12-31', belgeNo: 'CC-2026-0022', islemTuru: 'cek-cikis', aciklama: 'Çek çıkışı (kendi çekimiz) · Garanti BBVA · No 1100460', borc: 2_500_000, alacak: 0, islemId: 'i31' },
     { cariId: 'c14', tarih: '2026-11-12', belgeNo: 'AD-2026-0014', islemTuru: 'alacak-dekontu', aciklama: 'Ekim elektrik faturası', borc: 0, alacak: 615_400, karsiCariId: 'c17', islemId: 'i23' },
     { cariId: 'c17', tarih: '2026-11-12', belgeNo: 'AD-2026-0014', islemTuru: 'alacak-dekontu', aciklama: 'Ekim elektrik faturası', borc: 615_400, alacak: 0, karsiCariId: 'c14', islemId: 'i23' },
   ] satisfies H[]
@@ -69,6 +73,10 @@ export const ORNEK_CEKLER: Cek[] = [
   { id: 'k4', cekNo: '1100457', banka: 'Garanti BBVA', kesideci: 'Demo Firma A.Ş.', vadeTarihi: '2026-11-30', tutar: 1_260_000, durum: 'odendi', verilenCariId: 'c9', kendiCekimiz: true },
   { id: 'k5', cekNo: '5520981', banka: 'Yapı Kredi', sube: 'Bornova', kesideci: 'Çağlar Öztürk', vadeTarihi: '2026-11-27', tutar: 642_000, durum: 'tahsil', alinanCariId: 'c4', kendiCekimiz: false },
   { id: 'k6', cekNo: '1100458', banka: 'Garanti BBVA', kesideci: 'Demo Firma A.Ş.', vadeTarihi: '2026-12-15', tutar: 2_000_000, durum: 'verildi', verilenCariId: 'c7', kendiCekimiz: true },
+  { id: 'k7', cekNo: '3307719', banka: 'Akbank', sube: 'Moda', kesideci: 'Yılmaz Mobilya Ltd. Şti.', vadeTarihi: '2026-11-28', tutar: 1_000_000, durum: 'portfoy', alinanCariId: 'c1', kendiCekimiz: false },
+  { id: 'k8', cekNo: '0092377', banka: 'İş Bankası', sube: 'Ataşehir', kesideci: 'Demir Yapı Market Ltd. Şti.', vadeTarihi: '2026-12-04', tutar: 4_500_000, durum: 'portfoy', alinanCariId: 'c3', kendiCekimiz: false },
+  { id: 'k9', cekNo: '1100459', banka: 'Garanti BBVA', kesideci: 'Demo Firma A.Ş.', vadeTarihi: '2026-12-04', tutar: 1_500_000, durum: 'verildi', verilenCariId: 'c8', kendiCekimiz: true },
+  { id: 'k10', cekNo: '1100460', banka: 'Garanti BBVA', kesideci: 'Demo Firma A.Ş.', vadeTarihi: '2026-12-31', tutar: 2_500_000, durum: 'verildi', verilenCariId: 'c13', kendiCekimiz: true },
 ];
 
 /**

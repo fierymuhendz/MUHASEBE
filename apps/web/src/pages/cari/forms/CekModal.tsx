@@ -119,13 +119,13 @@ export function CekGirisModal({ cari, onClose, onSaved }: IslemFormProps) {
 }
 
 /** Cari çek çıkışı: kendi çekimizi veririz veya portföydeki çeki ciro ederiz; cari borçlanır. */
-export function CekCikisModal({ cari, onClose, onSaved }: IslemFormProps) {
+export function CekCikisModal({ cari, cekId: ilkCek, onClose, onSaved }: IslemFormProps & { cekId?: string }) {
   const store = useCariStore();
   const portfoy = store.cekler.filter((c) => c.durum === 'portfoy');
   const [sekil, setSekil] = useState<'ciro' | 'kendi-cekimiz'>(portfoy.length ? 'ciro' : 'kendi-cekimiz');
   const [tarih, setTarih] = useState(bugunISO());
   const [belgeNo, setBelgeNo] = useState(() => store.sonrakiBelgeNo('cek-cikis'));
-  const [cekId, setCekId] = useState<string | null>(null);
+  const [cekId, setCekId] = useState<string | null>(ilkCek ?? null);
   const bankaHesaplari = store.bankaHesaplari.filter((h) => h.aktif);
   const [hesap, setHesap] = useState(bankaHesaplari[0]?.ad ?? '');
   const [cekNo, setCekNo] = useState('');
