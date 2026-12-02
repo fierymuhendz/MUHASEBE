@@ -182,6 +182,8 @@ export const FATURA_TURLERI: FaturaTuru[] = [
 export const KDV_ORANLARI = [0, 1, 10, 20] as const;
 
 export interface FaturaSatiri {
+  /** Stok kartı seçildiyse kimliği; satır stok hareketi oluşturur (hizmet kartları hariç). */
+  stokId?: string;
   aciklama: string;
   /** Miktar (ondalıklı olabilir, örn. 2,5 kg). */
   miktar: number;

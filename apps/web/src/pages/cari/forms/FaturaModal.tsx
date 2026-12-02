@@ -4,16 +4,21 @@ import {
   CARI_ISLEM_YON,
   FATURA_TURLERI,
   KDV_ORANLARI,
+  FATURA_STOK_HAREKET,
+  STOK_HAREKET_YON,
   faturaHesapla,
+  faturaListeFiyati,
+  formatMiktar,
   faturaSatirHesapla,
   formatMoney,
   type FaturaSatiri,
   type FaturaTuru,
+  type StokKart,
 } from '@muhasebe/shared';
 import { Modal } from '@/components/Modal';
 import { MoneyInput } from '@/components/MoneyInput';
 import { Button, Field, bugunISO, gunEkle, inputClass } from '@/components/form';
-import { PlusIcon, TrashIcon } from '@/components/icons';
+import { BoxIcon, CloseIcon, PlusIcon, TrashIcon } from '@/components/icons';
 import { BIRIMLER } from '@/data/cariData';
 import { useCariStore } from '@/data/cariStore';
 import { IslemSimge, cariAdi } from '../cariUi';
@@ -21,6 +26,8 @@ import { BakiyeEtkisi, type IslemFormProps } from './ortak';
 
 interface SatirForm {
   key: number;
+  /** Seçilen stok kartı; kayıtta stok hareketi oluşturur. */
+  stokId?: string;
   aciklama: string;
   miktar: string;
   birim: string;
@@ -46,6 +53,9 @@ const STOPAJ_ORANLARI = [
 
 const IADE = (t: FaturaTuru) => t === 'satis-iade-faturasi' || t === 'alis-iade-faturasi';
 
+/** Stok seçim listesindeki görünen metin. */
+const stokEtiket = (s: StokKart) => `${s.kod} · ${s.ad}`;
+
 export function FaturaModal({ tur: ilkTur, cari, onClose, onSaved }: IslemFormProps & { tur: FaturaTuru }) {
   const store = useCariStore();
   const [tur, setTur] = useState<FaturaTuru>(ilkTur);
@@ -64,6 +74,7 @@ export function FaturaModal({ tur: ilkTur, cari, onClose, onSaved }: IslemFormPr
   const girisSatirlari: FaturaSatiri[] = useMemo(
     () =>
       satirlar.map((s) => ({
+        stokId: s.stokId,
         aciklama: s.aciklama.trim(),
         miktar: sayi(s.miktar),
         birim: s.birim,
@@ -104,6 +115,21 @@ export function FaturaModal({ tur: ilkTur, cari, onClose, onSaved }: IslemFormPr
   }
 
   const guncelle = (key: number, p: Partial<SatirForm>) => setSatirlar((ss) => ss.map((s) => (s.key === key ? { ...s, ...p } : s)));
+
+  const aktifStoklar = useMemo(() => store.stoklar.filter((x) => x.aktif), [store.stoklar]);
+  const stokCikisi = STOK_HAREKET_YON[FATURA_STOK_HAREKET[tur]] === 'cikis';
+  const stokluSatir = satirlar.filter((s) => {
+    const st = store.stokById(s.stokId);
+    return st && st.tur !== 'hizmet';
+  }).length;
+
+  /** Açıklama alanına stok kodu ya da listeden "KOD · Ad" girilirse satır o stoka bağlanır ve kart bilgileri dolar. */
+  function aciklamaDegisti(key: number, v: string) {
+    const ust = v.trim().toLocaleUpperCase('tr-TR');
+    const st = aktifStoklar.find((x) => stokEtiket(x) === v || x.kod === ust || (x.barkod && x.barkod === v.trim()));
+    if (!st) return guncelle(key, { aciklama: v });
+    guncelle(key, { stokId: st.id, aciklama: st.ad, birim: st.birim, birimFiyat: faturaListeFiyati(tur, st) || null, kdvOrani: mustahsil ? 0 : st.kdvOrani });
+  }
 
   function kaydet() {
     setDenendi(true);
@@ -234,11 +260,12 @@ export function FaturaModal({ tur: ilkTur, cari, onClose, onSaved }: IslemFormPr
                   }`}
                 >
                   <input
-                    aria-label={`${i + 1}. satır açıklama`}
-                    className={`${inputClass} col-span-5 lg:col-span-1`}
-                    placeholder={mustahsil ? 'Örn. Buğday' : 'Ürün veya hizmet adı'}
+                    aria-label={`${i + 1}. satır açıklama veya stok`}
+                    list="fatura-stoklari"
+                    className={`${inputClass} col-span-5 lg:col-span-1 ${s.stokId ? 'border-brand-300 bg-brand-50/40' : ''}`}
+                    placeholder="Stok kodu / adı yazın veya serbest açıklama"
                     value={s.aciklama}
-                    onChange={(e) => guncelle(s.key, { aciklama: e.target.value })}
+                    onChange={(e) => aciklamaDegisti(s.key, e.target.value)}
                   />
                   <button
                     type="button"
@@ -289,16 +316,32 @@ export function FaturaModal({ tur: ilkTur, cari, onClose, onSaved }: IslemFormPr
                   <p className={`text-right text-sm font-semibold text-slate-900 tabular-nums ${mustahsil ? 'col-span-4' : 'col-span-2'} lg:col-span-1`}>
                     {formatMoney(t.net)}
                   </p>
+                  <StokBilgisi stokId={s.stokId} miktar={girisSatirlari[i]!.miktar} cikis={stokCikisi} onKaldir={() => guncelle(s.key, { stokId: undefined })} />
                 </li>
               );
             })}
           </ul>
-          <div className="border-t border-slate-100 p-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 p-2">
             <Button variant="ghost" onClick={() => setSatirlar((ss) => [...ss, bosSatir(mustahsil ? 0 : 20)])}>
               <PlusIcon className="size-4" />
               Satır ekle
             </Button>
+            <p className="px-2 text-xs text-slate-500">
+              {stokluSatir > 0 ? (
+                <>
+                  <BoxIcon className="mr-1 inline size-3.5 align-[-2px] text-brand-600" />
+                  {stokluSatir} satır stok {stokCikisi ? 'çıkışı' : 'girişi'} oluşturacak
+                </>
+              ) : (
+                'Stok seçilmeyen satırlar stok hareketi oluşturmaz'
+              )}
+            </p>
           </div>
+          <datalist id="fatura-stoklari">
+            {aktifStoklar.map((x) => (
+              <option key={x.id} value={stokEtiket(x)} />
+            ))}
+          </datalist>
         </div>
 
         {/* Toplamlar */}
@@ -360,6 +403,35 @@ function Satir({ l, v }: { l: string; v: number }) {
     <div className="flex justify-between text-slate-600">
       <dt>{l}</dt>
       <dd className="tabular-nums">{v < 0 ? `− ${formatMoney(-v)}` : formatMoney(v)}</dd>
+    </div>
+  );
+}
+
+/** Satıra bağlı stokun kalan miktarı; çıkışta yetersizse uyarır. */
+function StokBilgisi({ stokId, miktar, cikis, onKaldir }: { stokId?: string; miktar: number; cikis: boolean; onKaldir: () => void }) {
+  const store = useCariStore();
+  const st = store.stokById(stokId);
+  if (!st) return null;
+  const hizmet = st.tur === 'hizmet';
+  const kalan = store.stokHesabi(st.id).ozet.kalan;
+  const yetersiz = !hizmet && cikis && miktar > kalan;
+  return (
+    <div className="col-span-6 -mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] lg:order-last lg:col-span-full">
+      <span className="inline-flex items-center gap-1 rounded-full bg-brand-50 px-2 py-0.5 font-medium text-brand-700">
+        <BoxIcon className="size-3" />
+        <span className="font-mono">{st.kod}</span>
+        <button type="button" aria-label="Stok bağlantısını kaldır" onClick={onKaldir} className="-mr-1 grid size-4 place-items-center rounded-full hover:bg-brand-100">
+          <CloseIcon className="size-3" />
+        </button>
+      </span>
+      {hizmet ? (
+        <span className="text-slate-500">Hizmet · stok hareketi oluşmaz</span>
+      ) : (
+        <span className={yetersiz ? 'font-medium text-amber-700' : 'text-slate-500'}>
+          Kalan {formatMiktar(kalan)} {st.birim}
+          {yetersiz && ` · yetersiz, stok ${formatMiktar(kalan - miktar)} ${st.birim} olacak`}
+        </span>
+      )}
     </div>
   );
 }

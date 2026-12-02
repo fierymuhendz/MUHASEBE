@@ -46,11 +46,23 @@ import {
   type TahsilatOdemeGirisi,
   KASA_ISLEM_ETIKET,
   KASA_ISLEM_YON,
+  FATURA_STOK_HAREKET,
+  STOK_KOD_ONEK,
+  faturaSatirHesapla,
+  formatMiktar,
   formatMoney,
+  miktarYuvarla,
+  stokYuruyen,
+  type StokDuzeltmeGirisi,
+  type StokHareket,
+  type StokKart,
+  type StokKartGirisi,
+  type StokTur,
 } from '@muhasebe/shared';
 import { ORNEK_BANKA_HAREKETLERI, ORNEK_BANKA_HESAPLARI } from './bankaData';
 import { ORNEK_CARILER, ORNEK_CEKLER, ORNEK_HAREKETLER, POS_HESAPLARI } from './cariData';
 import { ORNEK_KASALAR, ORNEK_KASA_HAREKETLERI } from './kasaData';
+import { ORNEK_STOKLAR, ORNEK_STOK_HAREKETLERI } from './stokData';
 
 interface State {
   cariler: CariKart[];
@@ -60,6 +72,8 @@ interface State {
   kasaHareketleri: KasaHareket[];
   bankaHesaplari: BankaHesabi[];
   bankaHareketleri: BankaHareket[];
+  stoklar: StokKart[];
+  stokHareketleri: StokHareket[];
 }
 
 type Action =
@@ -68,8 +82,9 @@ type Action =
   | { type: 'cek-kaydet'; cek: Cek }
   | { type: 'kasa-kaydet'; kasa: Kasa }
   | { type: 'banka-kaydet'; hesap: BankaHesabi }
-  /** Tek işlemin tüm satırlarını (cari + kasa + banka + çek durumu) birlikte yazar. */
-  | { type: 'toplu'; hareketler?: CariHareket[]; kasaHareketleri?: KasaHareket[]; bankaHareketleri?: BankaHareket[]; cek?: Cek };
+  | { type: 'stok-kaydet'; stok: StokKart }
+  /** Tek işlemin tüm satırlarını (cari + kasa + banka + stok + çek durumu) birlikte yazar. */
+  | { type: 'toplu'; hareketler?: CariHareket[]; kasaHareketleri?: KasaHareket[]; bankaHareketleri?: BankaHareket[]; stokHareketleri?: StokHareket[]; cek?: Cek };
 
 const upsert = <T extends { id: string }>(list: T[], x: T) => (list.some((y) => y.id === x.id) ? list.map((y) => (y.id === x.id ? x : y)) : [...list, x]);
 
@@ -100,12 +115,15 @@ function reducer(state: State, action: Action): State {
       const digerleri = action.hesap.varsayilan ? state.bankaHesaplari.map((b) => ({ ...b, varsayilan: false })) : state.bankaHesaplari;
       return { ...state, bankaHesaplari: upsert(digerleri, action.hesap) };
     }
+    case 'stok-kaydet':
+      return { ...state, stoklar: upsert(state.stoklar, action.stok) };
     case 'toplu':
       return {
         ...state,
         hareketler: action.hareketler ? [...state.hareketler, ...action.hareketler] : state.hareketler,
         kasaHareketleri: action.kasaHareketleri ? [...state.kasaHareketleri, ...action.kasaHareketleri] : state.kasaHareketleri,
         bankaHareketleri: action.bankaHareketleri ? [...state.bankaHareketleri, ...action.bankaHareketleri] : state.bankaHareketleri,
+        stokHareketleri: action.stokHareketleri ? [...state.stokHareketleri, ...action.stokHareketleri] : state.stokHareketleri,
         cekler: action.cek ? upsert(state.cekler, action.cek) : state.cekler,
       };
   }
@@ -181,6 +199,8 @@ function useCariStoreValue() {
     kasaHareketleri: ORNEK_KASA_HAREKETLERI,
     bankaHesaplari: ORNEK_BANKA_HESAPLARI,
     bankaHareketleri: ORNEK_BANKA_HAREKETLERI,
+    stoklar: ORNEK_STOKLAR,
+    stokHareketleri: ORNEK_STOK_HAREKETLERI,
   });
 
   return useMemo(() => {
@@ -308,6 +328,40 @@ function useCariStoreValue() {
       bankaBakiyeKontrol([bankaSatir]);
       dispatch({ type: 'toplu', kasaHareketleri: [kasaSatir], bankaHareketleri: [bankaSatir] });
     };
+
+    /* ----------------------------- Stok ----------------------------- */
+    const stokById = (id: string | undefined) => state.stoklar.find((x) => x.id === id);
+    /** Her stok kartı için yürüyen kalan / ortalama maliyet / değer (hareketli ağırlıklı ortalama). */
+    const stokHesaplari = new Map<string, ReturnType<typeof stokYuruyen>>();
+    {
+      const grup = new Map<string, StokHareket[]>();
+      for (const h of state.stokHareketleri) grup.set(h.stokId, [...(grup.get(h.stokId) ?? []), h]);
+      for (const st of state.stoklar) stokHesaplari.set(st.id, stokYuruyen(grup.get(st.id) ?? []));
+    }
+    const stokHesabi = (id: string) => stokHesaplari.get(id) ?? stokYuruyen([]);
+
+    /** Fatura satırlarından stok hareketleri (hizmet kartları ve stoksuz satırlar hariç). */
+    const faturaStokSatirlari = (g: FaturaGirisi, islemId: string): StokHareket[] =>
+      g.satirlar.flatMap((s) => {
+        const stok = stokById(s.stokId);
+        if (!stok || stok.tur === 'hizmet' || !(s.miktar > 0)) return [];
+        const net = faturaSatirHesapla(s).net;
+        return [
+          {
+            id: yeniId('sh'),
+            stokId: stok.id,
+            tarih: g.tarih,
+            belgeNo: g.belgeNo,
+            hareketTuru: FATURA_STOK_HAREKET[g.tur],
+            miktar: miktarYuvarla(s.miktar),
+            birimFiyat: Math.round(net / s.miktar),
+            tutar: net,
+            cariId: g.cariId,
+            islemId,
+            aciklama: g.aciklama || (g.iadeFaturaNo ? `${CARI_ISLEM_ETIKET[g.tur]} (${g.iadeFaturaNo})` : CARI_ISLEM_ETIKET[g.tur]),
+          },
+        ];
+      });
 
     return {
       ...state,
@@ -549,10 +603,96 @@ function useCariStoreValue() {
         });
       },
 
+      /** Cari hareketi + stok seçili satırların stok hareketleri aynı islemId ile yazılır. */
       faturaKaydet(g: FaturaGirisi) {
         const t = faturaHesapla(g);
         const aciklama = g.aciklama || (g.iadeFaturaNo ? `${CARI_ISLEM_ETIKET[g.tur]} (${g.iadeFaturaNo})` : CARI_ISLEM_ETIKET[g.tur]);
-        dispatch({ type: 'hareket-ekle', hareketler: [tekAyak({ ...g, aciklama }, g.tur, t.cariTutar, yeniId('i'))] });
+        const islemId = yeniId('i');
+        dispatch({
+          type: 'toplu',
+          hareketler: [tekAyak({ ...g, aciklama }, g.tur, t.cariTutar, islemId)],
+          stokHareketleri: faturaStokSatirlari({ ...g, aciklama }, islemId),
+        });
+      },
+
+      /* ---------------------------- Stok ----------------------------- */
+      stokById,
+      stokHesabi,
+      /** Kalan miktar kritik seviyenin altında mı (hizmetler hariç). */
+      stokKritik(id: string) {
+        const st = stokById(id);
+        return !!st && st.tur !== 'hizmet' && st.kritikSeviye != null && stokHesabi(id).ozet.kalan < st.kritikSeviye;
+      },
+      /** Bir faturaya (islemId) bağlı stok hareketleri. */
+      stokHareketleriOfIslem: (islemId: string) => state.stokHareketleri.filter((h) => h.islemId === islemId),
+
+      sonrakiStokKod(tur: StokTur) {
+        const onek = `${STOK_KOD_ONEK[tur]}-`;
+        let max = 0;
+        for (const x of state.stoklar) if (x.kod.startsWith(onek)) max = Math.max(max, Number(x.kod.slice(onek.length)) || 0);
+        return `${onek}${String(max + 1).padStart(4, '0')}`;
+      },
+
+      sonrakiStokBelgeNo(tarih = new Date().toISOString().slice(0, 10)) {
+        return sonrakiSeri(`SYM-${tarih.slice(0, 4)}-`, state.stokHareketleri);
+      },
+
+      /** Yeni kart veya düzenleme (id verilirse). Kod benzersizdir. */
+      stokKaydet(g: StokKartGirisi, id?: string) {
+        const kod = g.kod.trim().toLocaleUpperCase('tr-TR');
+        if (!kod) throw new Error('Stok kodu zorunlu.');
+        if (!g.ad.trim()) throw new Error('Stok adı zorunlu.');
+        if (state.stoklar.some((x) => x.kod.toLocaleUpperCase('tr-TR') === kod && x.id !== id)) throw new Error('Bu stok kodu zaten kullanılıyor.');
+        if (g.barkod && state.stoklar.some((x) => x.barkod === g.barkod && x.id !== id)) throw new Error('Bu barkod başka bir stok kartında kayıtlı.');
+        const eski = stokById(id);
+        if (eski && eski.tur !== g.tur && (eski.tur === 'hizmet' || g.tur === 'hizmet') && state.stokHareketleri.some((h) => h.stokId === eski.id)) {
+          throw new Error('Hareket görmüş kartın hizmet / stoklu türü değiştirilemez.');
+        }
+        const stok: StokKart = {
+          id: eski?.id ?? yeniId('s'),
+          kod,
+          ad: g.ad.trim(),
+          tur: g.tur,
+          birim: g.birim,
+          kdvOrani: g.kdvOrani,
+          alisFiyati: g.alisFiyati,
+          satisFiyati: g.satisFiyati,
+          barkod: g.barkod?.trim() || undefined,
+          grup: g.grup?.trim() || undefined,
+          kritikSeviye: g.tur === 'hizmet' ? undefined : g.kritikSeviye,
+          aciklama: g.aciklama?.trim() || undefined,
+          aktif: eski?.aktif ?? true,
+          olusturma: eski?.olusturma ?? g.acilisTarihi ?? new Date().toISOString().slice(0, 10),
+        };
+        dispatch({ type: 'stok-kaydet', stok });
+        if (!eski && g.tur !== 'hizmet' && g.acilisMiktari && g.acilisMiktari > 0) {
+          const tarih = g.acilisTarihi ?? stok.olusturma;
+          const maliyet = g.acilisMaliyeti ?? g.alisFiyati;
+          dispatch({
+            type: 'toplu',
+            stokHareketleri: [
+              { id: yeniId('sh'), stokId: stok.id, tarih, belgeNo: `DVR-${tarih.slice(0, 4)}`, hareketTuru: 'devir', miktar: miktarYuvarla(g.acilisMiktari), birimFiyat: maliyet, tutar: Math.round(g.acilisMiktari * maliyet), islemId: yeniId('i'), aciklama: 'Açılış stoku' },
+            ],
+          });
+        }
+        return stok;
+      },
+
+      /** Sayım fazlası / fire (sayım eksiği) / açılış. Fire kalan miktarı aşamaz. */
+      stokDuzeltmeKaydet(g: StokDuzeltmeGirisi) {
+        const stok = stokById(g.stokId);
+        if (!stok) throw new Error('Stok kartı seçilmelidir.');
+        if (stok.tur === 'hizmet') throw new Error('Hizmet kartlarında miktar takibi yapılmaz.');
+        if (!(g.miktar > 0)) throw new Error('Miktar sıfırdan büyük olmalı.');
+        const kalan = stokHesabi(stok.id).ozet.kalan;
+        if (g.tur === 'fire' && g.miktar > kalan) throw new Error(`Kalan miktar yetersiz (mevcut ${formatMiktar(kalan)} ${stok.birim}).`);
+        const birimFiyat = g.tur === 'devir' ? (g.birimMaliyet ?? stok.alisFiyati) : 0;
+        dispatch({
+          type: 'toplu',
+          stokHareketleri: [
+            { id: yeniId('sh'), stokId: stok.id, tarih: g.tarih, belgeNo: g.belgeNo, hareketTuru: g.tur, miktar: miktarYuvarla(g.miktar), birimFiyat, tutar: Math.round(g.miktar * birimFiyat), islemId: yeniId('i'), aciklama: g.aciklama },
+          ],
+        });
       },
 
       cekGirisKaydet(g: CekGirisi) {

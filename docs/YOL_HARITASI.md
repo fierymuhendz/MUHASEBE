@@ -14,7 +14,12 @@ Her adım ayrı bir PR olarak ilerler.
 2. Cari Hesaplar ✅ (örnek veri): liste (ad/soyad arama, ad/soyad/kod/bakiye sıralama, 8 kod türü filtresi), cari kartı formu, cari ekstre;
    karttan işlemler: tahsilat/ödeme fişi, borç/alacak dekontu (karşı kart seçimi zorunlu), satış/alış/iade faturası, müstahsil makbuzu, çek giriş/çıkış (ciro).
    Kalan: hareket düzeltme/silme, ekstre yazdırma/dışa aktarım, tarih aralığı filtresi
-3. Stok: ürün/hizmet listesi ve kartı, birimler, KDV oranları
+3. Stok ✅ (örnek veri): stok kartları (ticari mal/mamul/hammadde/hizmet, otomatik kod STK/MML/HMD/HZM, birim, KDV, alış/satış fiyatı, barkod, grup,
+   kritik seviye, açılış stoku), liste (arama, tür/grup/kritik filtresi), stok kartı (giriş/çıkış/kalan miktar, hareketli ağırlıklı ortalama maliyet,
+   stok değeri, net alış/satış, satılan malın maliyeti, brüt kâr, yürüyen kalan). Cari faturalarında satıra stok seçilir; kayıtta stok hareketi
+   aynı `islemId` ile yazılır (hizmet hariç). Stok hareketleri cari/stok/tür/yön/tarih filtreli, cari seçilince stok bazında alış/satış özeti.
+   Stok düzeltme: sayım fazlası, fire, devir. Eksi stok uyarı verir, engellemez.
+   Kalan: depo/lokasyon, seri-lot, birim çevrimleri (koli→adet), fatura/hareket düzeltme-silme, FIFO seçeneği.
 4. Faturalar: liste, satış/alış faturası formu (satırlar, KDV, iskonto, toplamlar), yazdırma görünümü
 5. Kasa ✅ (örnek veri): varsayılan tek kasa + yeni kasa ekleme (açılış bakiyesi), kasa defteri (yürüyen bakiye, devreden, tarih/tür/arama filtresi);
    işlemler: cari tahsilat/ödeme (cari ekstresine de yazılır, carideki nakit fiş de kasaya düşer), bankaya yatırılan/bankadan çekilen (örnek banka hesapları),
