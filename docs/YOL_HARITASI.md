@@ -29,7 +29,11 @@ Her adım ayrı bir PR olarak ilerler.
    tarih/tür/arama filtresi); işlemler: para yatırma/çekme (kasa ile tek kayıt, iki tarafta görünür), hesaplar arası virman,
    gelen/giden havale-EFT (cari ekstresine tahsilat/ödeme fişi; carideki banka fişi de bankaya düşer), masraf/komisyon (+%5 BSMV). Vadesiz hesap eksi bakiye veremez.
    Kalan: hareket düzeltme/silme, banka ekstresi içe aktarma/mutabakat, döviz hesapları, POS/kredi kartı hesapları, KMH/kredi.
-6. Çek: alınan/verilen çekler, portföy, vade takibi, ciro
+6. Çek ✅ (örnek veri): tüm çekler, "Tahsil edilecekler" (portföydeki alınan), "Ödenecek çekler" (verilen kendi çeklerimiz), ciro edilenler ve
+   tahsil/ödenmiş sekmeleri (adet + toplam); vade dilimleri (vadesi geçmiş, bu hafta, bu ay, gelecek ay, daha ileri), cari filtresi, arama, sıralama;
+   liste / cariye göre / vadeye göre gruplu görünüm (grup ara toplamları); özet kartları (tahsil edilecek, ödenecek, bu hafta, net çek pozisyonu).
+   Satırdan kasaya tahsil, ciro (cari seçerek) ve kasadan ödeme; üstten cari seçerek çek girişi/çıkışı. Filtreler URL'de (`?sekme=&vade=&cari=&gorunum=`).
+   Kalan: bankaya tahsile verme, karşılıksız/iade, çek bordrosu yazdırma.
 7. Hesap Planı: tekdüzen hesap planı ağacı
 8. Yevmiye Fişleri: fiş listesi, borç/alacak dengeli fiş girişi
 9. Raporlar: mizan, bilanço, gelir tablosu, KDV özeti

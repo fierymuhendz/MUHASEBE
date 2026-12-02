@@ -15,6 +15,8 @@ export type KasaIslem = Exclude<KasaIslemTuru, 'devir'>;
 interface Props {
   tur: KasaIslem;
   kasaId: string;
+  /** Çek tahsilatı/ödemesinde önceden seçili çek (Çek sayfasından açılınca). */
+  cekId?: string;
   onClose: () => void;
   onSaved: (mesaj: string) => void;
 }
@@ -38,7 +40,7 @@ const KAYDET_ETIKET: Record<KasaIslem, string> = {
 };
 
 /** Kasa işlem fişi: cari tahsilat/ödeme, bankaya yatırılan/bankadan çekilen, çek tahsilatı/ödemesi. */
-export function KasaIslemModal({ tur, kasaId: ilkKasa, onClose, onSaved }: Props) {
+export function KasaIslemModal({ tur, kasaId: ilkKasa, cekId: ilkCek, onClose, onSaved }: Props) {
   const store = useCariStore();
   const aktifKasalar = store.kasalar.filter((k) => k.aktif);
   const [kasaId, setKasaId] = useState(ilkKasa);
@@ -47,7 +49,7 @@ export function KasaIslemModal({ tur, kasaId: ilkKasa, onClose, onSaved }: Props
   const [cariId, setCariId] = useState<string | null>(null);
   const aktifBankalar = store.bankaHesaplari.filter((b) => b.aktif);
   const [bankaId, setBankaId] = useState(store.varsayilanBanka?.id ?? '');
-  const [cekId, setCekId] = useState<string | null>(null);
+  const [cekId, setCekId] = useState<string | null>(ilkCek ?? null);
   const [tutar, setTutar] = useState<number | null>(null);
   const [aciklama, setAciklama] = useState('');
   const [denendi, setDenendi] = useState(false);
