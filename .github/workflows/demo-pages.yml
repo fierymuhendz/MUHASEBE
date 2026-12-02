@@ -30,6 +30,7 @@ jobs:
         env:
           WEB_BASE: /${{ github.event.repository.name }}/
           VITE_DEMO_AUTH: 'true'
+          VITE_BOS_VERI: 'true'
       - name: SPA yönlendirmesi ve Jekyll'i kapat
         run: |
           cp apps/web/dist/index.html apps/web/dist/404.html
