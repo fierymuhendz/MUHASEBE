@@ -23,6 +23,11 @@ describe('kimlik doğrulama', () => {
     expect(JSON.stringify(res.body)).not.toContain('scrypt');
   });
 
+  it('e-postanın @ öncesi kısmıyla (mobil kısa yol) giriş yapılabilir', async () => {
+    expect((await girisYap(' Admin ')).status).toBe(200);
+    expect((await girisYap('admin@')).status).toBe(401);
+  });
+
   it('hatalı şifre ve bilinmeyen kullanıcı 401 döner', async () => {
     expect((await girisYap(ADMIN.eposta, 'yanlis1')).status).toBe(401);
     const res = await girisYap('yok@muhasebe.local', '123456');

@@ -7,6 +7,7 @@
  */
 import {
   epostaNormal,
+  girisEslesir,
   SIFRE_MIN_UZUNLUK,
   type GirisYanit,
   type Kullanici,
@@ -94,10 +95,20 @@ async function ozetle(sifre: string, tuzHex: string): Promise<string> {
   return hex(bitler);
 }
 
+/** crypto.randomUUID eski mobil tarayıcılarda (iOS 15.3 ve öncesi) yok; getRandomValues her yerde var. */
+function yeniKimlik(): string {
+  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6]! & 0x0f) | 0x40;
+  b[8] = (b[8]! & 0x3f) | 0x80;
+  const h = hex(b);
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
 async function kayitOlustur(i: KullaniciOlusturIstek): Promise<DemoKayit> {
   const tuz = hex(crypto.getRandomValues(new Uint8Array(16)));
   return {
-    id: crypto.randomUUID(),
+    id: yeniKimlik(),
     eposta: epostaNormal(i.eposta),
     adSoyad: i.adSoyad.trim(),
     rol: i.rol,
@@ -149,7 +160,8 @@ const demoArka: AuthArka = {
   demo: true,
   async giris(eposta, sifre) {
     await new Promise((r) => setTimeout(r, 300));
-    const k = (await demoKullanicilar()).find((x) => x.eposta === epostaNormal(eposta));
+    const uyanlar = (await demoKullanicilar()).filter((x) => girisEslesir(eposta, x.eposta));
+    const k = uyanlar.length === 1 ? uyanlar[0] : undefined;
     if (!k || (await ozetle(sifre, k.tuz)) !== k.ozet) throw hata('E-posta adresi veya şifre hatalı');
     return oturumAc(k);
   },

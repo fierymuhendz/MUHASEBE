@@ -248,7 +248,12 @@ export function LoginPage() {
             <Field
               id="email"
               name="email"
-              type="email"
+              // type="text": mobilde "admin" gibi kısa adla girişte tarayıcı doğrulaması engellemesin
+              type="text"
+              inputMode="email"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
               label="E-posta"
               placeholder="ad.soyad@firma.com"
               autoComplete="username"
@@ -264,6 +269,9 @@ export function LoginPage() {
               label="Şifre"
               placeholder="••••••••"
               autoComplete="current-password"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
               required
               icon={<LockIcon className="size-5" />}
               trailing={
