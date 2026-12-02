@@ -83,3 +83,23 @@ body {
     animation: none;
   }
 }
+
+/* ---- Yazdırma (raporlar, fatura) ---- */
+@media print {
+  @page {
+    margin: 10mm;
+  }
+  /* Geniş rapor tabloları yatay sayfaya basılır. */
+  @page rapor {
+    size: A4 landscape;
+  }
+  .rapor-sayfa {
+    page: rapor;
+  }
+  html,
+  body,
+  #root {
+    height: auto;
+    background: #fff;
+  }
+}

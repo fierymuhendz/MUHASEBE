@@ -25,7 +25,7 @@ export const MAIN_MODULES: NavItem[] = [
   { path: '/cek', label: 'Çek', icon: '📝', description: 'Alınan ve verilen çekler, portföy ve vade takibi' },
   { path: '/faturalar', label: 'Fatura', icon: '🧾', description: 'Satış, alış, iade, perakende faturalar ve müstahsil makbuzları' },
   { path: '/stok', label: 'Stok', icon: '📦', description: 'Ürün/hizmet kartları ve stok hareketleri' },
-  { path: '/raporlar', label: 'Raporlar', icon: '📈', description: 'Mizan, bilanço, gelir tablosu, KDV' },
+  { path: '/raporlar', label: 'Raporlar', icon: '📈', description: 'Cari, stok, fatura, kasa-banka, çek, KDV, kâr/zarar ve genel raporlar' },
 ];
 
 export const NAVIGATION: NavGroup[] = [

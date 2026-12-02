@@ -40,7 +40,14 @@ Her adım ayrı bir PR olarak ilerler.
    Kalan: bankaya tahsile verme, karşılıksız/iade, çek bordrosu yazdırma.
 7. Hesap Planı: tekdüzen hesap planı ağacı
 8. Yevmiye Fişleri: fiş listesi, borç/alacak dengeli fiş girişi
-9. Raporlar: mizan, bilanço, gelir tablosu, KDV özeti
+9. Raporlar ✅ (örnek veri, belge/hareket esaslı yönetim raporları): `/raporlar` katalog + `/raporlar/:id` rapor görünümü, 27 rapor.
+   Özet: yönetici özeti, kâr/zarar (600/610/621…/780), aylık gelir-gider, KDV özeti (391/191, aylık devreden), likidite (cari/asit-test/nakit oranı).
+   Cari: bakiye listesi (risk limiti), ekstre (tek/tüm cari), alacak/borç yaşlandırma (FIFO + vade dilimleri), borç/alacak durumu (TDHP grupları).
+   Kasa/banka: bakiyeler, kasa ve banka hareket dökümleri (masraf/BSMV özeti), aylık nakit akışı + çek vadesine göre beklenen akış.
+   Stok: envanter (tarih itibarıyla), giriş-çıkış özeti, hareket dökümü, ürün kârlılığı, kritik stok (sipariş önerisi).
+   Fatura: satış/alış listeleri, cariye/ürüne göre, KDV oranına göre döküm, Form Ba/Bs. Çek: portföy, vade analizi.
+   Detaylı genel rapor (hepsi bir arada, içindekiler). Tarih aralığı + hazır dönemler, filtreler URL'de; yazdır/PDF (yatay A4) ve Excel uyumlu CSV.
+   Kalan (yevmiye modülüyle): mizan, bilanço, resmi gelir tablosu, yevmiye defteri/defter-i kebir; karşılaştırmalı dönem; gerçek .xlsx/PDF.
 10. Ana Ekran ✅ (özet şeridi + modül kartları, örnek veri); grafikler sonra
 11. Ayarlar: firma bilgileri, kullanıcılar, mali dönem
 
