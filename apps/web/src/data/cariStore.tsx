@@ -8,7 +8,7 @@
  * API bağlandığında
  * aynı giriş tipleri (`@muhasebe/shared`) istek gövdesi olarak gönderilecek.
  */
-import { createContext, useContext, useMemo, useReducer, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useReducer, type ReactNode } from 'react';
 import {
   BANKA_ISLEM_ETIKET,
   BANKA_ISLEM_YON,
@@ -66,6 +66,7 @@ import { ORNEK_CARILER, ORNEK_CEKLER, ORNEK_HAREKETLER, POS_HESAPLARI } from './
 import { ORNEK_FATURALAR, PERAKENDE_CARI_HAREKETLERI, PERAKENDE_KASA_HAREKETLERI, PERAKENDE_STOK_HAREKETLERI } from './faturaData';
 import { ORNEK_KASALAR, ORNEK_KASA_HAREKETLERI } from './kasaData';
 import { ORNEK_STOKLAR, ORNEK_STOK_HAREKETLERI } from './stokData';
+import { veriOku, veriYaz } from './kalicilik';
 
 interface State {
   cariler: CariKart[];
@@ -202,8 +203,8 @@ function tekAyak(
 }
 
 /**
- * VITE_BOS_VERI=true ise uygulama örnek veriler olmadan, sıfırdan açılır (test/demo yayını).
- * Yalnızca varsayılan "Merkez Kasa" (bakiyesiz) kalır; cariler, banka hesapları, stok kartları ve tüm işlemler boştur.
+ * VITE_BOS_VERI=true ise (test/demo yayını) uygulama örnek veriler olmadan açılır ve girilen veriler tarayıcıda
+ * kalıcı saklanır. İlk açılışta yalnızca varsayılan "Merkez Kasa" (bakiyesiz) vardır.
  */
 export const BOS_VERI = import.meta.env.VITE_BOS_VERI === 'true';
 
@@ -234,7 +235,11 @@ const BOS_DURUM: State = {
 };
 
 function useCariStoreValue() {
-  const [state, dispatch] = useReducer(reducer, BOS_VERI ? BOS_DURUM : ORNEK_DURUM);
+  // Test/demo yayınında (VITE_BOS_VERI) veri tarayıcıda kalıcıdır: yenilemede ve yeni sürümde SIFIRLANMAZ (bkz. kalicilik.ts).
+  const [state, dispatch] = useReducer(reducer, undefined, () => (BOS_VERI ? veriOku(BOS_DURUM) : ORNEK_DURUM));
+  useEffect(() => {
+    if (BOS_VERI) veriYaz(state);
+  }, [state]);
 
   return useMemo(() => {
     const cariById = (id: string | undefined) => state.cariler.find((c) => c.id === id);

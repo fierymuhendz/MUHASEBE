@@ -107,6 +107,7 @@ Kayıt ekranı yoktur; kullanıcıları yönetici **Kullanıcılar** sayfasında
 `gh-pages` dalına yayınlar. İlk seferde bir kez **Settings → Pages → Source: Deploy from a branch → `gh-pages` / (root)**
 seçilmelidir. Adres: `https://<kullanıcı>.github.io/MUHASEBE/`.
 
-Demo modunda backend yoktur: kullanıcılar ve şifre değişiklikleri yalnızca o tarayıcının `localStorage`'ında tutulur
-(PBKDF2 özetli). Bu mod gerçek güvenlik sağlamaz; yalnızca arayüzü denemek içindir.
+Demo modunda backend yoktur: kullanıcılar (PBKDF2 özetli) ve girilen tüm kayıtlar o tarayıcının `localStorage`'ında
+tutulur. Veriler sayfa yenilemede ve yeni sürüm yayınlarında **sıfırlanmaz** (şema değişikliklerinde
+`apps/web/src/data/kalicilik.ts` ile taşınır). Bu mod gerçek güvenlik sağlamaz; yalnızca arayüzü denemek içindir.
 Geliştirme sırası için [docs/YOL_HARITASI.md](docs/YOL_HARITASI.md) dosyasına bakın.
