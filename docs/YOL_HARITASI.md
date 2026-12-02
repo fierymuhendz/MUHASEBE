@@ -15,11 +15,12 @@ Her adım ayrı bir PR olarak ilerler.
 3. Stok: ürün/hizmet listesi ve kartı, birimler, KDV oranları
 4. Faturalar: liste, satış/alış faturası formu (satırlar, KDV, iskonto, toplamlar), yazdırma görünümü
 5. Kasa & Banka: hesaplar, tahsilat/ödeme/virman işlemleri
-6. Hesap Planı: tekdüzen hesap planı ağacı
-7. Yevmiye Fişleri: fiş listesi, borç/alacak dengeli fiş girişi
-8. Raporlar: mizan, bilanço, gelir tablosu, KDV özeti
-9. Gösterge Paneli: özet kartlar ve grafikler
-10. Ayarlar: firma bilgileri, kullanıcılar, mali dönem
+6. Çek: alınan/verilen çekler, portföy, vade takibi, ciro
+7. Hesap Planı: tekdüzen hesap planı ağacı
+8. Yevmiye Fişleri: fiş listesi, borç/alacak dengeli fiş girişi
+9. Raporlar: mizan, bilanço, gelir tablosu, KDV özeti
+10. Ana Ekran ✅ (özet şeridi + modül kartları, örnek veri); grafikler sonra
+11. Ayarlar: firma bilgileri, kullanıcılar, mali dönem
 
 ## Aşama 2 · Arka plan (backend)
 1. Veritabanı: PostgreSQL + ORM (Prisma veya Drizzle), migration ve seed (tekdüzen hesap planı)

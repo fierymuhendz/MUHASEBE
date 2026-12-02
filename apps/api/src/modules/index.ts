@@ -8,6 +8,7 @@ export const MODULES = [
   { path: 'cari', name: 'Cari hesaplar' },
   { path: 'faturalar', name: 'Faturalar' },
   { path: 'kasa-banka', name: 'Kasa ve banka' },
+  { path: 'cek', name: 'Çekler' },
   { path: 'stok', name: 'Stok' },
   { path: 'hesap-plani', name: 'Hesap planı' },
   { path: 'yevmiye', name: 'Yevmiye fişleri' },
