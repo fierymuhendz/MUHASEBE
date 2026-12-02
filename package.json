@@ -1,0 +1,25 @@
+{
+  "name": "muhasebe",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Web tabanlı muhasebe programı (monorepo)",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm run build -w @muhasebe/shared && concurrently -n api,web -c blue,green \"npm run dev -w @muhasebe/api\" \"npm run dev -w @muhasebe/web\"",
+    "dev:web": "npm run dev -w @muhasebe/web",
+    "dev:api": "npm run dev -w @muhasebe/api",
+    "build": "npm run build --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "concurrently": "^10.1.0",
+    "typescript": "^5.9.3"
+  }
+}
