@@ -8,18 +8,18 @@ import { useCariStore } from '@/data/cariStore';
 
 const BANKALAR = ['Akbank', 'Garanti BBVA', 'Halkbank', 'ING', 'İş Bankası', 'QNB', 'Vakıfbank', 'Yapı Kredi', 'Ziraat Bankası', 'Denizbank', 'TEB', 'Kuveyt Türk'];
 
-/** Yeni banka hesabı. Açılış bakiyesi girilirse devir hareketi oluşur. */
-export function BankaHesapFormModal({ onClose, onSaved }: { onClose: () => void; onSaved: (hesap: BankaHesabi, mesaj: string) => void }) {
+/** Yeni banka hesabı ya da düzenleme (`duzenle`). Açılış bakiyesi girilirse devir hareketi oluşur. */
+export function BankaHesapFormModal({ duzenle, onClose, onSaved }: { duzenle?: BankaHesabi; onClose: () => void; onSaved: (hesap: BankaHesabi, mesaj: string) => void }) {
   const store = useCariStore();
-  const [kod, setKod] = useState(() => store.sonrakiBankaKod());
-  const [banka, setBanka] = useState('');
-  const [sube, setSube] = useState('');
-  const [hesapNo, setHesapNo] = useState('');
-  const [iban, setIban] = useState('TR');
-  const [aciklama, setAciklama] = useState('');
+  const [kod, setKod] = useState(() => duzenle?.kod ?? store.sonrakiBankaKod());
+  const [banka, setBanka] = useState(duzenle?.banka ?? '');
+  const [sube, setSube] = useState(duzenle?.sube ?? '');
+  const [hesapNo, setHesapNo] = useState(duzenle?.hesapNo ?? '');
+  const [iban, setIban] = useState(duzenle?.iban ?? 'TR');
+  const [aciklama, setAciklama] = useState(duzenle?.aciklama ?? '');
   const [acilis, setAcilis] = useState<number | null>(null);
   const [acilisTarihi, setAcilisTarihi] = useState(bugunISO());
-  const [varsayilan, setVarsayilan] = useState(false);
+  const [varsayilan, setVarsayilan] = useState(duzenle?.varsayilan ?? false);
   const [denendi, setDenendi] = useState(false);
   const [kayitHatasi, setKayitHatasi] = useState('');
 
@@ -31,6 +31,11 @@ export function BankaHesapFormModal({ onClose, onSaved }: { onClose: () => void;
     setKayitHatasi('');
     if (hata) return;
     try {
+      if (duzenle) {
+        const g = store.bankaHesabiGuncelle(duzenle.id, { kod: kod.trim(), banka, sube, hesapNo, iban, aciklama: aciklama.trim() || undefined, varsayilan });
+        onSaved(g, `${g.ad} hesabı güncellendi`);
+        return;
+      }
       const h = store.bankaHesabiKaydet({ kod: kod.trim(), banka, sube, hesapNo, iban, aciklama: aciklama.trim() || undefined, acilisBakiyesi: acilis ?? 0, acilisTarihi, varsayilan });
       onSaved(h, `${h.ad} hesabı eklendi${acilis ? ` · açılış ${formatMoney(acilis)}` : ''}`);
     } catch (e) {
@@ -42,7 +47,7 @@ export function BankaHesapFormModal({ onClose, onSaved }: { onClose: () => void;
     <Modal
       open
       onClose={onClose}
-      title="Yeni banka hesabı"
+      title={duzenle ? 'Banka hesabını düzenle' : 'Yeni banka hesabı'}
       subtitle="Vadesiz TL hesabı"
       icon={
         <span className="grid size-10 place-items-center rounded-xl bg-sky-50 text-sky-600">
@@ -55,7 +60,7 @@ export function BankaHesapFormModal({ onClose, onSaved }: { onClose: () => void;
           <Button variant="secondary" onClick={onClose}>
             Vazgeç
           </Button>
-          <Button onClick={kaydet}>Hesabı ekle</Button>
+          <Button onClick={kaydet}>{duzenle ? 'Değişiklikleri kaydet' : 'Hesabı ekle'}</Button>
         </>
       }
     >
@@ -99,14 +104,16 @@ export function BankaHesapFormModal({ onClose, onSaved }: { onClose: () => void;
             />
           )}
         </Field>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Açılış bakiyesi" hint="Boş bırakılabilir">
-            {(id) => <MoneyInput id={id} value={acilis} onChange={setAcilis} />}
-          </Field>
-          <Field label="Açılış tarihi">
-            {(id) => <input id={id} type="date" className={inputClass} value={acilisTarihi} onChange={(e) => setAcilisTarihi(e.target.value)} />}
-          </Field>
-        </div>
+        {!duzenle && (
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Açılış bakiyesi" hint="Boş bırakılabilir">
+              {(id) => <MoneyInput id={id} value={acilis} onChange={setAcilis} />}
+            </Field>
+            <Field label="Açılış tarihi">
+              {(id) => <input id={id} type="date" className={inputClass} value={acilisTarihi} onChange={(e) => setAcilisTarihi(e.target.value)} />}
+            </Field>
+          </div>
+        )}
         <Field label="Açıklama">
           {(id) => <input id={id} className={inputClass} value={aciklama} onChange={(e) => setAciklama(e.target.value)} />}
         </Field>

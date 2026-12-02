@@ -41,6 +41,8 @@ export interface SilmePlani {
   veri: SilinenVeri;
   /** Doluysa silme yapılamaz; nedeni kullanıcıya gösterilir. */
   engel?: string;
+  /** Bakiye dışı engel (ör. çek sonraki aşamada); düzenlemeyi de engeller. */
+  durumEngeli?: string;
 }
 
 const tarihTR = (iso: string) => {
@@ -53,7 +55,7 @@ const sayi = (n: number, tekil: string) => `${n} ${tekil}`;
 const benzersiz = (xs: (string | undefined)[]) => [...new Set(xs.filter((x): x is string => !!x))];
 
 /** Bir çek giriş/çıkış satırının bağlı olduğu çek (eski kayıtlarda bağlantı alanı yoksa tutar/cari/çek no ile bulunur). */
-function cekBul(state: State, h: CariHareket): Cek | undefined {
+export function cekBul(state: State, h: CariHareket): Cek | undefined {
   const giris = h.islemTuru === 'cek-giris';
   const bagli = state.cekler.find((c) => (giris ? c.girisIslemId : c.cikisIslemId) === h.islemId);
   if (bagli) return bagli;
@@ -208,8 +210,22 @@ function islemPlani(state: State, islemId: string, cekModulu = false): SilmePlan
   if (stokHareketleri.length)
     etkiler.push(`${sayi(stokHareketleri.length, 'stok hareketi')} · ${benzersiz(stokHareketleri.map((h) => state.stoklar.find((s) => s.id === h.stokId)?.ad)).join(', ')}`);
 
+  const durumEngeli = engel;
   engel ??= bakiyeEngeli(state, veri, -1);
-  return { tur: 'islem', modul, baslik, ozet: ozetParca.join(' · '), tutar, etkiler, veri, engel };
+  return { tur: 'islem', modul, baslik, ozet: ozetParca.join(' · '), tutar, etkiler, veri, engel, durumEngeli };
+}
+
+/**
+ * Çekin silme/düzenleme işlemi: son aşamadaki işlem (tahsil/ödenmişse kasa işlemi, ciro edilmişse ciro),
+ * aksi halde çeki oluşturan işlem (alınan çekte giriş, kendi çekimizde çıkış). cikis verilirse giriş/çıkış seçilir.
+ */
+export function cekIslemi(state: State, cek: Cek, cikis?: boolean): string | undefined {
+  if (cikis === undefined && (cek.durum === 'tahsil' || cek.durum === 'odendi')) {
+    const kasa = state.kasaHareketleri.find((h) => h.cekId === cek.id && (h.islemTuru === 'cek-tahsilat' || h.islemTuru === 'cek-odeme'));
+    if (kasa) return kasa.islemId;
+  }
+  const c = cikis ?? (cek.kendiCekimiz || cek.durum === 'ciro');
+  return state.hareketler.find((h) => (c ? h.islemTuru === 'cek-cikis' : h.islemTuru === 'cek-giris') && cekBul(state, h)?.id === cek.id)?.islemId;
 }
 
 /** Bir hedefin silinmesi halinde neyin silineceği (ve engel varsa nedeni). */
@@ -221,16 +237,10 @@ export function silmePlaniOlustur(state: State, hedef: SilmeHedefi): SilmePlani 
     case 'cek': {
       const cek = state.cekler.find((c) => c.id === hedef.id);
       if (!cek) return { tur: 'islem', modul: 'cek', baslik: 'Çek', ozet: '', etkiler: [], veri: {}, engel: 'Çek bulunamadı.' };
-      // Çek, son aşamasındaki işlem üzerinden silinir: tahsil/ödenmişse kasa işlemi, ciro edilmişse ciro,
-      // aksi halde çeki oluşturan işlem (alınan çekte giriş, kendi çekimizde çıkış).
-      if (hedef.cikis === undefined && (cek.durum === 'tahsil' || cek.durum === 'odendi')) {
-        const kasa = state.kasaHareketleri.find((h) => h.cekId === cek.id && (h.islemTuru === 'cek-tahsilat' || h.islemTuru === 'cek-odeme'));
-        if (kasa) return islemPlani(state, kasa.islemId, true);
-      }
-      const cikis = hedef.cikis ?? (cek.kendiCekimiz || cek.durum === 'ciro');
-      const satir = state.hareketler.find((h) => (cikis ? h.islemTuru === 'cek-cikis' : h.islemTuru === 'cek-giris') && cekBul(state, h)?.id === cek.id);
-      if (!satir) {
-        // Cari işlemi olmayan (eski/aktarılmış) çek: yalnızca çek kaydı silinir.
+      const islemId = cekIslemi(state, cek, hedef.cikis);
+      if (islemId) return islemPlani(state, islemId, true);
+      // Cari işlemi olmayan (eski/aktarılmış) çek: yalnızca çek kaydı silinir.
+      {
         const acik = cek.durum === 'portfoy' || cek.durum === 'verildi';
         return {
           tur: 'islem',
@@ -243,7 +253,6 @@ export function silmePlaniOlustur(state: State, hedef: SilmeHedefi): SilmePlani 
           engel: acik ? undefined : `Çek "${CEK_DURUM_ETIKET[cek.durum]}" durumunda; önce bu durumu oluşturan işlemi silin.`,
         };
       }
-      return islemPlani(state, satir.islemId, true);
     }
     case 'cari': {
       const c = state.cariler.find((x) => x.id === hedef.id);
@@ -338,4 +347,24 @@ export function geriYuklemeEngeli(state: State, k: SilinenKayit): string | undef
   for (const b of v.bankaHesaplari ?? []) if (state.bankaHesaplari.some((x) => x.kod === b.kod || x.iban === b.iban)) return `${b.kod} kodu ya da IBAN başka bir hesapta kullanılıyor.`;
   for (const s of v.stoklar ?? []) if (state.stoklar.some((x) => x.kod === s.kod)) return `${s.kod} kodu başka bir stok kartına verilmiş.`;
   return bakiyeEngeli(state, v, 1);
+}
+
+/** Düzenleme sonrası: etkilenen kasa/banka hesabı eksiye, stok kalanı sıfırın altına düşmüş mü? */
+export function sonBakiyeEngeli(state: State, ids: { kasa: Set<string>; banka: Set<string>; stok: Set<string> }): string | undefined {
+  for (const id of ids.kasa) {
+    const b = state.kasaHareketleri.reduce((t, h) => (h.kasaId === id ? t + h.giris - h.cikis : t), 0);
+    if (b < 0) return `${state.kasalar.find((k) => k.id === id)?.ad ?? 'Kasa'} eksi bakiyeye düşer (${formatMoney(b)}). Kasa eksi bakiye veremez.`;
+  }
+  for (const id of ids.banka) {
+    const b = state.bankaHareketleri.reduce((t, h) => (h.bankaHesapId === id ? t + h.giris - h.cikis : t), 0);
+    if (b < 0) return `${state.bankaHesaplari.find((x) => x.id === id)?.ad ?? 'Banka hesabı'} eksi bakiyeye düşer (${formatMoney(b)}). Vadesiz hesap eksi bakiye veremez.`;
+  }
+  for (const id of ids.stok) {
+    const k = state.stokHareketleri.reduce((t, h) => (h.stokId === id ? t + (STOK_HAREKET_YON[h.hareketTuru] === 'giris' ? h.miktar : -h.miktar) : t), 0);
+    if (k < -1e-9) {
+      const st = state.stoklar.find((x) => x.id === id);
+      return `${st?.ad ?? 'Stok'} kalanı sıfırın altına düşer (${formatMiktar(k)} ${st?.birim ?? ''}).`;
+    }
+  }
+  return undefined;
 }

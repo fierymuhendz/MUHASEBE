@@ -27,6 +27,8 @@ interface Props {
   belgeNoUret: (tarih: string) => string;
   /** Kayıt; hata fırlatırsa mesaj formda gösterilir. */
   kaydet: (d: AcilisFisiDegeri) => void;
+  /** Düzenleme: mevcut fişin değerleri. */
+  duzenle?: AcilisFisiDegeri;
   onClose: () => void;
 }
 
@@ -34,13 +36,13 @@ interface Props {
  * Açılış fişi formu (kasa, banka hesabı, cari kart). Fiş yalnızca yazıldığı hesabın açılış/devir
  * bakiyesine işlenir; karşı hesaba (kasa/banka/cari) ya da gelir-gider/nakit akışına yansımaz.
  */
-export function AcilisFisiModal({ hesap, mevcutBakiye, bakiyeGoster, yonlu, belgeNoUret, kaydet, onClose }: Props) {
-  const [tarih, setTarih] = useState(bugunISO());
-  const [belgeNo, setBelgeNo] = useState(() => belgeNoUret(bugunISO()));
-  const [belgeNoElle, setBelgeNoElle] = useState(false);
-  const [tutar, setTutar] = useState<number | null>(null);
-  const [yon, setYon] = useState<'borc' | 'alacak'>('borc');
-  const [aciklama, setAciklama] = useState('');
+export function AcilisFisiModal({ hesap, mevcutBakiye, bakiyeGoster, yonlu, belgeNoUret, kaydet, duzenle, onClose }: Props) {
+  const [tarih, setTarih] = useState(duzenle?.tarih ?? bugunISO());
+  const [belgeNo, setBelgeNo] = useState(() => duzenle?.belgeNo ?? belgeNoUret(bugunISO()));
+  const [belgeNoElle, setBelgeNoElle] = useState(!!duzenle);
+  const [tutar, setTutar] = useState<number | null>(duzenle?.tutar ?? null);
+  const [yon, setYon] = useState<'borc' | 'alacak'>(duzenle?.yon ?? 'borc');
+  const [aciklama, setAciklama] = useState(duzenle?.aciklama ?? '');
   const [denendi, setDenendi] = useState(false);
   const [kayitHatasi, setKayitHatasi] = useState('');
 
@@ -70,7 +72,7 @@ export function AcilisFisiModal({ hesap, mevcutBakiye, bakiyeGoster, yonlu, belg
     <Modal
       open
       onClose={onClose}
-      title="Açılış Fişi"
+      title={duzenle ? 'Açılış Fişi · düzenle' : 'Açılış Fişi'}
       subtitle={hesap}
       icon={
         <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-600">
@@ -82,7 +84,7 @@ export function AcilisFisiModal({ hesap, mevcutBakiye, bakiyeGoster, yonlu, belg
           <Button variant="secondary" onClick={onClose}>
             Vazgeç
           </Button>
-          <Button onClick={gonder}>Fişi kaydet</Button>
+          <Button onClick={gonder}>{duzenle ? 'Değişiklikleri kaydet' : 'Fişi kaydet'}</Button>
         </>
       }
     >

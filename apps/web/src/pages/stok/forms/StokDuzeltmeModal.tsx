@@ -15,15 +15,26 @@ const TURLER: { tur: Tur; aciklama: string }[] = [
 ];
 
 /** Stok düzeltme fişi: sayım fazlası, fire / sayım eksiği veya açılış girişi. */
-export function StokDuzeltmeModal({ stok, onClose, onSaved }: { stok: StokKart; onClose: () => void; onSaved: (m: string) => void }) {
+export function StokDuzeltmeModal({
+  stok,
+  duzenle,
+  onClose,
+  onSaved,
+}: {
+  stok: StokKart;
+  /** Düzenleme: mevcut fişin değerleri. */
+  duzenle?: { tur: Tur; tarih: string; belgeNo: string; miktar: number; birimMaliyet: number; aciklama: string };
+  onClose: () => void;
+  onSaved: (m: string) => void;
+}) {
   const store = useCariStore();
   const ozet = store.stokHesabi(stok.id).ozet;
-  const [tur, setTur] = useState<Tur>('fire');
-  const [tarih, setTarih] = useState(bugunISO());
-  const [belgeNo, setBelgeNo] = useState(() => store.sonrakiStokBelgeNo());
-  const [miktar, setMiktar] = useState('');
-  const [maliyet, setMaliyet] = useState<number | null>(ozet.ortalamaMaliyet || stok.alisFiyati);
-  const [aciklama, setAciklama] = useState('');
+  const [tur, setTur] = useState<Tur>(duzenle?.tur ?? 'fire');
+  const [tarih, setTarih] = useState(duzenle?.tarih ?? bugunISO());
+  const [belgeNo, setBelgeNo] = useState(() => duzenle?.belgeNo ?? store.sonrakiStokBelgeNo());
+  const [miktar, setMiktar] = useState(duzenle ? String(duzenle.miktar).replace('.', ',') : '');
+  const [maliyet, setMaliyet] = useState<number | null>(duzenle?.tur === 'devir' ? duzenle.birimMaliyet : ozet.ortalamaMaliyet || stok.alisFiyati);
+  const [aciklama, setAciklama] = useState(duzenle?.aciklama ?? '');
   const [hata, setHata] = useState('');
 
   const m = parseMiktar(miktar);
@@ -35,7 +46,7 @@ export function StokDuzeltmeModal({ stok, onClose, onSaved }: { stok: StokKart; 
     try {
       if (!belgeNo.trim()) throw new Error('Belge no zorunlu.');
       store.stokDuzeltmeKaydet({ stokId: stok.id, tur, tarih, belgeNo: belgeNo.trim(), miktar: m, birimMaliyet: tur === 'devir' ? (maliyet ?? 0) : undefined, aciklama: aciklama.trim() || STOK_HAREKET_ETIKET[tur] });
-      onSaved(`${STOK_HAREKET_ETIKET[tur]} kaydedildi · ${formatMiktar(m)} ${stok.birim}`);
+      onSaved(`${STOK_HAREKET_ETIKET[tur]} ${duzenle ? 'güncellendi' : 'kaydedildi'} · ${formatMiktar(m)} ${stok.birim}`);
     } catch (e) {
       setHata((e as Error).message);
     }
@@ -45,7 +56,7 @@ export function StokDuzeltmeModal({ stok, onClose, onSaved }: { stok: StokKart; 
     <Modal
       open
       onClose={onClose}
-      title="Stok düzeltme"
+      title={duzenle ? 'Stok düzeltme · düzenle' : 'Stok düzeltme'}
       subtitle={`${stok.kod} · ${stok.ad}`}
       icon={
         <span className="grid size-10 place-items-center rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 text-white">
@@ -58,7 +69,7 @@ export function StokDuzeltmeModal({ stok, onClose, onSaved }: { stok: StokKart; 
           <Button variant="secondary" onClick={onClose}>
             Vazgeç
           </Button>
-          <Button onClick={kaydet}>Kaydet</Button>
+          <Button onClick={kaydet}>{duzenle ? 'Değişiklikleri kaydet' : 'Kaydet'}</Button>
         </>
       }
     >

@@ -13,14 +13,20 @@ import { type IslemFormProps } from './ortak';
  * Kural: borç dekontunda bu kart BORÇ, seçilen karşı kart ALACAK yazılır;
  * alacak dekontunda tersi. Karşı kart seçilmeden ekran kapatılıp kaydedilemez.
  */
-export function DekontModal({ tur, cari, onClose, onSaved }: IslemFormProps & { tur: 'borc-dekontu' | 'alacak-dekontu' }) {
+export function DekontModal({
+  tur,
+  cari,
+  duzenle,
+  onClose,
+  onSaved,
+}: IslemFormProps & { tur: 'borc-dekontu' | 'alacak-dekontu'; duzenle?: { tarih: string; belgeNo: string; tutar: number; aciklama: string; karsiCariId: string } }) {
   const store = useCariStore();
   const [adim, setAdim] = useState<1 | 2>(1);
-  const [tarih, setTarih] = useState(bugunISO());
-  const [belgeNo, setBelgeNo] = useState(() => store.sonrakiBelgeNo(tur));
-  const [tutar, setTutar] = useState<number | null>(null);
-  const [aciklama, setAciklama] = useState('');
-  const [karsiId, setKarsiId] = useState<string | null>(null);
+  const [tarih, setTarih] = useState(duzenle?.tarih ?? bugunISO());
+  const [belgeNo, setBelgeNo] = useState(() => duzenle?.belgeNo ?? store.sonrakiBelgeNo(tur));
+  const [tutar, setTutar] = useState<number | null>(duzenle?.tutar ?? null);
+  const [aciklama, setAciklama] = useState(duzenle?.aciklama ?? '');
+  const [karsiId, setKarsiId] = useState<string | null>(duzenle?.karsiCariId ?? null);
   const [denendi, setDenendi] = useState(false);
   const [cikisUyarisi, setCikisUyarisi] = useState(false);
 
@@ -37,7 +43,7 @@ export function DekontModal({ tur, cari, onClose, onSaved }: IslemFormProps & { 
   function kaydet() {
     if (!karsiId || !tutar) return;
     store.dekontKaydet({ tur, cariId: cari.id, karsiCariId: karsiId, tarih, belgeNo: belgeNo.trim(), tutar, aciklama: aciklama.trim() });
-    onSaved(`${CARI_ISLEM_ETIKET[tur]} kaydedildi · karşı kart: ${karsi ? cariAdi(karsi) : ''}`);
+    onSaved(`${CARI_ISLEM_ETIKET[tur]} ${duzenle ? 'güncellendi' : 'kaydedildi'} · karşı kart: ${karsi ? cariAdi(karsi) : ''}`);
   }
 
   /** Karşı kart seçilmeden çıkılmak istenirse uyar. */
@@ -57,7 +63,7 @@ export function DekontModal({ tur, cari, onClose, onSaved }: IslemFormProps & { 
       open
       onClose={kapatIstegi}
       size="lg"
-      title={CARI_ISLEM_ETIKET[tur]}
+      title={duzenle ? `${CARI_ISLEM_ETIKET[tur]} · düzenle` : CARI_ISLEM_ETIKET[tur]}
       subtitle={`${cariAdi(cari)} · ${cari.kod}`}
       icon={<IslemSimge tur={tur} className="size-10" />}
       footer={
@@ -74,7 +80,7 @@ export function DekontModal({ tur, cari, onClose, onSaved }: IslemFormProps & { 
               Geri
             </Button>
             <Button onClick={kaydet} disabled={!karsiId}>
-              Dekontu kaydet
+              {duzenle ? 'Değişiklikleri kaydet' : 'Dekontu kaydet'}
             </Button>
           </>
         )
