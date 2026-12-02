@@ -11,7 +11,8 @@ import { formatMoney, type SilmeHedefi } from '@muhasebe/shared';
 import { useCariStore } from '@/data/cariStore';
 import { useAuth } from '@/auth/AuthContext';
 import { Modal } from '@/components/Modal';
-import { Button, Field, inputClass } from '@/components/form';
+import { Button, Field, bugunISO, inputClass } from '@/components/form';
+import { OdemeIsaretModal } from '@/components/vade/OdemeIsaretModal';
 import { CheckIcon, ChevronRightIcon, EyeIcon, PaperclipIcon, PencilIcon, PlusIcon, TrashIcon } from '@/components/icons';
 import { BelgePenceresi, type BelgeKipi } from '@/components/belge/BelgePenceresi';
 import { DuzenlePenceresi, type Ekran } from './DuzenlePenceresi';
@@ -32,6 +33,8 @@ interface SilmeCtx {
   duzenlemeyiAc(h: SilmeHedefi, secenek?: SilmeSecenek): void;
   /** İşlemin belge penceresini açar (ekle / görüntüle / sil). */
   belgeleriAc(islemId: string, kip?: BelgeKipi): void;
+  /** Vade takibi: faturanın "Ödendi işaretle" penceresini açar (yalnızca takip işareti). */
+  odemeyiAc(faturaId: string): void;
 }
 
 const Ctx = createContext<SilmeCtx | null>(null);
@@ -56,6 +59,7 @@ export function SilmeProvider({ children }: { children: ReactNode }) {
   const [duzenle, setDuzenle] = useState<Acik | null>(null);
   const [mesaj, setMesaj] = useState<string | null>(null);
   const [belge, setBelge] = useState<{ islemId: string; kip: BelgeKipi } | null>(null);
+  const [odeme, setOdeme] = useState<string | null>(null);
   const { pathname } = useLocation();
   const ekran: Ekran = (['cari', 'kasa', 'banka', 'stok', 'cek'] as const).find((e) => pathname.startsWith(`/${e}`)) ?? (pathname.startsWith('/faturalar') ? 'fatura' : 'diger');
   useEffect(() => {
@@ -127,7 +131,11 @@ export function SilmeProvider({ children }: { children: ReactNode }) {
     setMenu(null);
     setBelge({ islemId, kip });
   }, []);
-  const deger = useMemo(() => ({ hedef, silmeyiAc, duzenlemeyiAc, belgeleriAc }), [hedef, silmeyiAc, duzenlemeyiAc, belgeleriAc]);
+  const odemeyiAc = useCallback((faturaId: string) => {
+    setMenu(null);
+    setOdeme(faturaId);
+  }, []);
+  const deger = useMemo(() => ({ hedef, silmeyiAc, duzenlemeyiAc, belgeleriAc, odemeyiAc }), [hedef, silmeyiAc, duzenlemeyiAc, belgeleriAc, odemeyiAc]);
 
   return (
     <Ctx.Provider value={deger}>
@@ -139,8 +147,10 @@ export function SilmeProvider({ children }: { children: ReactNode }) {
           onSil={() => silmeyiAc(menu.hedef, menu.secenek)}
           onDuzenle={() => duzenlemeyiAc(menu.hedef, menu.secenek)}
           onBelge={belgeleriAc}
+          onOdeme={odemeyiAc}
         />
       )}
+      {odeme && <OdemeIsaretModal key={odeme} faturaId={odeme} onClose={() => setOdeme(null)} onMesaj={setMesaj} />}
       {belge && <BelgePenceresi key={`${belge.islemId}-${belge.kip}`} {...belge} onKapat={() => setBelge(null)} onMesaj={setMesaj} />}
       {duzenle && (
         <DuzenlePenceresi
@@ -188,13 +198,19 @@ function BaglamMenusu({
   onSil,
   onDuzenle,
   onBelge,
-}: Acik & { x: number; y: number; onKapat: () => void; onSil: () => void; onDuzenle: () => void; onBelge: (islemId: string, kip: BelgeKipi) => void }) {
+  onOdeme,
+}: Acik & { x: number; y: number; onKapat: () => void; onSil: () => void; onDuzenle: () => void; onBelge: (islemId: string, kip: BelgeKipi) => void; onOdeme: (faturaId: string) => void }) {
   const store = useCariStore();
   const ref = useRef<HTMLDivElement>(null);
   const [konum, setKonum] = useState({ left: x, top: y });
   const plan = store.silmePlani(hedef);
   const islemId = store.hedefIslemId(hedef);
   const belgeSayisi = islemId ? store.belgelerOf(islemId).length : 0;
+  // Vade takibindeki (vadeli / açık hesap) faturalarda "Ödendi işaretle".
+  const takip = islemId ? (() => {
+    const f = store.faturaOfIslem(islemId);
+    return f ? store.faturaTakibi(f.id, bugunISO()) : undefined;
+  })() : undefined;
   const [belgeAcik, setBelgeAcik] = useState(false);
   // Geniş ekranda alt menü yana açılır (sığmazsa sola); dar ekranda menünün içinde aşağı açılır.
   const yana = typeof window !== 'undefined' && window.innerWidth >= 560;
@@ -251,6 +267,13 @@ function BaglamMenusu({
         <PencilIcon className="size-4" />
         Düzenle…
       </button>
+      {takip && (
+        <button type="button" role="menuitem" onClick={() => onOdeme(takip.fatura.id)} className="flex w-full items-center gap-2 px-3 py-2.5 text-left font-medium text-emerald-700 hover:bg-emerald-50">
+          <CheckIcon className="size-4" />
+          <span className="flex-1">{takip.kalan > 0 ? (takip.yon === 'tahsil' ? 'Tahsil edildi işaretle…' : 'Ödendi işaretle…') : 'Ödeme işaretleri…'}</span>
+          {takip.odenen > 0 && takip.kalan > 0 && <span className="text-[11px] font-normal text-slate-400 tabular-nums">kalan {formatMoney(takip.kalan)}</span>}
+        </button>
+      )}
       {islemId && (
         <div className="relative" onMouseEnter={() => yana && setBelgeAcik(true)} onMouseLeave={() => yana && setBelgeAcik(false)}>
           <button

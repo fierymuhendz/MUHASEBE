@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { CARI_ISLEM_ETIKET, FATURA_TARAF, FATURA_TURLERI, formatMoney, type Fatura, type FaturaTuru } from '@muhasebe/shared';
+import { CARI_ISLEM_ETIKET, FATURA_TARAF, FATURA_TURLERI, faturaOdemeTipi, formatMoney, type Fatura, type FaturaTuru } from '@muhasebe/shared';
 import { PageHeader } from '@/components/PageHeader';
 import { Button, formatTarih, inputClass } from '@/components/form';
 import { ArrowDownLeftIcon, ArrowUpRightIcon, CloseIcon, InvoiceIcon, PercentIcon, PlusIcon, SearchIcon, SortIcon } from '@/components/icons';
@@ -310,7 +310,7 @@ function FaturaSatiri({ f, onClick }: { f: Fatura; onClick: () => void }) {
         <p className="truncate text-[11px] text-slate-400">{t.alt}</p>
       </td>
       <td className="hidden px-3 py-2.5 whitespace-nowrap text-slate-600 lg:table-cell">
-        {f.vadeTarihi ? <span className="tabular-nums">{formatTarih(f.vadeTarihi)}</span> : faturaOdemeEtiketi(f)}
+        {faturaOdemeTipi(f) === 'vadeli' ? <span className="tabular-nums">{formatTarih(f.vadeTarihi)}</span> : faturaOdemeEtiketi(f)}
       </td>
       <td className="hidden px-3 py-2.5 text-right whitespace-nowrap text-slate-500 tabular-nums lg:table-cell">{mustahsil ? '—' : formatMoney(f.toplam.kdvToplam)}</td>
       <td className="py-2.5 pr-4 text-right whitespace-nowrap">

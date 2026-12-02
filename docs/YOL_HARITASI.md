@@ -25,6 +25,9 @@ Her adım ayrı bir PR olarak ilerler.
    Sayfadan yeni fatura (cari formda seçilir), fatura detayı (`/faturalar/:id`: satırlar, KDV dağılımı, oluşan cari/kasa/stok kayıtları, iadeler), yazdırma.
    Perakende: cari isteğe bağlı (alıcı adı/TCKN), peşinde tutar kasaya giriş (iadede çıkış), açık hesapta cari zorunlu.
    Kalan: fatura düzeltme/iptal, iade faturasının satırlarını asıl faturadan getirme, e-Fatura/e-Arşiv.
+   Vade takibi ✅ (örnek veri): satış/alış faturalarında ödeme şekli (peşin / vadeli + vade tarihi / açık hesap); Cari → Vade takibi
+   (`/cari/vade-takibi`): vadesi gelenler (gecikme günü), vadesi gelmeyenler, açık hesap; tahsil edilecek / ödenecek ayrı, cari filtresi.
+   Sağ tık → Ödendi işaretle (yalnızca takip işareti, hareket yok; kısmi ödeme, geri alma); iade faturası asıl faturanın kalanından düşer.
 5. Kasa ✅ (örnek veri): varsayılan tek kasa + yeni kasa ekleme (açılış bakiyesi), kasa defteri (yürüyen bakiye, devreden, tarih/tür/arama filtresi);
    işlemler: cari tahsilat/ödeme (cari ekstresine de yazılır, carideki nakit fiş de kasaya düşer), bankaya yatırılan/bankadan çekilen (örnek banka hesapları),
    çek tahsilatı (portföydeki alınan çek → tahsil) ve çek ödemesi (verilen kendi çekimiz → ödendi). Kasa eksi bakiye veremez.

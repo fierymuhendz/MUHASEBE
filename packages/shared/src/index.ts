@@ -7,3 +7,4 @@ export * from './stok.js';
 export * from './auth.js';
 export * from './silme.js';
 export * from './belge.js';
+export * from './vade.js';

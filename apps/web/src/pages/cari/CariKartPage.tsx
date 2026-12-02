@@ -8,9 +8,11 @@ import {
   formatMoney,
   type CariIslemTuru,
   type FaturaTuru,
+  VADE_DURUM_ETIKET,
+  type VadeDurumu,
 } from '@muhasebe/shared';
 import { AcilisFisiModal } from '@/components/AcilisFisiModal';
-import { Button, formatTarih } from '@/components/form';
+import { Button, bugunISO, formatTarih } from '@/components/form';
 import { ArrowLeftIcon, BankIcon, ChequeIcon, CheckIcon, InvoiceIcon, MailIcon, MapPinIcon, PencilIcon, PhoneIcon, SwapIcon, CashIcon } from '@/components/icons';
 import { BelgeIsareti, SilDugmesi, useSilme } from '@/components/silme/SilmeProvider';
 import { useCariStore } from '@/data/cariStore';
@@ -157,6 +159,8 @@ export function CariKartPage() {
           </div>
         </div>
       </section>
+
+      <CariVadeOzeti cariId={cari.id} />
 
       {/* Yeni işlem */}
       <section aria-label="Yeni işlem" className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
@@ -456,5 +460,39 @@ function BelgeNo({ islemId, belgeNo }: { islemId: string; belgeNo: string }) {
       </Link>
       <BelgeIsareti islemId={islemId} className="ml-1" />
     </p>
+  );
+}
+
+/** Cari kartında vade takibi özeti (ödenmemiş vadeli / açık hesap faturalar); Vade takibi listesine bağlar. */
+function CariVadeOzeti({ cariId }: { cariId: string }) {
+  const store = useCariStore();
+  const list = useMemo(() => store.faturaTakip(bugunISO()).filter((t) => t.fatura.cariId === cariId), [store, cariId]);
+  if (!list.length) return null;
+  const parca = (durum: VadeDurumu, liste: string, renk: string) => {
+    const l = list.filter((t) => t.durum === durum);
+    if (!l.length) return null;
+    const tahsil = l.filter((t) => t.yon === 'tahsil').reduce((a, t) => a + t.kalan, 0);
+    const odeme = l.filter((t) => t.yon === 'odeme').reduce((a, t) => a + t.kalan, 0);
+    return (
+      <Link
+        to={`/cari/vade-takibi?liste=${liste}${tahsil || !odeme ? '' : '&yon=odeme'}&cari=${cariId}`}
+        className="flex min-w-0 flex-1 items-center gap-2 rounded-xl px-3 py-2 text-sm hover:bg-slate-50"
+      >
+        <span className={`size-2 shrink-0 rounded-full ${renk}`} />
+        <span className="font-medium text-slate-700">{VADE_DURUM_ETIKET[durum]}</span>
+        <span className="text-xs text-slate-400">({l.length})</span>
+        <span className="ml-auto text-right text-xs tabular-nums">
+          {tahsil > 0 && <span className="block font-semibold text-emerald-700">{formatMoney(tahsil)} tahsil</span>}
+          {odeme > 0 && <span className="block font-semibold text-rose-700">{formatMoney(odeme)} ödenecek</span>}
+        </span>
+      </Link>
+    );
+  };
+  return (
+    <section aria-label="Vade takibi" className="mt-5 flex flex-col gap-1 rounded-2xl border border-slate-200/80 bg-white p-2 shadow-sm sm:flex-row">
+      {parca('vadesi-gelen', 'gelen', 'bg-rose-500')}
+      {parca('vadesi-gelmeyen', 'gelmeyen', 'bg-amber-500')}
+      {parca('acik-hesap', 'acik', 'bg-brand-500')}
+    </section>
   );
 }

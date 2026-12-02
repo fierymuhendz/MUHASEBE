@@ -8,6 +8,7 @@ import {
   faturaSatirHesapla,
   formatMiktar,
   formatMoney,
+  faturaOdemeTipi,
 } from '@muhasebe/shared';
 import { Button, formatTarih } from '@/components/form';
 import { ArrowLeftIcon, BoxIcon, CashIcon, CheckIcon, InvoiceIcon, PrinterIcon, UsersIcon } from '@/components/icons';
@@ -88,7 +89,7 @@ export function FaturaDetayPage() {
               <p className="mt-1 text-sm text-slate-500">{f.aciklama}</p>
               <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:flex sm:flex-wrap">
                 <Bilgi l="Tarih" v={formatTarih(f.tarih)} />
-                <Bilgi l={perakende ? 'Ödeme' : 'Vade'} v={f.vadeTarihi ? formatTarih(f.vadeTarihi) : faturaOdemeEtiketi(f)} />
+                <Bilgi l="Ödeme" v={faturaOdemeTipi(f) === 'vadeli' ? `Vadeli · ${formatTarih(f.vadeTarihi)}` : faturaOdemeEtiketi(f)} />
                 {kasa && <Bilgi l="Kasa" v={kasa.ad} />}
                 {f.iadeFaturaNo && (
                   <Bilgi

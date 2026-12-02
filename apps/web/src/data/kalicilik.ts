@@ -7,7 +7,7 @@
  */
 
 /** Saklanan verinin şema sürümü. Şema değişince artırın ve TASIMALAR'a adım ekleyin. */
-export const SURUM = 1;
+export const SURUM = 2;
 const ANAHTAR = 'muhasebe.demo.veri';
 
 interface Kayit<T> {
@@ -22,7 +22,24 @@ type Tasima = (veri: Record<string, unknown>) => Record<string, unknown>;
  * TASIMALAR[n]: sürüm n verisini sürüm n+1'e çevirir.
  * Örnek: `2: (v) => ({ ...v, cariler: (v.cariler as any[]).map((c) => ({ ...c, yeniAlan: '' })) })`
  */
-const TASIMALAR: Record<number, Tasima> = {};
+const TASIMALAR: Record<number, Tasima> = {
+  /**
+   * 1 → 2 (vade takibi): faturalara ödeme şekli eklendi. Mevcut faturalar AÇIK HESAP sayılır;
+   * yalnızca kasaya peşin yazılmış perakende faturalar peşindir. İade faturalarında ödeme şekli yoktur.
+   * Ödeme işaretleri (`faturaOdemeleri`) yeni dizi alanıdır, boş başlar.
+   */
+  2: (v) => ({
+    ...v,
+    faturalar: Array.isArray(v.faturalar)
+      ? (v.faturalar as Record<string, unknown>[]).map((f) => {
+          if (f.odemeTipi !== undefined) return f;
+          const tur = String(f.tur ?? '');
+          if (tur.includes('iade')) return f;
+          return { ...f, odemeTipi: tur.startsWith('perakende') && f.kasaId ? 'pesin' : 'acik-hesap' };
+        })
+      : v.faturalar,
+  }),
+};
 
 /**
  * Saklı veriyi okur, gerekirse taşır ve `varsayilan` ile birleştirir (yeni alanlar varsayılandan gelir).
