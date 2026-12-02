@@ -17,3 +17,69 @@ body,
 body {
   @apply bg-slate-50 text-slate-800 antialiased;
 }
+
+/* ---- Giriş ekranı animasyonları ---- */
+@keyframes login-blob {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1);
+  }
+  50% {
+    transform: translate(30px, -20px) scale(1.08);
+  }
+}
+@keyframes login-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+@keyframes login-bar {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+@keyframes login-enter {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.login-blob {
+  animation: login-blob 14s ease-in-out infinite;
+}
+.login-blob--slow {
+  animation-duration: 20s;
+  animation-direction: reverse;
+}
+.login-float {
+  animation: login-float 7s ease-in-out infinite;
+}
+.login-float--delay {
+  animation-delay: -3.5s;
+}
+.login-bar {
+  transform-origin: bottom;
+  animation: login-bar 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.login-enter {
+  animation: login-enter 0.5s ease-out both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .login-blob,
+  .login-float,
+  .login-bar,
+  .login-enter {
+    animation: none;
+  }
+}
