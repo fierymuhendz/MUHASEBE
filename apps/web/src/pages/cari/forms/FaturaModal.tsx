@@ -12,7 +12,9 @@ import {
   faturaSatirHesapla,
   faturaIadeMi,
   faturaPerakendeMi,
+  faturaOdemeTipi,
   formatMoney,
+  type FaturaOdemeTipi,
   type CariKart,
   type Fatura,
   type FaturaSatiri,
@@ -67,7 +69,6 @@ const STOPAJ_ORANLARI = [
 
 const IADE = faturaIadeMi;
 
-type Tahsilat = 'pesin' | 'acik';
 
 interface Props {
   tur: FaturaTuru;
@@ -92,12 +93,17 @@ export function FaturaModal({ tur: ilkTur, cari: sabitCari, duzenle, onClose, on
   const [cariId, setCariId] = useState<string | null>(sabitCari?.id ?? duzenle?.cariId ?? null);
   const cari = sabitCari ?? store.cariById(cariId ?? undefined);
   const [cariSecAcik, setCariSecAcik] = useState(!sabitCari && !duzenle && !faturaPerakendeMi(ilkTur));
-  const [tahsilat, setTahsilat] = useState<Tahsilat>(duzenle && faturaPerakendeMi(duzenle.tur) && !duzenle.kasaId ? 'acik' : 'pesin');
+  // Ödeme şekli (vade takibi): peşin / vadeli / açık hesap. Perakendede peşin = kasaya yazılır.
+  const [odemeTipi, setOdemeTipi] = useState<FaturaOdemeTipi>(() =>
+    duzenle ? (faturaOdemeTipi(duzenle) ?? (faturaPerakendeMi(duzenle.tur) ? 'acik-hesap' : 'pesin')) : faturaPerakendeMi(ilkTur) ? 'pesin' : sabitCari?.vadeGun ? 'vadeli' : 'acik-hesap',
+  );
   const aktifKasalar = store.kasalar.filter((k) => k.aktif);
   const [kasaId, setKasaId] = useState(duzenle?.kasaId ?? store.varsayilanKasa?.id ?? '');
   const [musteriAdi, setMusteriAdi] = useState(duzenle?.musteriAdi ?? '');
   const [musteriVergiNo, setMusteriVergiNo] = useState(duzenle?.musteriVergiNo ?? '');
-  const pesin = perakende && tahsilat === 'pesin';
+  const pesin = perakende && odemeTipi === 'pesin';
+  /** Ödeme şekli seçimi: iade faturalarında yok (perakende iadede yalnızca peşin / açık hesap). */
+  const odemeSecimi = !IADE(tur) || perakende;
   const [tarih, setTarih] = useState(duzenle?.tarih ?? bugunISO());
   const [vadeTarihi, setVadeTarihi] = useState(duzenle?.vadeTarihi ?? gunEkle(duzenle?.tarih ?? bugunISO(), sabitCari?.vadeGun ?? 0));
   const [kayitHatasi, setKayitHatasi] = useState('');
@@ -163,6 +169,10 @@ export function FaturaModal({ tur: ilkTur, cari: sabitCari, duzenle, onClose, on
         ? 'Açık hesap (veresiye) satışta cari kart seçin.'
         : pesin && !kasaId
           ? 'Tahsilatın yazılacağı kasayı seçin.'
+          : odemeTipi === 'vadeli' && !IADE(tur) && !vadeTarihi
+            ? 'Vadeli faturada vade tarihini girin.'
+            : odemeTipi === 'vadeli' && !IADE(tur) && vadeTarihi < tarih
+              ? 'Vade tarihi fatura tarihinden önce olamaz.'
           : gecerliSatirlar.length === 0
             ? 'En az bir satırda açıklama, miktar ve birim fiyat girin.'
             : gecerliSatirlar.length !== girisSatirlari.length
@@ -175,6 +185,8 @@ export function FaturaModal({ tur: ilkTur, cari: sabitCari, duzenle, onClose, on
 
   function turDegistir(t: FaturaTuru) {
     setTur(t);
+    if (faturaIadeMi(t) && odemeTipi === 'vadeli') setOdemeTipi('acik-hesap');
+    if (faturaPerakendeMi(t) !== perakende) setOdemeTipi(faturaPerakendeMi(t) ? 'pesin' : 'acik-hesap');
     if (!belgeNoElle) setBelgeNo(store.sonrakiBelgeNo(t));
     if (faturaPerakendeMi(t) !== perakende && !sabitCari && !cari) setCariSecAcik(!faturaPerakendeMi(t));
     if (t === 'mustahsil-makbuzu') setSatirlar((ss) => ss.map((s) => ({ ...s, kdvOrani: 0 })));
@@ -225,7 +237,8 @@ export function FaturaModal({ tur: ilkTur, cari: sabitCari, duzenle, onClose, on
         musteriVergiNo: perakende && !cari ? musteriVergiNo.trim() || undefined : undefined,
         kasaId: pesin ? kasaId : undefined,
         tarih,
-        vadeTarihi: IADE(tur) || pesin ? undefined : vadeTarihi,
+        odemeTipi: IADE(tur) ? undefined : odemeTipi,
+        vadeTarihi: !IADE(tur) && odemeTipi === 'vadeli' ? vadeTarihi : undefined,
         belgeNo: belgeNo.trim(),
         iadeFaturaNo: IADE(tur) ? iadeFaturaNo.trim() || undefined : undefined,
         satirlar: girisSatirlari,
@@ -343,18 +356,19 @@ export function FaturaModal({ tur: ilkTur, cari: sabitCari, duzenle, onClose, on
           </section>
         )}
 
-        {/* Perakende: tahsilat şekli */}
-        {perakende && (
+        {/* Ödeme şekli: peşin / vadeli / açık hesap (vade takibi) */}
+        {odemeSecimi && (
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label={tur === 'perakende-satis-iade-faturasi' ? 'İade ödemesi' : 'Tahsilat'}>
+            <Field label={tur === 'perakende-satis-iade-faturasi' ? 'İade ödemesi' : 'Ödeme şekli'}>
               {() => (
-                <Segment<Tahsilat>
-                  label="Tahsilat şekli"
-                  value={tahsilat}
-                  onChange={setTahsilat}
+                <Segment<FaturaOdemeTipi>
+                  label="Ödeme şekli"
+                  value={odemeTipi}
+                  onChange={setOdemeTipi}
                   options={[
-                    { value: 'pesin', label: 'Peşin (kasa)' },
-                    { value: 'acik', label: 'Açık hesap' },
+                    { value: 'pesin', label: perakende ? 'Peşin (kasa)' : 'Peşin' },
+                    ...(IADE(tur) ? [] : [{ value: 'vadeli' as const, label: 'Vadeli' }]),
+                    { value: 'acik-hesap', label: 'Açık hesap' },
                   ]}
                 />
               )}
@@ -372,8 +386,14 @@ export function FaturaModal({ tur: ilkTur, cari: sabitCari, duzenle, onClose, on
                 )}
               </Field>
             ) : (
-              <p className="self-end rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800 ring-1 ring-amber-200 ring-inset">
-                Açık hesapta tutar cari karta {tur === 'perakende-satis-iade-faturasi' ? 'alacak' : 'borç'} yazılır; cari kart seçimi zorunludur.
+              <p className="self-end rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-600 ring-1 ring-slate-200 ring-inset">
+                {odemeTipi === 'pesin'
+                  ? `Peşin fatura vade takibine girmez. ${CARI_ISLEM_YON[tur] === 'borc' ? 'Tahsilatı' : 'Ödemeyi'} kasa/banka fişiyle ayrıca kaydedin.`
+                  : odemeTipi === 'vadeli'
+                    ? 'Vade tarihine kadar "Vadesi gelmeyenler", sonra ödendi işaretlenene kadar "Vadesi gelenler" listesinde görünür.'
+                    : perakende
+                      ? `Açık hesapta tutar cari karta ${tur === 'perakende-satis-iade-faturasi' ? 'alacak' : 'borç'} yazılır; cari kart seçimi zorunludur.`
+                      : 'Vadesiz; ödendi işaretlenene kadar "Açık hesap" listesinde görünür.'}
               </p>
             )}
           </div>
@@ -421,10 +441,10 @@ export function FaturaModal({ tur: ilkTur, cari: sabitCari, duzenle, onClose, on
                 />
               )}
             </Field>
-          ) : pesin ? (
-            <Field label="Vade">{(id) => <input id={id} disabled className={`${inputClass} bg-slate-50 text-slate-500`} value="Peşin" />}</Field>
+          ) : odemeTipi !== 'vadeli' ? (
+            <Field label="Vade">{(id) => <input id={id} disabled className={`${inputClass} bg-slate-50 text-slate-500`} value={odemeTipi === 'pesin' ? 'Peşin' : 'Vadesiz (açık hesap)'} />}</Field>
           ) : (
-            <Field label="Vade tarihi" hint={cari?.vadeGun ? `Kart vadesi: ${cari.vadeGun} gün` : undefined}>
+            <Field label="Vade tarihi" required hint={cari?.vadeGun ? `Kart vadesi: ${cari.vadeGun} gün` : undefined}>
               {(id) => <input id={id} type="date" className={inputClass} value={vadeTarihi} onChange={(e) => setVadeTarihi(e.target.value)} />}
             </Field>
           )}

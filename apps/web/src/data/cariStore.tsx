@@ -40,6 +40,11 @@ import {
   type Fatura,
   type FaturaGirisi,
   faturaPerakendeMi,
+  faturaIadeMi,
+  faturaOdemeTipi,
+  faturaTakipListesi,
+  type FaturaOdemeIsareti,
+  type FaturaOdemeTipi,
   type Kasa,
   type KasaAcilisFisiGirisi,
   type KasaBankaIslemGirisi,
@@ -92,6 +97,8 @@ export interface State {
   silinenler: SilinenKayit[];
   /** İşlemlere eklenen belgelerin bilgisi (dosyalar `lib/belgeDeposu.ts` deposunda); aynı islemId. */
   belgeler: BelgeKaydi[];
+  /** Vade takibi: faturalara düşülen ödeme işaretleri (kısmi/tam). Hareket oluşturmaz; `faturaId` ile bağlı. */
+  faturaOdemeleri: FaturaOdemeIsareti[];
 }
 
 export type Action =
@@ -107,6 +114,9 @@ export type Action =
   | { type: 'geri-yukle'; id: string; kullanici: string; zaman: string }
   /** İşleme belge ekler (dosyalar önceden dosya deposuna yazılmış olmalı). */
   | { type: 'belge-ekle'; belgeler: BelgeKaydi[] }
+  /** Vade takibi: faturaya ödeme işareti ekler / işareti geri alır (yalnızca takip, hareket yok). */
+  | { type: 'odeme-isaretle'; isaret: FaturaOdemeIsareti }
+  | { type: 'odeme-isareti-geri-al'; id: string }
   /** Tek işlemin tüm satırlarını (cari + kasa + banka + stok + çek durumu) birlikte yazar. */
   | { type: 'toplu'; hareketler?: CariHareket[]; kasaHareketleri?: KasaHareket[]; bankaHareketleri?: BankaHareket[]; stokHareketleri?: StokHareket[]; cek?: Cek; fatura?: Fatura };
 
@@ -178,6 +188,10 @@ function reducer(state: State, action: Action): State {
     case 'duzenle':
       // Belgeler işleme (islemId korunur) bağlı kalır; düzenleme onları silmez.
       return action.aksiyonlar.reduce(reducer, kayitlariCikar(state, { ...action.veri, belgeler: undefined }));
+    case 'odeme-isaretle':
+      return { ...state, faturaOdemeleri: [...state.faturaOdemeleri, action.isaret] };
+    case 'odeme-isareti-geri-al':
+      return { ...state, faturaOdemeleri: state.faturaOdemeleri.filter((x) => x.id !== action.id) };
     case 'belge-ekle':
       return { ...state, belgeler: [...cikar(state.belgeler, action.belgeler), ...action.belgeler] };
     case 'geri-yukle': {
@@ -299,9 +313,14 @@ const ORNEK_DURUM: State = {
   bankaHareketleri: ORNEK_BANKA_HAREKETLERI,
   stoklar: ORNEK_STOKLAR,
   stokHareketleri: [...ORNEK_STOK_HAREKETLERI, ...PERAKENDE_STOK_HAREKETLERI],
-  faturalar: ORNEK_FATURALAR,
+  // Örnek veride ileri vadeli faturalar "vadeli", diğerleri açık hesap sayılır (perakende peşin = kasalı).
+  faturalar: ORNEK_FATURALAR.map((f) => ({
+    ...f,
+    odemeTipi: faturaIadeMi(f.tur) ? undefined : faturaPerakendeMi(f.tur) && f.kasaId ? 'pesin' : f.vadeTarihi && f.vadeTarihi > f.tarih ? 'vadeli' : 'acik-hesap',
+  })),
   silinenler: [],
   belgeler: [],
+  faturaOdemeleri: [],
 };
 
 const BOS_DURUM: State = {
@@ -317,6 +336,7 @@ const BOS_DURUM: State = {
   faturalar: [],
   silinenler: [],
   belgeler: [],
+  faturaOdemeleri: [],
 };
 
 /** Depo arayüzü: verilen duruma göre okuma yardımcıları ve kayıt fonksiyonları (yazmalar `dispatch` ile). */
@@ -807,7 +827,15 @@ function apiOlustur(state: State, dispatch: (a: Action) => void) {
        *   ekstrede fatura ve aynı belge no'lu tahsilat/ödeme satırı birlikte görünür (bakiye değişmez).
        * - Açık hesap (kasaId boş): cari zorunludur; tutar yalnızca cari karta yazılır.
        */
-      faturaKaydet(g: FaturaGirisi): Fatura {
+      faturaKaydet(giris: FaturaGirisi): Fatura {
+        // Ödeme şekli: iadede yok; perakendede kasa doluysa peşin. Vade tarihi yalnızca vadeli faturada tutulur.
+        let odemeTipi: FaturaOdemeTipi | undefined;
+        if (!faturaIadeMi(giris.tur)) {
+          if (faturaPerakendeMi(giris.tur)) odemeTipi = giris.kasaId ? 'pesin' : giris.odemeTipi === 'vadeli' ? 'vadeli' : 'acik-hesap';
+          else odemeTipi = giris.odemeTipi ?? 'acik-hesap';
+        }
+        if (odemeTipi === 'vadeli' && !giris.vadeTarihi) throw new Error('Vadeli faturada vade tarihi zorunludur.');
+        const g: FaturaGirisi = { ...giris, odemeTipi, vadeTarihi: odemeTipi === 'vadeli' ? giris.vadeTarihi : undefined };
         const t = faturaHesapla(g);
         const aciklama = g.aciklama || (g.iadeFaturaNo ? `${CARI_ISLEM_ETIKET[g.tur]} (${g.iadeFaturaNo})` : CARI_ISLEM_ETIKET[g.tur]);
         const perakende = faturaPerakendeMi(g.tur);
@@ -842,6 +870,44 @@ function apiOlustur(state: State, dispatch: (a: Action) => void) {
         return fatura;
       },
       faturaById: (id: string | undefined) => state.faturalar.find((f) => f.id === id),
+
+      /* ------------------------- Vade takibi -------------------------- */
+      faturaOdemeleri: state.faturaOdemeleri,
+      /** Takipteki (vadeli / açık hesap, kalanı olan) faturalar; `hepsi` ödenmişleri de getirir. */
+      faturaTakip: (bugun: string, hepsi = false) => faturaTakipListesi(state.faturalar, state.faturaOdemeleri, bugun, hepsi),
+      /** Tek faturanın takip bilgisi (peşin / iade faturada undefined). */
+      faturaTakibi(faturaId: string, bugun: string) {
+        const f = state.faturalar.find((x) => x.id === faturaId);
+        return f ? faturaTakipListesi([f, ...state.faturalar.filter((x) => faturaIadeMi(x.tur))], state.faturaOdemeleri, bugun, true).find((x) => x.fatura.id === f.id) : undefined;
+      },
+      /**
+       * "Ödendi işaretle": YALNIZCA takip işaretidir; kasa, banka ya da cari hareketi oluşturmaz.
+       * Tutar kalan tutarı aşamaz; kalan sıfırlanınca fatura listelerden düşer.
+       */
+      faturaOdemeIsaretle(g: { faturaId: string; tarih: string; tutar: number; aciklama?: string; kullanici: string }) {
+        const f = state.faturalar.find((x) => x.id === g.faturaId);
+        if (!f) throw new Error('Fatura bulunamadı.');
+        const tip = faturaOdemeTipi(f);
+        if (!tip || tip === 'pesin') throw new Error('Bu fatura vade takibinde değil (peşin ya da iade).');
+        if (!Number.isInteger(g.tutar) || g.tutar <= 0) throw new Error('Ödenen tutar sıfırdan büyük olmalı.');
+        const takip = faturaTakipListesi([f, ...state.faturalar.filter((x) => faturaIadeMi(x.tur))], state.faturaOdemeleri, g.tarih, true)[0];
+        if (!takip || g.tutar > takip.kalan) throw new Error(`Ödenen tutar kalan tutarı (${formatMoney(takip?.kalan ?? 0)}) aşamaz.`);
+        const isaret: FaturaOdemeIsareti = {
+          id: yeniId('fo'),
+          faturaId: f.id,
+          tarih: g.tarih,
+          tutar: g.tutar,
+          aciklama: g.aciklama?.trim() || undefined,
+          kullanici: g.kullanici,
+          zaman: new Date().toISOString(),
+        };
+        dispatch({ type: 'odeme-isaretle', isaret });
+        return { isaret, kalan: takip.kalan - g.tutar };
+      },
+      /** Ödeme işaretini geri alır; fatura (kalanı varsa) listeye döner. */
+      odemeIsaretiGeriAl(id: string) {
+        dispatch({ type: 'odeme-isareti-geri-al', id });
+      },
       /** Bir cari/kasa/stok hareketinin bağlı olduğu fatura. */
       faturaOfIslem: (islemId: string) => state.faturalar.find((f) => f.islemId === islemId),
       faturaByBelgeNo: (belgeNo: string | undefined) => (belgeNo ? state.faturalar.find((f) => f.belgeNo === belgeNo) : undefined),

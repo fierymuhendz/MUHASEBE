@@ -8,6 +8,7 @@ import { PlaceholderPage } from './pages/PlaceholderPage';
 import { ALL_NAV_ITEMS } from './navigation';
 import { CariKartPage } from './pages/cari/CariKartPage';
 import { CariListPage } from './pages/cari/CariListPage';
+import { VadeTakipPage } from './pages/cari/VadeTakipPage';
 import { KasaPage } from './pages/kasa/KasaPage';
 import { BankaPage } from './pages/banka/BankaPage';
 import { StokKartPage } from './pages/stok/StokKartPage';
@@ -50,6 +51,7 @@ export const router = createBrowserRouter(
           element: <AppLayout />,
           children: [
             { path: 'cari', element: <CariListPage /> },
+            { path: 'cari/vade-takibi', element: <VadeTakipPage /> },
             { path: 'cari/:id', element: <CariKartPage /> },
             { path: 'kasa', element: <KasaPage /> },
             { path: 'banka', element: <BankaPage /> },

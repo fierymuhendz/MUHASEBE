@@ -220,6 +220,15 @@ export const FATURA_TARAF: Record<FaturaTuru, { taraf: 'satis' | 'alis'; iade: b
 export const faturaIadeMi = (t: FaturaTuru) => FATURA_TARAF[t].iade;
 export const faturaPerakendeMi = (t: FaturaTuru) => FATURA_TARAF[t].perakende;
 
+/** Faturanın ödeme şekli (vade takibi için). */
+export type FaturaOdemeTipi = 'pesin' | 'vadeli' | 'acik-hesap';
+
+export const FATURA_ODEME_TIPI_ETIKET: Record<FaturaOdemeTipi, string> = {
+  pesin: 'Peşin',
+  vadeli: 'Vadeli',
+  'acik-hesap': 'Açık hesap',
+};
+
 export const KDV_ORANLARI = [0, 1, 10, 20] as const;
 
 export interface FaturaSatiri {
@@ -254,6 +263,13 @@ export interface FaturaGirisi {
    */
   kasaId?: string;
   tarih: string;
+  /**
+   * Ödeme şekli (vade takibi): peşin, vadeli (vade tarihi zorunlu) ya da açık hesap (vadesiz).
+   * İade faturalarında yoktur. Eski kayıtlarda boşsa `faturaOdemeTipi()` açık hesap sayar.
+   * Perakendede peşin = `kasaId` dolu.
+   */
+  odemeTipi?: FaturaOdemeTipi;
+  /** Yalnızca vadeli faturalarda anlamlıdır. */
   vadeTarihi?: string;
   belgeNo: string;
   /** İade faturalarında iade edilen faturanın numarası. */

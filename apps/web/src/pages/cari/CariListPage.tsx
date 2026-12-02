@@ -8,6 +8,7 @@ import { useSilme } from '@/components/silme/SilmeProvider';
 import { useCariStore } from '@/data/cariStore';
 import { Bakiye, CariAvatar, TUR_STIL, TurBadge, trCompare, trLower } from './cariUi';
 import { CariFormModal } from './forms/CariFormModal';
+import { CariSekmeleri } from './CariSekmeleri';
 
 type SortKey = 'ad' | 'soyad' | 'kod' | 'bakiye';
 type Sort = { key: SortKey; dir: 'asc' | 'desc' };
@@ -115,6 +116,7 @@ export function CariListPage() {
 
   return (
     <div className="mx-auto max-w-7xl">
+      <CariSekmeleri />
       <PageHeader
         title="Cari Hesaplar"
         description="Müşteri, tedarikçi, personel ve diğer cari kartlarınız"

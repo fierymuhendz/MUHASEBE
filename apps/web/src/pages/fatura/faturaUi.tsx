@@ -1,5 +1,5 @@
 /* Fatura sayfalarında ortak küçük parçalar. */
-import { CARI_ISLEM_ETIKET, FATURA_TARAF, type CariKart, type Fatura, type FaturaTuru } from '@muhasebe/shared';
+import { CARI_ISLEM_ETIKET, FATURA_ODEME_TIPI_ETIKET, FATURA_TARAF, faturaOdemeTipi, type CariKart, type Fatura, type FaturaTuru } from '@muhasebe/shared';
 import { cariAdi } from '../cari/cariUi';
 
 export const FATURA_STIL: Record<FaturaTuru, { dot: string; chip: string; kisa: string }> = {
@@ -29,10 +29,11 @@ export function faturaTaraf(f: Fatura, cariById: (id: string | undefined) => Car
   return { ad: f.musteriAdi || 'Perakende müşteri', alt: f.musteriVergiNo ? `TCKN/VKN ${f.musteriVergiNo}` : 'Cari kartsız', cari: undefined };
 }
 
-/** Peşin / açık hesap / vade durumu metni. */
+/** Peşin / vadeli / açık hesap metni (iade faturalarında "—"). */
 export function faturaOdemeEtiketi(f: Fatura) {
-  if (FATURA_TARAF[f.tur].perakende) return f.kasaId ? 'Peşin (kasa)' : 'Açık hesap';
-  return f.vadeTarihi ? 'Vadeli' : 'Açık hesap';
+  const tip = faturaOdemeTipi(f);
+  if (!tip) return '—';
+  return tip === 'pesin' && FATURA_TARAF[f.tur].perakende ? 'Peşin (kasa)' : FATURA_ODEME_TIPI_ETIKET[tip];
 }
 
 /** Fatura numarasını doğal sırayla karşılaştırır (SF-2026-0099 < SF-2026-0100). */

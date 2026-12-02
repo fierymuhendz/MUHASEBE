@@ -1,5 +1,5 @@
 /* Fatura raporları: satış/alış listeleri, cariye ve ürüne göre dağılım, KDV, Ba-Bs. */
-import { CARI_ISLEM_ETIKET, FATURA_TARAF, faturaSatirHesapla, type Fatura } from '@muhasebe/shared';
+import { CARI_ISLEM_ETIKET, FATURA_ODEME_TIPI_ETIKET, FATURA_TARAF, faturaOdemeTipi, faturaSatirHesapla, type Fatura } from '@muhasebe/shared';
 import { cariAdi } from '../../cari/cariUi';
 import { araliktaMi, ayEtiket, aylar, faturaIsaret, faturaMatrah, faturaTarafAdi, kdvHesapla, type Veri } from '../raporHesap';
 import type { RaporFiltre, RaporSonuc, Satir } from '../raporModel';
@@ -10,8 +10,8 @@ const donemFaturalari = (v: Veri, f: RaporFiltre) =>
     .sort((a, b) => a.tarih.localeCompare(b.tarih) || a.belgeNo.localeCompare(b.belgeNo, 'tr-TR', { numeric: true }));
 
 function odemeEtiketi(fa: Fatura) {
-  if (FATURA_TARAF[fa.tur].perakende) return fa.kasaId ? 'Peşin' : 'Açık hesap';
-  return fa.vadeTarihi ? 'Vadeli' : 'Açık hesap';
+  const tip = faturaOdemeTipi(fa);
+  return tip ? FATURA_ODEME_TIPI_ETIKET[tip] : '—';
 }
 
 export function faturaListesiRaporu(taraf: 'satis' | 'alis') {
