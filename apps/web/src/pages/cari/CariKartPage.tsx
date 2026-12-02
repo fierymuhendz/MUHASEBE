@@ -70,6 +70,7 @@ export function CariKartPage() {
   }, [store, id]);
 
   const ozet = cariBakiye(hareketler);
+  const stokHareketSayisi = store.stokHareketleri.filter((h) => h.cariId === id).length;
   const cekler = store.cekler.filter((c) => c.alinanCariId === id || c.verilenCariId === id);
   const gorunen = (filtre === 'hepsi' ? hareketler : hareketler.filter((h) => FILTRE_TURLERI[filtre].includes(h.islemTuru))).slice().reverse();
 
@@ -191,6 +192,14 @@ export function CariKartPage() {
               {l}
             </button>
           ))}
+          {stokHareketSayisi > 0 && (
+            <Link
+              to={`/stok?sekme=hareketler&cari=${cari.id}`}
+              className="-mb-px ml-auto hidden items-center gap-1 self-center px-2 py-2 text-sm font-medium text-brand-600 hover:underline sm:inline-flex"
+            >
+              Stok hareketleri ({stokHareketSayisi}) →
+            </Link>
+          )}
         </div>
 
         {sekme === 'hareket' && (

@@ -3,3 +3,4 @@ export * from './types.js';
 export * from './cari.js';
 export * from './kasa.js';
 export * from './banka.js';
+export * from './stok.js';

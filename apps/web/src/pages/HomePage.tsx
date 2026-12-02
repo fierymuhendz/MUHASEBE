@@ -78,6 +78,11 @@ const MODULE_STYLE: Record<string, { icon: ComponentType<{ className?: string }>
 };
 
 function ModuleGrid() {
+  const store = useCariStore();
+  // Stok kartı durum satırı depodan gelir.
+  const stoklu = store.stoklar.filter((x) => x.tur !== 'hizmet');
+  const kritik = stoklu.filter((x) => store.stokKritik(x.id)).length;
+  const stats: Record<string, string> = { ...MODULE_STATS, '/stok': `${store.stoklar.length} kart · ${kritik} kritik stokta` };
   return (
     <nav aria-label="Modüller" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
       {MAIN_MODULES.map((m, i) => {
@@ -109,7 +114,7 @@ function ModuleGrid() {
               <p className="mt-1 text-sm text-slate-500">{m.description}</p>
               <p className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-600">
                 <span className={`size-1.5 rounded-full bg-gradient-to-br ${gradient}`} />
-                {MODULE_STATS[m.path]}
+                {stats[m.path]}
               </p>
             </div>
           </Link>

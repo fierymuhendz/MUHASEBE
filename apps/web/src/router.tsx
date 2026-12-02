@@ -10,10 +10,12 @@ import { CariKartPage } from './pages/cari/CariKartPage';
 import { CariListPage } from './pages/cari/CariListPage';
 import { KasaPage } from './pages/kasa/KasaPage';
 import { BankaPage } from './pages/banka/BankaPage';
+import { StokKartPage } from './pages/stok/StokKartPage';
+import { StokPage } from './pages/stok/StokPage';
 
 // Henüz geliştirilmemiş sayfalar (Çek, Fatura, Raporlar ve diğerleri)
 // yer tutucu ile açılır. Her sayfa geliştirildikçe buradaki eşleme gerçek bileşenle değiştirilecek.
-const GERCEK_SAYFALAR = new Set(['/', '/cari', '/kasa', '/banka']);
+const GERCEK_SAYFALAR = new Set(['/', '/cari', '/kasa', '/banka', '/stok']);
 const placeholderRoutes = ALL_NAV_ITEMS.filter((item) => !GERCEK_SAYFALAR.has(item.path)).map((item) => ({
   path: item.path.slice(1),
   element: <PlaceholderPage item={item} />,
@@ -34,6 +36,8 @@ export const router = createBrowserRouter([
       { path: 'cari/:id', element: <CariKartPage /> },
       { path: 'kasa', element: <KasaPage /> },
       { path: 'banka', element: <BankaPage /> },
+      { path: 'stok', element: <StokPage /> },
+      { path: 'stok/:id', element: <StokKartPage /> },
       ...placeholderRoutes,
       { path: '*', element: <NotFoundPage /> },
     ],
