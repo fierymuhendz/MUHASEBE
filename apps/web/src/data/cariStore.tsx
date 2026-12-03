@@ -866,7 +866,7 @@ function apiOlustur(state: State, dispatch: (a: Action) => void) {
           type: 'hareket-ekle',
           hareketler: [
             tekAyak({ ...g, karsiCariId: g.karsiCariId }, g.tur, g.tutar, islemId, yon),
-            tekAyak({ ...g, cariId: g.karsiCariId, karsiCariId: g.cariId }, g.tur, g.tutar, islemId, ters),
+            tekAyak({ ...g, aciklama: g.karsiAciklama?.trim() || g.aciklama, cariId: g.karsiCariId, karsiCariId: g.cariId }, g.tur, g.tutar, islemId, ters),
           ],
         });
       },
