@@ -31,9 +31,14 @@ export function geciciIstemci(): SupabaseClient {
 /** Supabase hata nesnesini Türkçe mesaja çevirir. */
 export function bulutHatasi(e: unknown, varsayilan = 'Bulut sunucusuna ulaşılamadı.'): Error {
   const m = (e as { message?: string } | null)?.message ?? '';
-  if (/invalid login credentials/i.test(m)) return new Error('E-posta adresi veya şifre hatalı');
-  if (/email not confirmed/i.test(m)) return new Error('E-posta adresi henüz doğrulanmamış');
-  if (/already registered|already been registered/i.test(m)) return new Error('Bu e-posta adresiyle kayıtlı bir kullanıcı zaten var');
+  if (/invalid login credentials/i.test(m)) return new Error('Kullanıcı adı veya şifre hatalı');
+  if (/email not confirmed/i.test(m)) {
+    return new Error('Bu hesap e-posta doğrulaması bekliyor. Yönetici Supabase panelinde "Confirm email" seçeneğini kapatıp kurulum betiğini (supabase/kurulum.sql) yeniden çalıştırmalı.');
+  }
+  if (/error sending confirmation|email address .* is invalid|email_address_invalid/i.test(m)) {
+    return new Error('Supabase panelinde e-posta doğrulaması açık. Authentication → Sign In / Providers → Email bölümünde "Confirm email" seçeneğini kapatıp Save deyin, sonra tekrar deneyin.');
+  }
+  if (/already registered|already been registered/i.test(m)) return new Error('Bu kullanıcı adıyla kayıtlı bir kullanıcı zaten var');
   if (/password should be at least/i.test(m)) return new Error('Şifre çok kısa');
   if (/signups not allowed|signup is disabled/i.test(m)) return new Error('Yeni kullanıcı kaydı Supabase panelinde kapalı. Kullanıcıyı panelden (Authentication → Add user) ekleyin, sonra burada onaylayın.');
   if (/failed to fetch|network/i.test(m)) return new Error('İnternet bağlantısı yok ya da sunucuya ulaşılamıyor.');

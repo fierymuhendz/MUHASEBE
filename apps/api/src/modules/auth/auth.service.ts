@@ -51,7 +51,7 @@ function epostaIleBul(eposta: string): KullaniciKayit | undefined {
 
 async function ekle(istek: KullaniciOlusturIstek, sifreDegistirilmeli: boolean): Promise<KullaniciKayit> {
   if (epostaIleBul(istek.eposta)) {
-    throw new HttpError(409, 'EPOSTA_KAYITLI', 'Bu e-posta adresiyle kayıtlı bir kullanıcı zaten var');
+    throw new HttpError(409, 'EPOSTA_KAYITLI', 'Bu kullanıcı adıyla kayıtlı bir kullanıcı zaten var');
   }
   const kayit: KullaniciKayit = {
     id: randomUUID(),
@@ -115,7 +115,7 @@ export const authService = {
     const dogru = k ? await sifreDogrula(sifre, k.sifreOzet) : (await sifreOzetle(sifre), false);
     if (!k || !dogru) {
       hataliKaydet(anahtar);
-      throw new HttpError(401, 'GECERSIZ_GIRIS', 'E-posta adresi veya şifre hatalı');
+      throw new HttpError(401, 'GECERSIZ_GIRIS', 'Kullanıcı adı veya şifre hatalı');
     }
     hataliDenemeler.delete(anahtar);
     return oturumAc(k);

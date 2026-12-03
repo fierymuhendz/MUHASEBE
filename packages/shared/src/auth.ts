@@ -53,11 +53,52 @@ export function epostaNormal(eposta: string): string {
 }
 
 /**
- * Giriş ekranındaki girdi bu e-postaya mı ait? Tam e-posta ya da yalnızca "@" öncesi
- * (ör. "admin") kabul edilir; mobil klavyelerde e-posta yazmak zahmetli olduğu için.
+ * Kullanıcı adıyla açılan hesapların arka planda kullandığı sahte e-posta alan adı.
+ * `.invalid` (RFC 2606) hiçbir zaman gerçek bir posta sunucusuna gitmez; e-posta gönderilmez.
+ */
+export const KULLANICI_ALAN_ADI = 'kullanici.muhasebe.invalid';
+
+/** Kullanıcı adında izin verilen karakterler (Türkçe harfler önceden İngilizce karşılığına çevrilir). */
+export const KULLANICI_ADI_DESEN = /^[a-z0-9][a-z0-9._-]{1,29}$/;
+
+const TR_HARF: Record<string, string> = { ç: 'c', ğ: 'g', ı: 'i', ö: 'o', ş: 's', ü: 'u', â: 'a', î: 'i', û: 'u' };
+
+/** Kullanıcı adını normalleştirir: boşluk kırpılır, küçük harfe çevrilir, Türkçe harfler sadeleşir ("Ayşe" → "ayse"). */
+export function kullaniciAdiNormal(ad: string): string {
+  return ad
+    .trim()
+    .replace(/İ/g, 'i')
+    .replace(/I/g, 'i')
+    .toLocaleLowerCase('tr-TR')
+    .replace(/[çğıöşüâîû]/g, (h) => TR_HARF[h] ?? h);
+}
+
+/** Kullanıcı adı geçerli mi? (3-30 karakter; harf, rakam, nokta, tire, alt çizgi) */
+export function kullaniciAdiGecerli(ad: string): boolean {
+  return KULLANICI_ADI_DESEN.test(kullaniciAdiNormal(ad));
+}
+
+/**
+ * Giriş/kayıt girdisini arka plandaki e-postaya çevirir. "@" içeriyorsa gerçek e-postadır;
+ * değilse kullanıcı adıdır ve `ad@kullanici.muhasebe.invalid` olur.
+ */
+export function girisEpostasi(girdi: string): string {
+  return girdi.includes('@') ? epostaNormal(girdi) : `${kullaniciAdiNormal(girdi)}@${KULLANICI_ALAN_ADI}`;
+}
+
+/** Ekranda gösterilecek ad: kullanıcı adıyla açılmış hesapta kullanıcı adı, değilse e-posta. */
+export function kullaniciAdiGoster(eposta: string): string {
+  const son = `@${KULLANICI_ALAN_ADI}`;
+  return eposta.endsWith(son) ? eposta.slice(0, -son.length) : eposta;
+}
+
+/**
+ * Giriş ekranındaki girdi bu e-postaya mı ait? Tam e-posta ya da yalnızca kullanıcı adı
+ * ("@" öncesi, ör. "admin") kabul edilir.
  */
 export function girisEslesir(girdi: string, eposta: string): boolean {
-  const g = epostaNormal(girdi);
-  if (!g) return false;
-  return g.includes('@') ? g === eposta : eposta.split('@')[0] === g;
+  if (!girdi.trim()) return false;
+  if (girdi.includes('@')) return epostaNormal(girdi) === eposta;
+  const ad = kullaniciAdiNormal(girdi);
+  return eposta.split('@')[0] === ad || eposta.split('@')[0] === epostaNormal(girdi);
 }

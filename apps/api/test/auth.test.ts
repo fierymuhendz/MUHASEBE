@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
+import { girisEpostasi, KULLANICI_ALAN_ADI, kullaniciAdiGoster } from '@muhasebe/shared';
 import { createApp } from '../src/app.js';
 import { authService } from '../src/modules/auth/auth.service.js';
 import { tokenCoz, tokenUret } from '../src/modules/auth/sifre.js';
@@ -26,6 +27,21 @@ describe('kimlik doğrulama', () => {
   it('e-postanın @ öncesi kısmıyla (mobil kısa yol) giriş yapılabilir', async () => {
     expect((await girisYap(' Admin ')).status).toBe(200);
     expect((await girisYap('admin@')).status).toBe(401);
+  });
+
+  it('e-postasız, kullanıcı adıyla açılan hesap kullanıcı adıyla giriş yapar', async () => {
+    const auth = { Authorization: `Bearer ${(await girisYap()).body.token}` };
+    const eposta = girisEpostasi('Ayşe');
+    expect(eposta).toBe(`ayse@${KULLANICI_ALAN_ADI}`);
+    const ekle = await request(app)
+      .post('/api/auth/kullanicilar')
+      .set(auth)
+      .send({ eposta, adSoyad: 'Ayşe Yılmaz', sifre: 'gecici1', rol: 'kullanici' });
+    expect(ekle.status).toBe(201);
+    expect(kullaniciAdiGoster(ekle.body.eposta)).toBe('ayse');
+    expect((await girisYap('ayse', 'gecici1')).status).toBe(200);
+    expect((await girisYap('AYŞE', 'gecici1')).status).toBe(200);
+    expect((await girisYap('ayse', 'yanlis1')).status).toBe(401);
   });
 
   it('hatalı şifre ve bilinmeyen kullanıcı 401 döner', async () => {
