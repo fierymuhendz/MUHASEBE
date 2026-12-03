@@ -31,6 +31,9 @@ jobs:
           WEB_BASE: /${{ github.event.repository.name }}/
           VITE_DEMO_AUTH: 'true'
           VITE_BOS_VERI: 'true'
+          # Bulut modu: depo ayarlarındaki Actions değişkenleri (yoksa aşağıdaki varsayılanlar; anahtar herkese açık publishable anahtardır, güvenlik RLS'te) veriler Supabase'te tutulur (boşsa tarayıcıda).
+          VITE_SUPABASE_URL: ${{ vars.SUPABASE_URL || 'https://mnbhfmyxtzbgcdvfbefr.supabase.co' }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY || 'sb_publishable_ioCVR23NTXA4Wy6Bwh34_w_a2AXeMcK' }}
       - name: SPA yönlendirmesi ve Jekyll'i kapat
         run: |
           cp apps/web/dist/index.html apps/web/dist/404.html

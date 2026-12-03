@@ -17,6 +17,7 @@ import {
 } from '@muhasebe/shared';
 import { api } from './api';
 import { tokenOku } from './oturum';
+import { BULUT_MODU, bulutHatasi, geciciIstemci, supabase } from './supabase';
 
 export interface AuthArka {
   demo: boolean;
@@ -28,6 +29,8 @@ export interface AuthArka {
   kullanicilar(): Promise<Kullanici[]>;
   kullaniciEkle(istek: KullaniciOlusturIstek): Promise<Kullanici>;
   kullaniciSil(id: string): Promise<void>;
+  /** Bulut modunda: onay bekleyen hesabı onaylar (veri görebilir hale gelir). */
+  kullaniciOnayla?(id: string): Promise<void>;
 }
 
 /* ------------------------------------------------------------------ */
@@ -213,5 +216,122 @@ const demoArka: AuthArka = {
   },
 };
 
-export const DEMO_MODU = import.meta.env.VITE_DEMO_AUTH === 'true';
-export const authArka: AuthArka = DEMO_MODU ? demoArka : apiArka;
+/* ------------------------------------------------------------------ */
+/* Bulut (Supabase Auth + `uyeler` tablosu)                            */
+/* ------------------------------------------------------------------ */
+
+interface UyeSatiri {
+  user_id: string;
+  eposta: string;
+  ad_soyad: string;
+  rol: 'admin' | 'kullanici';
+  onayli: boolean;
+  sifre_degistirilmeli: boolean;
+  olusturma: string;
+}
+
+const uyeKullanici = (u: UyeSatiri): Kullanici => ({
+  id: u.user_id,
+  eposta: u.eposta,
+  adSoyad: u.ad_soyad || u.eposta.split('@')[0]!,
+  rol: u.rol,
+  sifreDegistirilmeli: u.sifre_degistirilmeli,
+  olusturma: u.olusturma,
+  onayBekliyor: !u.onayli,
+});
+
+async function uyeGetir(id: string): Promise<UyeSatiri | null> {
+  const { data, error } = await supabase().from('uyeler').select('*').eq('user_id', id).maybeSingle();
+  if (error) throw bulutHatasi(error);
+  return (data as UyeSatiri | null) ?? null;
+}
+
+/** Oturumdaki kullanıcının onaylı üye kaydı; onaysızsa oturum kapatılıp hata verilir. */
+async function onayliUye(id: string): Promise<Kullanici> {
+  const uye = await uyeGetir(id);
+  if (!uye || !uye.onayli) {
+    await supabase().auth.signOut().catch(() => undefined);
+    throw new Error('Hesabınız yönetici onayı bekliyor. Yöneticiniz Kullanıcılar sayfasından onayladığında giriş yapabilirsiniz.');
+  }
+  return uyeKullanici(uye);
+}
+
+async function bulutYanit(): Promise<GirisYanit> {
+  const { data } = await supabase().auth.getSession();
+  const s = data.session;
+  if (!s) throw new Error('Oturum açılamadı');
+  const kullanici = await onayliUye(s.user.id);
+  return { token: s.access_token, bitis: new Date((s.expires_at ?? 0) * 1000).toISOString(), kullanici };
+}
+
+const bulutArka: AuthArka = {
+  demo: false,
+  async giris(eposta, sifre) {
+    const { error } = await supabase().auth.signInWithPassword({ email: epostaNormal(eposta), password: sifre });
+    if (error) throw bulutHatasi(error, 'Giriş yapılamadı');
+    return bulutYanit();
+  },
+  async ben() {
+    const { data, error } = await supabase().auth.getUser();
+    if (error || !data.user) return null;
+    try {
+      return await onayliUye(data.user.id);
+    } catch {
+      return null;
+    }
+  },
+  async cikis() {
+    await supabase().auth.signOut().catch(() => undefined);
+  },
+  async sifreDegistir({ mevcutSifre, yeniSifre }) {
+    const { data } = await supabase().auth.getUser();
+    const eposta = data.user?.email;
+    if (!eposta) throw hata('Oturum geçersiz');
+    if (yeniSifre.length < SIFRE_MIN_UZUNLUK) throw hata(`Şifre en az ${SIFRE_MIN_UZUNLUK} karakter olmalı`);
+    if (mevcutSifre === yeniSifre) throw hata('Yeni şifre mevcut şifreden farklı olmalı');
+    const dogrula = await supabase().auth.signInWithPassword({ email: eposta, password: mevcutSifre });
+    if (dogrula.error) throw hata('Mevcut şifre hatalı');
+    const { error } = await supabase().auth.updateUser({ password: yeniSifre });
+    if (error) throw bulutHatasi(error, 'Şifre değiştirilemedi');
+    await supabase().rpc('sifre_degistirildi');
+    return bulutYanit();
+  },
+  async kullanicilar() {
+    const { data, error } = await supabase().from('uyeler').select('*').order('olusturma');
+    if (error) throw bulutHatasi(error);
+    return (data as UyeSatiri[]).map(uyeKullanici);
+  },
+  async kullaniciEkle(istek) {
+    if (istek.sifre.length < SIFRE_MIN_UZUNLUK) throw hata(`Şifre en az ${SIFRE_MIN_UZUNLUK} karakter olmalı`);
+    const eposta = epostaNormal(istek.eposta);
+    // Ayrı istemciyle kayıt: yöneticinin kendi oturumu değişmez. Yeni hesap onaysız açılır, hemen onaylanır.
+    const { data, error } = await geciciIstemci().auth.signUp({ email: eposta, password: istek.sifre, options: { data: { ad_soyad: istek.adSoyad.trim() } } });
+    if (error) throw bulutHatasi(error, 'Kullanıcı eklenemedi');
+    const id = data.user?.id;
+    // Aynı e-posta zaten varsa Supabase kimliksiz/boş kimlikli kullanıcı döndürür.
+    if (!id || !data.user?.identities?.length) throw hata('Bu e-posta adresiyle kayıtlı bir kullanıcı zaten var');
+    const { data: guncel, error: e2 } = await supabase()
+      .from('uyeler')
+      .update({ ad_soyad: istek.adSoyad.trim(), rol: istek.rol, onayli: true, sifre_degistirilmeli: true })
+      .eq('user_id', id)
+      .select()
+      .maybeSingle();
+    if (e2) throw bulutHatasi(e2, 'Kullanıcı açıldı ama onaylanamadı');
+    if (!guncel) throw hata('Kullanıcı açıldı ama üye kaydı bulunamadı; Kullanıcılar listesinden onaylayın.');
+    return uyeKullanici(guncel as UyeSatiri);
+  },
+  async kullaniciSil(id) {
+    const { data } = await supabase().auth.getUser();
+    if (data.user?.id === id) throw hata('Kendi hesabınızı silemezsiniz');
+    // Üyelik kaldırılır: hesap artık hiçbir veriyi göremez (giriş kaydı Supabase panelinden silinebilir).
+    const { error } = await supabase().from('uyeler').delete().eq('user_id', id);
+    if (error) throw bulutHatasi(error, 'Kullanıcı silinemedi');
+  },
+  async kullaniciOnayla(id) {
+    const { error } = await supabase().from('uyeler').update({ onayli: true }).eq('user_id', id);
+    if (error) throw bulutHatasi(error, 'Kullanıcı onaylanamadı');
+  },
+};
+
+export const DEMO_MODU = !BULUT_MODU && import.meta.env.VITE_DEMO_AUTH === 'true';
+export const authArka: AuthArka = BULUT_MODU ? bulutArka : DEMO_MODU ? demoArka : apiArka;

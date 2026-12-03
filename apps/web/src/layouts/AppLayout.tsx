@@ -5,6 +5,8 @@ import { ApiStatus } from '@/components/ApiStatus';
 import { Brand } from '@/components/Brand';
 import { useAuth } from '@/auth/AuthContext';
 import { KullaniciMenu, SifreUyarisi } from '@/auth/OturumParcalari';
+import { BulutDurumu, BulutUyarilari } from '@/components/bulut/BulutParcalari';
+import { BULUT_MODU } from '@/lib/supabase';
 import { CalismaYiliRozeti } from '@/components/devir/CalismaYiliRozeti';
 import { SilmeProvider } from '@/components/silme/SilmeProvider';
 
@@ -65,12 +67,13 @@ export function AppLayout() {
             <CalismaYiliRozeti className="mr-auto lg:mr-0" />
             <div className="flex items-center gap-3">
               <span className="hidden sm:block">
-                <ApiStatus />
+                {BULUT_MODU ? <BulutDurumu /> : <ApiStatus />}
               </span>
               <KullaniciMenu />
             </div>
           </header>
           <main className="flex-1 overflow-y-auto p-4 lg:p-8 print:overflow-visible print:p-0">
+            <BulutUyarilari className="mb-4" />
             <SifreUyarisi className="mb-4" />
             <Outlet />
           </main>

@@ -4,13 +4,16 @@ import { RouterProvider } from 'react-router-dom';
 import { CariStoreProvider } from './data/cariStore';
 import { AuthProvider } from './auth/AuthContext';
 import { router } from './router';
+import { BulutKapisi } from './components/bulut/BulutParcalari';
 import './index.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <AuthProvider>
       <CariStoreProvider>
-        <RouterProvider router={router} />
+        <BulutKapisi>
+          <RouterProvider router={router} />
+        </BulutKapisi>
       </CariStoreProvider>
     </AuthProvider>
   </StrictMode>,

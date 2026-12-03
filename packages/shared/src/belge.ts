@@ -17,7 +17,7 @@ export const BELGE_TURU_ETIKET: Record<BelgeTuru, string> = {
 };
 
 /** Dosyanın nerede durduğu: tarayıcı (IndexedDB, demo) ya da sunucu. */
-export type BelgeKonumu = 'tarayici' | 'sunucu';
+export type BelgeKonumu = 'tarayici' | 'sunucu' | 'bulut';
 
 export interface BelgeKaydi {
   id: string;
