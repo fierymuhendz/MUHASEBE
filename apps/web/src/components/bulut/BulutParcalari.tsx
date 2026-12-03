@@ -4,7 +4,6 @@
  */
 import { useEffect, useState, type ReactNode } from 'react';
 import { Button } from '@/components/form';
-import { Brand } from '@/components/Brand';
 import { useAuth } from '@/auth/AuthContext';
 import { useBulut, yerelDonemler, type BulutBaglami } from '@/data/cariStore';
 import { aktarmaHazirla, veriDoluMu, type AktarmaSonucu } from '@/data/bulutAktarma';
@@ -13,8 +12,12 @@ function TamEkran({ children }: { children: ReactNode }) {
   return (
     <div className="grid min-h-dvh place-items-center bg-slate-50 p-4">
       <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <div className="mb-5">
-          <Brand />
+        {/* Router dışında çizildiği için Link içeren Brand kullanılamaz; aynı görünüm düz metinle. */}
+        <div className="mb-5 flex items-center gap-2.5">
+          <span className="grid size-9 place-items-center rounded-xl bg-gradient-to-br from-brand-500 to-violet-500 font-bold text-white shadow-md shadow-brand-600/30">
+            M
+          </span>
+          <span className="text-lg font-semibold tracking-tight text-slate-900">Muhasebe</span>
         </div>
         {children}
       </div>
