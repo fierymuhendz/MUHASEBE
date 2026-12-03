@@ -176,8 +176,10 @@ function reducer(state: State, action: Action): State {
         cariler: exists ? state.cariler.map((c) => (c.id === action.cari.id ? action.cari : c)) : [...state.cariler, action.cari],
       };
     }
+    // Ekleyen aksiyonlar kimliğe göre tekrarsızdır: bulutta kaydedilemeden kalan aksiyon sayfa yenilenince
+    // güncel verinin üzerine yeniden uygulanabilir (zaten yazılmışsa ikinci kez eklenmez).
     case 'hareket-ekle':
-      return { ...state, hareketler: [...state.hareketler, ...action.hareketler] };
+      return { ...state, hareketler: ekle(state.hareketler, action.hareketler) };
     case 'cek-kaydet': {
       const exists = state.cekler.some((c) => c.id === action.cek.id);
       return {
@@ -197,12 +199,12 @@ function reducer(state: State, action: Action): State {
     case 'stok-kaydet':
       return { ...state, stoklar: upsert(state.stoklar, action.stok) };
     case 'sil':
-      return { ...kayitlariCikar(state, action.kayit.veri), silinenler: [action.kayit, ...state.silinenler] };
+      return { ...kayitlariCikar(state, action.kayit.veri), silinenler: [action.kayit, ...state.silinenler.filter((x) => x.id !== action.kayit.id)] };
     case 'duzenle':
       // Belgeler işleme (islemId korunur) bağlı kalır; düzenleme onları silmez.
       return action.aksiyonlar.reduce(reducer, kayitlariCikar(state, { ...action.veri, belgeler: undefined }));
     case 'odeme-isaretle':
-      return { ...state, faturaOdemeleri: [...state.faturaOdemeleri, action.isaret] };
+      return { ...state, faturaOdemeleri: ekle(state.faturaOdemeleri, [action.isaret]) };
     case 'odeme-isareti-geri-al':
       return { ...state, faturaOdemeleri: state.faturaOdemeleri.filter((x) => x.id !== action.id) };
     case 'belge-ekle':
@@ -236,12 +238,12 @@ function reducer(state: State, action: Action): State {
     case 'toplu':
       return {
         ...state,
-        hareketler: action.hareketler ? [...state.hareketler, ...action.hareketler] : state.hareketler,
-        kasaHareketleri: action.kasaHareketleri ? [...state.kasaHareketleri, ...action.kasaHareketleri] : state.kasaHareketleri,
-        bankaHareketleri: action.bankaHareketleri ? [...state.bankaHareketleri, ...action.bankaHareketleri] : state.bankaHareketleri,
-        stokHareketleri: action.stokHareketleri ? [...state.stokHareketleri, ...action.stokHareketleri] : state.stokHareketleri,
+        hareketler: ekle(state.hareketler, action.hareketler),
+        kasaHareketleri: ekle(state.kasaHareketleri, action.kasaHareketleri),
+        bankaHareketleri: ekle(state.bankaHareketleri, action.bankaHareketleri),
+        stokHareketleri: ekle(state.stokHareketleri, action.stokHareketleri),
         cekler: action.cek ? upsert(state.cekler, action.cek) : state.cekler,
-        faturalar: action.fatura ? [...state.faturalar, action.fatura] : state.faturalar,
+        faturalar: action.fatura ? upsert(state.faturalar, action.fatura) : state.faturalar,
       };
   }
 }
@@ -1272,10 +1274,15 @@ export function CariStoreProvider({ children }: { children: ReactNode }) {
   const [senkronDurumu, setSenkronDurumu] = useState<SenkronDurumu | null>(null);
   useEffect(() => {
     if (!oturumId) return;
-    const s = new BulutSenkron(BOS_DURUM, (v) => durumTamamla(BOS_DURUM, v as Record<string, unknown>), (d, durum) => {
-      setDonemlerYerel(d);
-      setSenkronDurumu(durum);
-    });
+    const s = new BulutSenkron(
+      BOS_DURUM,
+      (v) => durumTamamla(BOS_DURUM, v as Record<string, unknown>),
+      (d, durum) => {
+        setDonemlerYerel(d);
+        setSenkronDurumu(durum);
+      },
+      (a) => (st) => reducer(st ?? BOS_DURUM, a as Action),
+    );
     setSenkron(s);
     void s.baslat();
     return () => {
@@ -1294,10 +1301,10 @@ export function CariStoreProvider({ children }: { children: ReactNode }) {
   }, [donemler, yil, senkronDurumu?.asama]);
   // Bir yıla değişiklik: bulutta senkron üzerinden (sunucuya yazılır), değilse yerel durum.
   const yilDegistir = useCallback(
-    (hedefYil: number | string, islem: YilIslemi) => {
+    (hedefYil: number | string, islem: YilIslemi, aksiyon?: Action) => {
       if (BULUT_MODU) {
         if (!senkron) throw new Error('Bulut bağlantısı hazır değil.');
-        senkron.uygula(hedefYil, islem);
+        senkron.uygula(hedefYil, islem, aksiyon);
         return;
       }
       const k = String(hedefYil);
@@ -1311,7 +1318,7 @@ export function CariStoreProvider({ children }: { children: ReactNode }) {
   const yilListesi = useMemo(() => Object.keys(donemler.yillar).map(Number).sort((a, b) => a - b), [donemler]);
   const gosterilenYil = yil ?? yilListesi[yilListesi.length - 1] ?? new Date().getFullYear();
   const state = donemler.yillar[String(gosterilenYil)] ?? BOS_DURUM;
-  const hamDispatch = useCallback((a: Action) => yilDegistir(gosterilenYil, (s) => reducer(s ?? BOS_DURUM, a)), [gosterilenYil, yilDegistir]);
+  const hamDispatch = useCallback((a: Action) => yilDegistir(gosterilenYil, (s) => reducer(s ?? BOS_DURUM, a), a), [gosterilenYil, yilDegistir]);
   const yilDurumu = useMemo<CalismaYiliDurumu>(
     () => ({
       yil,
