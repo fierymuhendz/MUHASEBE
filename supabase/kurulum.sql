@@ -164,3 +164,13 @@ create policy belgeler_guncelle on storage.objects for update to authenticated
 drop policy if exists belgeler_sil on storage.objects;
 create policy belgeler_sil on storage.objects for delete to authenticated
   using (bucket_id = 'belgeler' and public.onayli_uye());
+
+-- ---------------------------------------------------------------- Yetkiler
+-- Yeni Supabase projelerinde tablolar Data API'ye kendiliğinden açılmaz; yalnızca giriş yapmış
+-- kullanıcılara (authenticated) gereken yetkiler verilir. Satır erişimini yine RLS kuralları belirler.
+grant usage on schema public to authenticated;
+grant select, update, delete on public.uyeler to authenticated;
+grant select, insert, update on public.donemler to authenticated;
+grant select on public.donem_gecmisi to authenticated;
+grant execute on function public.onayli_uye(), public.yonetici_mi(), public.sifre_degistirildi() to authenticated;
+revoke all on public.uyeler, public.donemler, public.donem_gecmisi from anon;
