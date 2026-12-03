@@ -9,6 +9,8 @@ export interface NavItem {
   description: string;
   /** Yalnızca yöneticilere gösterilir. */
   adminOnly?: boolean;
+  /** Menüde yer almayan ama bu öğenin altında sayılan sayfalar (menüde bu öğe seçili görünür). */
+  altYollar?: string[];
 }
 
 export interface NavGroup {
@@ -41,11 +43,13 @@ export const NAVIGATION: NavGroup[] = [
     items: [
       { path: '/zirve-aktar', label: "Zirve'den Aktar", icon: '📥', description: 'Zirve Finansman raporlarından cari, devir, fatura ve fiş aktarımı', adminOnly: true },
       { path: '/son-silinenler', label: 'Son Silinenler', icon: '🗑️', description: 'Silinen kayıtlar, silme açıklamaları ve geri yükleme' },
-      { path: '/hesap-plani', label: 'Hesap Planı', icon: '📚', description: 'Tekdüzen hesap planı' },
-      { path: '/yevmiye', label: 'Yevmiye Fişleri', icon: '📒', description: 'Mahsup, tahsil ve tediye fişleri' },
-      { path: '/kullanicilar', label: 'Kullanıcılar', icon: '👤', description: 'Kullanıcı ekleme ve silme (yönetici)', adminOnly: true },
-      { path: '/hesap', label: 'Hesabım', icon: '🔑', description: 'Profil ve şifre değiştirme' },
-      { path: '/ayarlar', label: 'Ayarlar', icon: '⚙️', description: 'Firma bilgileri, dönemler' },
+      {
+        path: '/ayarlar',
+        label: 'Ayarlar',
+        icon: '⚙️',
+        description: 'Hesabım, kullanıcılar, görünüm ve çalışma yılları',
+        altYollar: ['/hesap', '/kullanicilar'],
+      },
     ],
   },
 ];

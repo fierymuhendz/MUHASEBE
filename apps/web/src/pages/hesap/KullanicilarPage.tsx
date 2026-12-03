@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { AyarlaraDon } from '@/pages/ayarlar/AyarlaraDon';
 import {
   KULLANICI_ROL_ETIKET,
   SIFRE_MIN_UZUNLUK,
@@ -82,6 +83,7 @@ export function KullanicilarPage() {
 
   return (
     <div className="mx-auto max-w-4xl">
+      <AyarlaraDon />
       <PageHeader
         title="Kullanıcılar"
         description={`Sisteme giriş yapabilecek kişiler. Yeni hesapları yalnızca yönetici açar.${demo ? ' (Demo: bu tarayıcıda saklanır)' : ''}`}

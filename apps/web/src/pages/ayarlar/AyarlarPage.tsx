@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { PageHeader } from '@/components/PageHeader';
 import { Modal } from '@/components/Modal';
 import { Button, inputClass } from '@/components/form';
@@ -8,6 +9,11 @@ import { BULUT_MODU } from '@/lib/supabase';
 import { TemaSecimi } from '@/components/TemaDugmesi';
 
 const ONAY_METNI = 'SIFIRLA';
+
+const HESAP_BAGLANTILARI = [
+  { to: '/hesap', label: 'Hesabım', icon: '🔑', aciklama: 'Profil bilgileri ve şifre değiştirme', adminOnly: false },
+  { to: '/kullanicilar', label: 'Kullanıcılar', icon: '👤', aciklama: 'Kullanıcı ekleme, onaylama ve silme', adminOnly: true },
+];
 
 export function AyarlarPage() {
   const { kullanici } = useAuth();
@@ -54,7 +60,31 @@ export function AyarlarPage() {
 
   return (
     <div className="mx-auto max-w-4xl">
-      <PageHeader title="Ayarlar" description="Görünüm, çalışma yılları ve site verileri" />
+      <PageHeader title="Ayarlar" description="Hesabınız, kullanıcılar, görünüm, çalışma yılları ve site verileri" />
+
+      <div className="mb-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+        <h2 className="text-sm font-semibold text-slate-900">Hesap ve kullanıcılar</h2>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          {HESAP_BAGLANTILARI.filter((b) => !b.adminOnly || yonetici).map((b) => (
+            <Link
+              key={b.to}
+              to={b.to}
+              className="flex items-center gap-3 rounded-xl border border-slate-200 p-3 hover:border-brand-300 hover:bg-brand-50"
+            >
+              <span aria-hidden className="text-xl">
+                {b.icon}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-medium text-slate-900">{b.label}</span>
+                <span className="block text-xs text-slate-500">{b.aciklama}</span>
+              </span>
+              <span aria-hidden className="text-slate-400">
+                →
+              </span>
+            </Link>
+          ))}
+        </div>
+      </div>
 
       <div className="mb-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
         <h2 className="text-sm font-semibold text-slate-900">Görünüm</h2>
