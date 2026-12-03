@@ -12,6 +12,8 @@ interface Props {
   /** Düzenlenecek kart; yoksa yeni kart açılır. */
   cari?: CariKart;
   onSaved?: (c: CariKart) => void;
+  /** Önizleme: kart bilgileri salt okunur gösterilir; "Düzenle" ile düzenlemeye geçilebilir. */
+  incele?: boolean;
 }
 
 export function CariFormModal(props: Props) {
@@ -20,8 +22,9 @@ export function CariFormModal(props: Props) {
   return <CariFormInner key={props.cari?.id ?? 'yeni'} {...props} />;
 }
 
-function CariFormInner({ open, onClose, cari, onSaved }: Props) {
+function CariFormInner({ open, onClose, cari, onSaved, incele = false }: Props) {
   const store = useCariStore();
+  const [salt, setSalt] = useState(incele && !!cari);
   const [tur, setTur] = useState<CariTur>(cari?.tur ?? 'musteri');
   const [kod, setKod] = useState(cari?.kod ?? store.sonrakiCariKod('musteri'));
   const [kodElle, setKodElle] = useState(false);
@@ -56,6 +59,7 @@ function CariFormInner({ open, onClose, cari, onSaved }: Props) {
   }
 
   function kaydet() {
+    if (salt) return;
     setDenendi(true);
     if (!gecerli) return;
     const kayit = store.cariKaydet({
@@ -85,15 +89,24 @@ function CariFormInner({ open, onClose, cari, onSaved }: Props) {
       open={open}
       onClose={onClose}
       size="lg"
-      title={cari ? 'Cari kartı düzenle' : 'Yeni cari kartı'}
-      subtitle={cari ? `${cari.kod} kodlu kart` : 'Kod türünü seçin, kod otomatik verilir.'}
+      title={salt ? 'Cari kartı · incele' : cari ? 'Cari kartı düzenle' : 'Yeni cari kartı'}
+      subtitle={salt ? `${cari?.kod} kodlu kart · yalnızca görüntüleme` : cari ? `${cari.kod} kodlu kart` : 'Kod türünü seçin, kod otomatik verilir.'}
       footer={
-        <>
-          <Button variant="secondary" onClick={onClose}>
-            Vazgeç
-          </Button>
-          <Button onClick={kaydet}>{cari ? 'Değişiklikleri kaydet' : 'Kartı oluştur'}</Button>
-        </>
+        salt ? (
+          <>
+            <Button variant="secondary" onClick={onClose}>
+              Kapat
+            </Button>
+            <Button onClick={() => setSalt(false)}>Düzenle</Button>
+          </>
+        ) : (
+          <>
+            <Button variant="secondary" onClick={onClose}>
+              Vazgeç
+            </Button>
+            <Button onClick={kaydet}>{cari ? 'Değişiklikleri kaydet' : 'Kartı oluştur'}</Button>
+          </>
+        )
       }
     >
       <form
@@ -103,24 +116,29 @@ function CariFormInner({ open, onClose, cari, onSaved }: Props) {
           kaydet();
         }}
       >
-        <fieldset>
-          <legend className="mb-2 text-xs font-medium text-slate-600">Kod türü</legend>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {CARI_TURLERI.map((t) => (
-              <button
-                key={t}
-                type="button"
-                onClick={() => turSec(t)}
-                aria-pressed={tur === t}
-                className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-sm font-medium transition ${
-                  tur === t ? 'border-brand-500 bg-brand-50 text-brand-700 ring-4 ring-brand-500/10' : 'border-slate-200 text-slate-600 hover:bg-slate-50'
-                }`}
-              >
-                <span className={`size-2 rounded-full ${TUR_STIL[t].dot}`} />
-                {CARI_TUR_ETIKET[t]}
-              </button>
-            ))}
-          </div>
+        {/* İnceleme kipinde tüm alanlar kilitli; metin okunaklı kalsın diye koyu renkte. */}
+        <fieldset
+          disabled={salt}
+          className="space-y-5 [&_:is(input,textarea):disabled]:cursor-default [&_:is(input,textarea):disabled]:text-slate-900 [&_button:disabled]:cursor-default"
+        >
+          <fieldset>
+            <legend className="mb-2 text-xs font-medium text-slate-600">Kod türü</legend>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {CARI_TURLERI.map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  onClick={() => turSec(t)}
+                  aria-pressed={tur === t}
+                  className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-sm font-medium transition ${
+                    tur === t ? 'border-brand-500 bg-brand-50 text-brand-700 ring-4 ring-brand-500/10' : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  <span className={`size-2 rounded-full ${TUR_STIL[t].dot}`} />
+                  {CARI_TUR_ETIKET[t]}
+                </button>
+              ))}
+            </div>
         </fieldset>
 
         <div className="grid gap-4 sm:grid-cols-3">
@@ -192,7 +210,8 @@ function CariFormInner({ open, onClose, cari, onSaved }: Props) {
             {(id) => <input id={id} type="number" min={0} className={inputClass} value={f.vadeGun} onChange={set('vadeGun')} />}
           </Field>
           <Field label="Risk limiti">{(id) => <MoneyInput id={id} value={riskLimiti} onChange={setRiskLimiti} />}</Field>
-        </div>
+          </div>
+        </fieldset>
         <button type="submit" hidden />
       </form>
     </Modal>
