@@ -3,6 +3,7 @@ import { KULLANICI_ROL_ETIKET } from '@muhasebe/shared';
 import { LogoutIcon } from '@/components/icons';
 import { useAuth } from './AuthContext';
 import { useCalismaYili } from '@/data/cariStore';
+import { TemaDugmesi } from '@/components/TemaDugmesi';
 
 /** Üst çubuktaki kullanıcı adı (Hesabım'a gider) ve çıkış düğmesi. */
 export function KullaniciMenu() {
@@ -25,6 +26,7 @@ export function KullaniciMenu() {
 
   return (
     <div className="flex items-center gap-1 sm:gap-2">
+      <TemaDugmesi />
       <Link
         to="/hesap"
         className="flex items-center gap-2 rounded-full py-1 pr-1 pl-1 text-sm text-slate-700 hover:bg-slate-100 sm:pr-3"
