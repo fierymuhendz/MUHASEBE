@@ -150,7 +150,8 @@ export function BankaPage() {
 
   async function ibanKopyala() {
     try {
-      await navigator.clipboard.writeText(hesap!.iban.replace(/\s+/g, ''));
+      if (!hesap?.iban) return;
+      await navigator.clipboard.writeText(hesap.iban.replace(/\s+/g, ''));
       setKopyalandi(true);
       setTimeout(() => setKopyalandi(false), 1500);
     } catch {
@@ -225,7 +226,7 @@ export function BankaPage() {
                 </span>
               </span>
               <span className="flex items-end justify-between gap-2">
-                <span className="truncate font-mono text-[11px] text-slate-400">…{b.iban.replace(/\s+/g, '').slice(-6)}</span>
+                <span className="truncate font-mono text-[11px] text-slate-400">{b.iban ? `…${b.iban.replace(/\s+/g, '').slice(-6)}` : b.hesapNo ? `No ${b.hesapNo}` : 'IBAN yok'}</span>
                 <BankaTutar kurus={store.bankaBakiyesi(b.id)} className="text-base font-semibold" />
               </span>
             </button>
@@ -257,11 +258,17 @@ export function BankaPage() {
                 {hesap.varsayilan && <span className="rounded-full bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-700 ring-1 ring-sky-500/20 ring-inset">Varsayılan</span>}
               </div>
               <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-slate-500">
-                <span className="font-mono">{hesap.iban}</span>
-                <button type="button" onClick={ibanKopyala} className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-brand-600 hover:bg-brand-50" aria-label="IBAN'ı kopyala">
-                  {kopyalandi ? <CheckIcon className="size-3.5" /> : <CopyIcon className="size-3.5" />}
-                  {kopyalandi ? 'Kopyalandı' : 'Kopyala'}
-                </button>
+                {hesap.iban ? (
+                  <>
+                    <span className="font-mono">{hesap.iban}</span>
+                    <button type="button" onClick={ibanKopyala} className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-brand-600 hover:bg-brand-50" aria-label="IBAN'ı kopyala">
+                      {kopyalandi ? <CheckIcon className="size-3.5" /> : <CopyIcon className="size-3.5" />}
+                      {kopyalandi ? 'Kopyalandı' : 'Kopyala'}
+                    </button>
+                  </>
+                ) : (
+                  <span className="text-slate-400">IBAN girilmemiş</span>
+                )}
               </div>
               <p className="text-xs text-slate-400">
                 {hesap.kod}

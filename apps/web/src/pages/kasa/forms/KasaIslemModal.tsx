@@ -187,7 +187,7 @@ export function KasaIslemModal({ tur, kasaId: ilkKasa, cekId: ilkCek, duzenle, o
                           {b.banka}
                           {b.sube ? ` · ${b.sube}` : ''}
                         </span>
-                        <span className="block truncate font-mono text-xs text-slate-500">{b.iban}</span>
+                        <span className="block truncate font-mono text-xs text-slate-500">{b.iban || b.hesapNo || b.kod}</span>
                       </span>
                       <span className="text-right text-xs text-slate-500">
                         Bakiye

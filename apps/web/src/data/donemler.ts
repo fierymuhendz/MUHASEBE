@@ -123,7 +123,9 @@ export function devirUygula(kaynak: State, kaynakYil: number, hedef: State, seci
   const varsayilanKasaVar = s.kasalar.some((x) => x.varsayilan);
   s.cariler = kartBirlestir(s.cariler, kaynak.cariler);
   s.kasalar = kartBirlestir(s.kasalar, kaynak.kasalar, (x) => (varsayilanKasaVar ? { ...x, varsayilan: false } : x));
-  s.bankaHesaplari = kartBirlestir(s.bankaHesaplari, kaynak.bankaHesaplari);
+  // Yeni yılda zaten varsayılan hesap varsa devirle gelen hesap varsayılan olmaz (varsayılan tektir).
+  const varsayilanBankaVar = s.bankaHesaplari.some((x) => x.varsayilan);
+  s.bankaHesaplari = kartBirlestir(s.bankaHesaplari, kaynak.bankaHesaplari, (x) => (varsayilanBankaVar ? { ...x, varsayilan: false } : x));
   s.stoklar = kartBirlestir(s.stoklar, kaynak.stoklar);
 
   // 3) Açılış fişleri.

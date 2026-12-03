@@ -20,6 +20,8 @@ import {
   STOK_HAREKET_YON,
   formatMiktar,
   formatMoney,
+  ibanBicimle,
+  ibanBos,
   type CariHareket,
   type CariKart,
   type Cek,
@@ -336,7 +338,7 @@ export function silmePlaniOlustur(state: State, hedef: SilmeHedefi): SilmePlani 
         tur: 'banka-hesabi',
         modul: 'banka',
         baslik: `Banka hesabı ${b?.kod ?? ''}`.trim(),
-        ozet: b ? `${b.ad} · ${b.iban}` : '',
+        ozet: b ? [b.ad, b.iban].filter(Boolean).join(' · ') : '',
         etkiler: ['Banka hesap kartı'],
         veri: b ? { bankaHesaplari: [b] } : {},
         engel: !b ? 'Banka hesabı bulunamadı.' : n ? kartEngel(n, b.ad) : undefined,
@@ -386,7 +388,12 @@ export function geriYuklemeEngeli(state: State, k: SilinenKayit): string | undef
   }
   for (const c of v.cariler ?? []) if (state.cariler.some((x) => x.kod === c.kod)) return `${c.kod} kodu başka bir cari karta verilmiş.`;
   for (const c of v.kasalar ?? []) if (state.kasalar.some((x) => x.kod === c.kod)) return `${c.kod} kodu başka bir kasaya verilmiş.`;
-  for (const b of v.bankaHesaplari ?? []) if (state.bankaHesaplari.some((x) => x.kod === b.kod || x.iban === b.iban)) return `${b.kod} kodu ya da IBAN başka bir hesapta kullanılıyor.`;
+  for (const b of v.bankaHesaplari ?? []) {
+    if (state.bankaHesaplari.some((x) => x.kod === b.kod)) return `${b.kod} kodu başka bir banka hesabına verilmiş.`;
+    // IBAN isteğe bağlı: yalnızca iki tarafta da girilmişse karşılaştırılır.
+    const iban = ibanBos(b.iban) ? '' : ibanBicimle(b.iban!);
+    if (iban && state.bankaHesaplari.some((x) => !ibanBos(x.iban) && ibanBicimle(x.iban!) === iban)) return `${iban} IBAN'ı başka bir banka hesabında kullanılıyor.`;
+  }
   for (const s of v.stoklar ?? []) if (state.stoklar.some((x) => x.kod === s.kod)) return `${s.kod} kodu başka bir stok kartına verilmiş.`;
   return bakiyeEngeli(state, v, 1);
 }
