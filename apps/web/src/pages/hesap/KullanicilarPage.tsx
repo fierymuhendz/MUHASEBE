@@ -49,6 +49,17 @@ export function KullanicilarPage() {
     }
   }
 
+  async function onayla(id: string) {
+    setHata(null);
+    setBilgi(null);
+    try {
+      await authArka.kullaniciOnayla?.(id);
+      yukle();
+    } catch (err) {
+      setHata(err instanceof Error ? err.message : 'Kullanıcı onaylanamadı');
+    }
+  }
+
   async function sil(id: string) {
     setHata(null);
     setBilgi(null);
@@ -165,6 +176,14 @@ export function KullanicilarPage() {
                 >
                   {KULLANICI_ROL_ETIKET[k.rol]}
                 </span>
+                {k.onayBekliyor && (
+                  <span className="flex items-center gap-1">
+                    <span className="rounded-full bg-rose-50 px-2 py-0.5 text-xs font-medium text-rose-700">Onay bekliyor</span>
+                    <Button className="px-3 py-1.5" onClick={() => onayla(k.id)}>
+                      Onayla
+                    </Button>
+                  </span>
+                )}
                 {k.sifreDegistirilmeli && (
                   <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700">Geçici şifre</span>
                 )}

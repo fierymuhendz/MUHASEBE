@@ -13,6 +13,7 @@
  */
 import type { BelgeKonumu } from '@muhasebe/shared';
 import { tokenOku } from './oturum';
+import { BULUT_MODU, bulutHatasi, supabase } from './supabase';
 
 export interface BelgeDosyaDeposu {
   konum: BelgeKonumu;
@@ -103,12 +104,33 @@ function yetki(): Record<string, string> {
   return t ? { Authorization: `Bearer ${t}` } : {};
 }
 
-/** Kullanılan depo. Sunucu tarafı hazır olunca `sunucuBelgeDeposu` seçilir. */
-export const belgeDeposu: BelgeDosyaDeposu = tarayiciBelgeDeposu;
+/** Bulut modunda Supabase Storage `belgeler` deposu (özel; yalnızca onaylı üyeler okur/yazar). */
+export const bulutBelgeDeposu: BelgeDosyaDeposu = {
+  konum: 'bulut',
+  async kaydet(id, dosya) {
+    const { error } = await supabase().storage.from('belgeler').upload(id, dosya, { contentType: dosya.type || undefined, upsert: true });
+    if (error) throw bulutHatasi(error, 'Belge buluta yüklenemedi');
+  },
+  async oku(id) {
+    const { data, error } = await supabase().storage.from('belgeler').download(id);
+    if (error) {
+      if (/not found|404/i.test(error.message)) return undefined;
+      throw bulutHatasi(error, 'Belge alınamadı');
+    }
+    return data ?? undefined;
+  },
+  async kaldir(id) {
+    await supabase().storage.from('belgeler').remove([id]);
+  },
+};
+
+/** Kullanılan depo: bulut modunda Supabase, değilse tarayıcı. */
+export const belgeDeposu: BelgeDosyaDeposu = BULUT_MODU ? bulutBelgeDeposu : tarayiciBelgeDeposu;
 
 /** Kaydın konumuna göre doğru depodan okur. */
 export function belgeDosyasiOku(b: { id: string; konum: BelgeKonumu }) {
-  return (b.konum === 'sunucu' ? sunucuBelgeDeposu : tarayiciBelgeDeposu).oku(b.id);
+  const depo = b.konum === 'sunucu' ? sunucuBelgeDeposu : b.konum === 'bulut' ? bulutBelgeDeposu : tarayiciBelgeDeposu;
+  return depo.oku(b.id);
 }
 
 /**

@@ -3,6 +3,7 @@ import { KULLANICI_ROL_ETIKET, SIFRE_MIN_UZUNLUK } from '@muhasebe/shared';
 import { PageHeader } from '@/components/PageHeader';
 import { Button, Field, formatTarih, inputClass } from '@/components/form';
 import { useAuth } from '@/auth/AuthContext';
+import { BulutAktarmaKarti } from '@/components/bulut/BulutParcalari';
 
 /** Hesabım: profil bilgileri ve şifre değiştirme. */
 export function HesapPage() {
@@ -129,6 +130,7 @@ export function HesapPage() {
             </div>
           </form>
         </section>
+        <BulutAktarmaKarti />
       </div>
     </div>
   );

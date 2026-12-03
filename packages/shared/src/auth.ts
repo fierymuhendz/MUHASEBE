@@ -19,6 +19,8 @@ export interface Kullanici {
   /** Varsayılan/geçici şifreyle oluşturuldu; ilk fırsatta değiştirilmeli. */
   sifreDegistirilmeli: boolean;
   olusturma: string;
+  /** Bulut modunda: hesap açılmış ama yönetici henüz onaylamamış (veri göremez). */
+  onayBekliyor?: boolean;
 }
 
 export interface GirisIstek {

@@ -12,6 +12,7 @@ Web tabanlı ön muhasebe ve genel muhasebe uygulaması.
 | Backend | Node.js 22 + Express 5 + TypeScript | Frontend ile aynı dil, tipler paylaşılabilir |
 | Doğrulama | Zod | İstek gövdesi ve ortam değişkenleri için tip güvenli şema |
 | Veritabanı | PostgreSQL 17 (Docker) | Muhasebe için gerekli işlem (transaction) güvenliği ve sayısal hassasiyet |
+| Bulut veri / giriş | Supabase (`@supabase/supabase-js`) | Tüm cihazlarda aynı veri: Postgres + Auth + dosya deposu + anlık senkron, ücretsiz paket yeterli (kurulum `supabase/kurulum.sql`) |
 | Test | Vitest + Supertest | API uçlarının hızlı testi |
 
 > Tutarlar her yerde **kuruş cinsinden tam sayı** olarak tutulur, gösterimde TL'ye çevrilir
