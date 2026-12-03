@@ -167,7 +167,10 @@ export interface DekontGirisi {
   tarih: string;
   belgeNo: string;
   tutar: number;
+  /** Bu kartın (dekontu başlatan kartın) satırına yazılacak açıklama. */
   aciklama: string;
+  /** Karşı kartın satırına yazılacak açıklama; boşsa `aciklama` kullanılır. */
+  karsiAciklama?: string;
 }
 
 /**

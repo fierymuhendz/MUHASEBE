@@ -326,7 +326,7 @@ function formOlustur(store: CariStore, islemId: string, ekran: Ekran, onClose: (
       <DekontModal
         tur={tur}
         cari={c}
-        duzenle={{ tarih: anaAyak.tarih, belgeNo: anaAyak.belgeNo, tutar: tutarOf(anaAyak), aciklama: anaAyak.aciklama, karsiCariId: karsiAyak.cariId }}
+        duzenle={{ tarih: anaAyak.tarih, belgeNo: anaAyak.belgeNo, tutar: tutarOf(anaAyak), aciklama: anaAyak.aciklama, karsiAciklama: karsiAyak.aciklama, karsiCariId: karsiAyak.cariId }}
         {...ortak}
       />
     );

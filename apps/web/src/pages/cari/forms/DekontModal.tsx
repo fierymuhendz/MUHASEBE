@@ -21,13 +21,16 @@ export function DekontModal({
   duzenle,
   onClose,
   onSaved,
-}: IslemFormProps & { tur: 'borc-dekontu' | 'alacak-dekontu'; duzenle?: { tarih: string; belgeNo: string; tutar: number; aciklama: string; karsiCariId: string } }) {
+}: IslemFormProps & { tur: 'borc-dekontu' | 'alacak-dekontu'; duzenle?: { tarih: string; belgeNo: string; tutar: number; aciklama: string; karsiAciklama?: string; karsiCariId: string } }) {
   const store = useCariStore();
   const [adim, setAdim] = useState<1 | 2>(1);
   const [tarih, setTarih] = useState(duzenle?.tarih ?? islemTarihi());
   const [belgeNo, setBelgeNo] = useState(() => duzenle?.belgeNo ?? store.sonrakiBelgeNo(tur));
   const [tutar, setTutar] = useState<number | null>(duzenle?.tutar ?? null);
   const [aciklama, setAciklama] = useState(duzenle?.aciklama ?? '');
+  // Karşı kartın satırına ayrı açıklama yazılabilir; elle değiştirilmedikçe bu kartın açıklamasıyla doldurulur.
+  const [karsiAciklama, setKarsiAciklama] = useState(duzenle?.karsiAciklama ?? duzenle?.aciklama ?? '');
+  const [karsiAciklamaElle, setKarsiAciklamaElle] = useState(!!duzenle && (duzenle.karsiAciklama ?? duzenle.aciklama) !== duzenle.aciklama);
   const [karsiId, setKarsiId] = useState<string | null>(duzenle?.karsiCariId ?? null);
   const [denendi, setDenendi] = useState(false);
   const [cikisUyarisi, setCikisUyarisi] = useState(false);
@@ -41,14 +44,16 @@ export function DekontModal({
 
   function devam() {
     setDenendi(true);
-    if (!hata1) setAdim(2);
+    if (hata1) return;
+    if (!karsiAciklamaElle) setKarsiAciklama(aciklama);
+    setAdim(2);
   }
 
   async function kaydet() {
     if (!karsiId || !tutar) return;
     setKayitHatasi('');
     try {
-      await belge.kaydet(() => store.dekontKaydet({ tur, cariId: cari.id, karsiCariId: karsiId, tarih, belgeNo: belgeNo.trim(), tutar, aciklama: aciklama.trim() }));
+      await belge.kaydet(() => store.dekontKaydet({ tur, cariId: cari.id, karsiCariId: karsiId, tarih, belgeNo: belgeNo.trim(), tutar, aciklama: aciklama.trim(), karsiAciklama: karsiAciklama.trim() }));
     } catch (e) {
       setKayitHatasi(e instanceof Error ? e.message : 'Dekont kaydedilemedi.');
       return;
@@ -63,8 +68,8 @@ export function DekontModal({
   }
 
   const satirlar = [
-    { kart: cari, borc: borcDekontu ? tutar : null, alacak: borcDekontu ? null : tutar, rol: 'Bu kart' },
-    { kart: karsi, borc: borcDekontu ? null : tutar, alacak: borcDekontu ? tutar : null, rol: 'Karşı kart' },
+    { kart: cari, borc: borcDekontu ? tutar : null, alacak: borcDekontu ? null : tutar, rol: 'Bu kart', aciklama: aciklama.trim() },
+    { kart: karsi, borc: borcDekontu ? null : tutar, alacak: borcDekontu ? tutar : null, rol: 'Karşı kart', aciklama: karsiAciklama.trim() || aciklama.trim() },
   ];
   const toplam = (k: 'borc' | 'alacak') => satirlar.reduce((t, s) => t + (s[k] ?? 0), 0);
 
@@ -124,7 +129,7 @@ export function DekontModal({
           <Field label="Tutar" required error={denendi && hata1}>
             {(id) => <MoneyInput id={id} value={tutar} onChange={setTutar} className="text-base font-semibold" />}
           </Field>
-          <Field label="Açıklama">
+          <Field label="Açıklama (bu kart)" hint="Karşı kartın açıklamasını bir sonraki adımda ayrıca değiştirebilirsiniz.">
             {(id) => <input id={id} className={inputClass} value={aciklama} onChange={(e) => setAciklama(e.target.value)} placeholder="Örn. Masraf yansıtma" />}
           </Field>
           <p className="rounded-xl bg-brand-50/70 px-3 py-2.5 text-xs text-brand-800">
@@ -164,6 +169,21 @@ export function DekontModal({
             />
           </div>
 
+          <Field label={`Karşı kart açıklaması${karsi ? ` (${cariAdi(karsi)})` : ''}`} hint="Boş bırakılırsa bu kartın açıklaması yazılır.">
+            {(id) => (
+              <input
+                id={id}
+                className={inputClass}
+                value={karsiAciklama}
+                placeholder={aciklama || 'Örn. Masraf yansıtma'}
+                onChange={(e) => {
+                  setKarsiAciklama(e.target.value);
+                  setKarsiAciklamaElle(true);
+                }}
+              />
+            )}
+          </Field>
+
           {/* Fiş önizleme: iki ayak, Σborç = Σalacak */}
           <div className="overflow-hidden rounded-2xl ring-1 ring-slate-200">
             <table className="w-full text-sm">
@@ -183,7 +203,10 @@ export function DekontModal({
                           <CariAvatar cari={s.kart} />
                           <span className="min-w-0">
                             <span className="block truncate font-medium text-slate-900">{cariAdi(s.kart)}</span>
-                            <span className="block text-xs text-slate-500">{s.rol}</span>
+                            <span className="block truncate text-xs text-slate-500">
+                              {s.rol}
+                              {s.aciklama ? ` · ${s.aciklama}` : ''}
+                            </span>
                           </span>
                         </span>
                       ) : (
