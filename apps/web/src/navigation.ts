@@ -39,6 +39,7 @@ export const NAVIGATION: NavGroup[] = [
   {
     title: 'Diğer',
     items: [
+      { path: '/zirve-aktar', label: "Zirve'den Aktar", icon: '📥', description: 'Zirve Finansman raporlarından cari, devir, fatura ve fiş aktarımı', adminOnly: true },
       { path: '/son-silinenler', label: 'Son Silinenler', icon: '🗑️', description: 'Silinen kayıtlar, silme açıklamaları ve geri yükleme' },
       { path: '/hesap-plani', label: 'Hesap Planı', icon: '📚', description: 'Tekdüzen hesap planı' },
       { path: '/yevmiye', label: 'Yevmiye Fişleri', icon: '📒', description: 'Mahsup, tahsil ve tediye fişleri' },

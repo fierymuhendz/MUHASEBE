@@ -84,6 +84,7 @@ import { BULUT_MODU } from '@/lib/supabase';
 import { useAuth } from '@/auth/AuthContext';
 import { aktifYil, aktifYilAyarla, yilDisiHatasi } from './calismaYili';
 import { devirUygula, donemlereAyir, yeniYilDurumu, type DevirKaydi, type DevirSecimi, type Donemler } from './donemler';
+import { zirvePaketiUygula, type ZirvePaket } from './zirveAktarim';
 import { belgeSilmePlani, geriYuklemeEngeli, hedefIslemId, silmePlaniOlustur, sonBakiyeEngeli } from './silme';
 
 export interface State {
@@ -127,6 +128,8 @@ export type Action =
   | { type: 'odeme-isaretle'; isaret: FaturaOdemeIsareti }
   | { type: 'odeme-isareti-geri-al'; id: string }
   /** Tek işlemin tüm satırlarını (cari + kasa + banka + stok + çek durumu) birlikte yazar. */
+  /** Zirve'den içe aktarma: aynı carilerin önceki Zirve kayıtlarını yenileriyle değiştirir (bkz. zirveAktarim.ts). */
+  | { type: 'zirve-aktar'; paket: ZirvePaket }
   | { type: 'toplu'; hareketler?: CariHareket[]; kasaHareketleri?: KasaHareket[]; bankaHareketleri?: BankaHareket[]; stokHareketleri?: StokHareket[]; cek?: Cek; fatura?: Fatura };
 
 const upsert = <T extends { id: string }>(list: T[], x: T) => (list.some((y) => y.id === x.id) ? list.map((y) => (y.id === x.id ? x : y)) : [...list, x]);
@@ -227,6 +230,8 @@ function reducer(state: State, action: Action): State {
         silinenler: state.silinenler.map((x) => (x.id === k.id ? { ...x, geriYukleme: { kullanici: action.kullanici, zaman: action.zaman } } : x)),
       };
     }
+    case 'zirve-aktar':
+      return zirvePaketiUygula(state, action.paket);
     case 'toplu':
       return {
         ...state,
@@ -302,6 +307,8 @@ function aksiyonTarihleri(a: Action): string[] {
       return a.hareketler.map((x) => x.tarih);
     case 'odeme-isaretle':
       return [a.isaret.tarih];
+    case 'zirve-aktar':
+      return [...a.paket.hareketler.map((x) => x.tarih), ...a.paket.faturalar.map((x) => x.tarih)];
     case 'duzenle':
       return a.aksiyonlar.flatMap(aksiyonTarihleri);
     default:
