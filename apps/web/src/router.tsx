@@ -24,11 +24,12 @@ import { RequireAuth } from './auth/RequireAuth';
 import { RequireYil } from './auth/RequireYil';
 import { YilSecPage } from './pages/YilSecPage';
 import { SonSilinenlerPage } from './pages/silinen/SonSilinenlerPage';
+import { AyarlarPage } from './pages/ayarlar/AyarlarPage';
 import { ZirveAktarPage } from './pages/aktarim/ZirveAktarPage';
 
 // Henüz geliştirilmemiş sayfalar (Hesap planı, yevmiye, ayarlar)
 // yer tutucu ile açılır. Her sayfa geliştirildikçe buradaki eşleme gerçek bileşenle değiştirilecek.
-const GERCEK_SAYFALAR = new Set(['/', '/cari', '/kasa', '/banka', '/stok', '/cek', '/faturalar', '/raporlar', '/hesap', '/kullanicilar', '/son-silinenler', '/zirve-aktar']);
+const GERCEK_SAYFALAR = new Set(['/', '/cari', '/kasa', '/banka', '/stok', '/cek', '/faturalar', '/raporlar', '/hesap', '/kullanicilar', '/son-silinenler', '/zirve-aktar', '/ayarlar']);
 const placeholderRoutes = ALL_NAV_ITEMS.filter((item) => !GERCEK_SAYFALAR.has(item.path)).map((item) => ({
   path: item.path.slice(1),
   element: <PlaceholderPage item={item} />,
@@ -72,6 +73,7 @@ export const router = createBrowserRouter(
                 { path: 'raporlar/:id', element: <RaporPage /> },
                 { path: 'hesap', element: <HesapPage /> },
                 { path: 'son-silinenler', element: <SonSilinenlerPage /> },
+                { path: 'ayarlar', element: <AyarlarPage /> },
                 { element: <RequireAuth adminOnly />, children: [
                     { path: 'kullanicilar', element: <KullanicilarPage /> },
                     { path: 'zirve-aktar', element: <ZirveAktarPage /> },

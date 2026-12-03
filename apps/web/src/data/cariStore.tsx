@@ -1212,6 +1212,11 @@ export interface CalismaYiliDurumu {
   yilVerisi(yil: number): State | undefined;
   /** Seçili yıldan sonraki yıla devir yapar (seçilenler açılış fişi olur). */
   devirYap(secim: DevirSecimi, kullanici: string): void;
+  /**
+   * Siteyi sıfırlar (Ayarlar, yalnızca yönetici): her çalışma yılının deposu boş hale getirilir.
+   * Kullanıcılar/giriş etkilenmez. Bulutta normal (revizyonlu) yazışla yapılır; önceki hal `donem_gecmisi`nde kalır.
+   */
+  siteyiSifirla(): void;
 }
 const YilCtx = createContext<CalismaYiliDurumu | null>(null);
 
@@ -1327,6 +1332,9 @@ export function CariStoreProvider({ children }: { children: ReactNode }) {
           const hedef = hedefMevcut ?? yeniYilDurumu(BOS_DURUM, kaynak);
           return devirUygula(kaynak, yil, hedef, secim, kullanici);
         });
+      },
+      siteyiSifirla() {
+        for (const y of yilListesi) yilDegistir(y, () => BOS_DURUM);
       },
     }),
     [yil, yilListesi, donemler, yilDegistir],
