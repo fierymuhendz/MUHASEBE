@@ -16,6 +16,8 @@ import { OdemeIsaretModal } from '@/components/vade/OdemeIsaretModal';
 import { CheckIcon, ChevronRightIcon, EyeIcon, PaperclipIcon, PencilIcon, PlusIcon, TrashIcon } from '@/components/icons';
 import { BelgePenceresi, type BelgeKipi } from '@/components/belge/BelgePenceresi';
 import { DuzenlePenceresi, type Ekran } from './DuzenlePenceresi';
+import { CariFormModal } from '@/pages/cari/forms/CariFormModal';
+import { cariAdi } from '@/pages/cari/cariUi';
 
 interface SilmeSecenek {
   /** Silme tamamlanınca (ör. detay sayfasından listeye dönmek için). */
@@ -57,6 +59,7 @@ export function SilmeProvider({ children }: { children: ReactNode }) {
   const [pencere, setPencere] = useState<Acik | null>(null);
   const [bildirim, setBildirim] = useState<{ id: string; baslik: string } | null>(null);
   const [duzenle, setDuzenle] = useState<Acik | null>(null);
+  const [incele, setIncele] = useState<Acik | null>(null);
   const [mesaj, setMesaj] = useState<string | null>(null);
   const [belge, setBelge] = useState<{ islemId: string; kip: BelgeKipi } | null>(null);
   const [odeme, setOdeme] = useState<string | null>(null);
@@ -127,6 +130,10 @@ export function SilmeProvider({ children }: { children: ReactNode }) {
     setMenu(null);
     setDuzenle({ hedef: h, secenek });
   }, []);
+  const incelemeyiAc = useCallback((h: SilmeHedefi, secenek?: SilmeSecenek) => {
+    setMenu(null);
+    setIncele({ hedef: h, secenek });
+  }, []);
   const belgeleriAc = useCallback((islemId: string, kip: BelgeKipi = 'goruntule') => {
     setMenu(null);
     setBelge({ islemId, kip });
@@ -146,6 +153,7 @@ export function SilmeProvider({ children }: { children: ReactNode }) {
           onKapat={menuyuKapat}
           onSil={() => silmeyiAc(menu.hedef, menu.secenek)}
           onDuzenle={() => duzenlemeyiAc(menu.hedef, menu.secenek)}
+          onIncele={() => incelemeyiAc(menu.hedef, menu.secenek)}
           onBelge={belgeleriAc}
           onOdeme={odemeyiAc}
         />
@@ -161,6 +169,17 @@ export function SilmeProvider({ children }: { children: ReactNode }) {
             setDuzenle(null);
             setMesaj(m);
             duzenle.secenek?.onDuzenlendi?.();
+          }}
+        />
+      )}
+      {incele?.hedef.tur === 'cari' && (
+        <CariIncele
+          id={incele.hedef.id}
+          onClose={() => setIncele(null)}
+          onSaved={(m) => {
+            setIncele(null);
+            setMesaj(m);
+            incele.secenek?.onDuzenlendi?.();
           }}
         />
       )}
@@ -197,9 +216,10 @@ function BaglamMenusu({
   onKapat,
   onSil,
   onDuzenle,
+  onIncele,
   onBelge,
   onOdeme,
-}: Acik & { x: number; y: number; onKapat: () => void; onSil: () => void; onDuzenle: () => void; onBelge: (islemId: string, kip: BelgeKipi) => void; onOdeme: (faturaId: string) => void }) {
+}: Acik & { x: number; y: number; onKapat: () => void; onSil: () => void; onDuzenle: () => void; onIncele: () => void; onBelge: (islemId: string, kip: BelgeKipi) => void; onOdeme: (faturaId: string) => void }) {
   const store = useCariStore();
   const ref = useRef<HTMLDivElement>(null);
   const [konum, setKonum] = useState({ left: x, top: y });
@@ -263,6 +283,12 @@ function BaglamMenusu({
         <p className="truncate text-xs font-semibold text-slate-700">{plan.baslik}</p>
         {plan.ozet && <p className="truncate text-xs text-slate-400">{plan.ozet}</p>}
       </div>
+      {hedef.tur === 'cari' && (
+        <button type="button" role="menuitem" onClick={onIncele} className="flex w-full items-center gap-2 px-3 py-2.5 text-left font-medium text-slate-700 hover:bg-slate-50">
+          <EyeIcon className="size-4" />
+          İncele
+        </button>
+      )}
       <button type="button" role="menuitem" onClick={onDuzenle} className="flex w-full items-center gap-2 px-3 py-2.5 text-left font-medium text-slate-700 hover:bg-slate-50">
         <PencilIcon className="size-4" />
         Düzenle…
@@ -546,4 +572,12 @@ export function BelgeIsareti({ islemId, className = '' }: { islemId: string | un
       {n > 1 && <span className="text-[11px] font-semibold tabular-nums">{n}</span>}
     </button>
   );
+}
+
+/** Cari kartını salt okunur önizleme olarak açar; penceredeki "Düzenle" ile düzenlemeye geçilebilir. */
+function CariIncele({ id, onClose, onSaved }: { id: string; onClose: () => void; onSaved: (mesaj: string) => void }) {
+  const store = useCariStore();
+  const c = store.cariById(id);
+  if (!c) return null;
+  return <CariFormModal open incele cari={c} onClose={onClose} onSaved={(x) => onSaved(`${cariAdi(x)} güncellendi`)} />;
 }
