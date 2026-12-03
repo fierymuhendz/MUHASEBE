@@ -95,7 +95,7 @@ export function bankaHareketRaporu(v: Veri, f: RaporFiltre): RaporSonuc {
     }
     return {
       baslik: `${b.kod} · ${b.ad}`,
-      aciklama: b.iban,
+      aciklama: b.iban || (b.hesapNo ? `Hesap no ${b.hesapNo}` : undefined),
       kolonlar: hareketKolonlari,
       satirlar,
       toplam: ['Dönem toplamı', '', `${hs.length} hareket`, '', d.giris, d.cikis, d.bakiye],

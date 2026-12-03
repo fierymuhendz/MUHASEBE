@@ -16,6 +16,7 @@ import {
   BSMV_ORANI,
   bsmvHesapla,
   ibanBicimle,
+  ibanBos,
   ibanGecerli,
   type BankaHareket,
   type BankaHesabi,
@@ -455,6 +456,15 @@ function apiOlustur(state: State, dispatch: (a: Action) => void) {
     const bankaById = (id: string | undefined) => state.bankaHesaplari.find((b) => b.id === id);
     const bankaBakiyesi = (id: string) => state.bankaHareketleri.reduce((t, h) => (h.bankaHesapId === id ? t + h.giris - h.cikis : t), 0);
 
+    /** IBAN isteğe bağlıdır: boşsa undefined döner; doluysa geçerli ve başka hesapta kullanılmamış olmalıdır. */
+    const ibanKontrol = (girilen: string | undefined, haricId?: string) => {
+      if (ibanBos(girilen)) return undefined;
+      if (!ibanGecerli(girilen!)) throw new Error('Geçerli bir TR IBAN girin (TR + 24 hane) ya da alanı boş bırakın.');
+      const iban = ibanBicimle(girilen!);
+      if (state.bankaHesaplari.some((b) => b.id !== haricId && !ibanBos(b.iban) && ibanBicimle(b.iban!) === iban)) throw new Error('Bu IBAN ile kayıtlı bir hesap zaten var.');
+      return iban;
+    };
+
     /** Banka satırı oluşturur (bakiye kontrolü `bankaBakiyeKontrol` ile işlem bazında yapılır). */
     const bankaSatiri = (
       base: { bankaHesapId: string; tarih: string; belgeNo: string; aciklama: string; kasaId?: string; cariId?: string; karsiBankaHesapId?: string; masrafTuru?: BankaMasrafTuru },
@@ -678,10 +688,8 @@ function apiOlustur(state: State, dispatch: (a: Action) => void) {
       bankaHesabiKaydet(g: BankaHesabiGirisi) {
         if (g.acilisBakiyesi && g.acilisBakiyesi > 0) yilKontrol(g.acilisTarihi);
         if (!g.banka.trim()) throw new Error('Banka adı zorunlu.');
-        if (!ibanGecerli(g.iban)) throw new Error('Geçerli bir TR IBAN girin (TR + 24 hane).');
         if (state.bankaHesaplari.some((b) => b.kod === g.kod)) throw new Error('Bu hesap kodu zaten kullanılıyor.');
-        const iban = ibanBicimle(g.iban);
-        if (state.bankaHesaplari.some((b) => ibanBicimle(b.iban) === iban)) throw new Error('Bu IBAN ile kayıtlı bir hesap zaten var.');
+        const iban = ibanKontrol(g.iban);
         const hesap: BankaHesabi = {
           id: yeniId('banka'),
           kod: g.kod,
@@ -702,7 +710,7 @@ function apiOlustur(state: State, dispatch: (a: Action) => void) {
           dispatch({
             type: 'toplu',
             bankaHareketleri: [
-              { id: yeniId('bh'), islemId: yeniId('i'), islemTuru: 'devir', bankaHesapId: hesap.id, tarih, belgeNo: `DVR-${tarih.slice(0, 4)}`, aciklama: 'Açılış bakiyesi', giris: g.acilisBakiyesi, cikis: 0 },
+              { id: yeniId('bh'), islemId: yeniId('i'), islemTuru: 'devir', bankaHesapId: hesap.id, tarih, belgeNo: sonrakiSeri(`DVR-${tarih.slice(0, 4)}-`, state.bankaHareketleri), aciklama: 'Açılış bakiyesi', giris: g.acilisBakiyesi, cikis: 0 },
             ],
           });
         }
@@ -714,10 +722,8 @@ function apiOlustur(state: State, dispatch: (a: Action) => void) {
         const eski = bankaById(id);
         if (!eski) throw new Error('Banka hesabı bulunamadı.');
         if (!g.banka.trim()) throw new Error('Banka adı zorunlu.');
-        if (!ibanGecerli(g.iban)) throw new Error('Geçerli bir TR IBAN girin (TR + 24 hane).');
         if (state.bankaHesaplari.some((b) => b.kod === g.kod && b.id !== id)) throw new Error('Bu hesap kodu zaten kullanılıyor.');
-        const iban = ibanBicimle(g.iban);
-        if (state.bankaHesaplari.some((b) => ibanBicimle(b.iban) === iban && b.id !== id)) throw new Error('Bu IBAN ile kayıtlı bir hesap zaten var.');
+        const iban = ibanKontrol(g.iban, id);
         const hesap: BankaHesabi = {
           ...eski,
           kod: g.kod,

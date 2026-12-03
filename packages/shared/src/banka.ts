@@ -23,7 +23,8 @@ export interface BankaHesabi {
   banka: string;
   sube?: string;
   hesapNo?: string;
-  iban: string;
+  /** İsteğe bağlı; girildiyse geçerli TR IBAN (dörtlü gruplar halinde saklanır). */
+  iban?: string;
   /** Listelerde kısa gösterim, örn. "Garanti BBVA · TR12 0006 2000 …". */
   ad: string;
   paraBirimi: 'TRY';
@@ -151,7 +152,8 @@ export interface BankaHesabiGirisi {
   banka: string;
   sube?: string;
   hesapNo?: string;
-  iban: string;
+  /** Boş (ya da yalnızca "TR") bırakılabilir; doluysa geçerli olmalıdır. */
+  iban?: string;
   aciklama?: string;
   acilisBakiyesi?: number;
   acilisTarihi?: string;
@@ -213,6 +215,12 @@ export type BankaIslemGirisi = BankaKasaIslemGirisi | BankaVirmanGirisi | BankaH
 /** "TR12 0006 …" biçimini sadeleştirir; TR + 24 rakam = 26 karakter. */
 export function ibanTemizle(iban: string) {
   return iban.replace(/\s+/g, '').toUpperCase();
+}
+
+/** IBAN alanı boş mu? (Form "TR" ile başladığı için yalnızca "TR" de boş sayılır.) */
+export function ibanBos(iban: string | undefined) {
+  const t = ibanTemizle(iban ?? '');
+  return t === '' || t === 'TR';
 }
 
 /** IBAN'ı dörtlü gruplar halinde biçimlendirir. */

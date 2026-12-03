@@ -7,6 +7,7 @@
  */
 import type { ReactNode } from 'react';
 import {
+  BANKA_MASRAF_ETIKET,
   CARI_ISLEM_YON,
   formatMoney,
   type BankaHareket,
@@ -124,6 +125,13 @@ function Engel({ mesaj, onClose }: { mesaj: string; onClose: () => void }) {
 
 const tutarOf = (h: CariHareket) => h.borc + h.alacak;
 
+/**
+ * Otomatik oluşturulmuş açıklama (ör. "Ziraat hesabına virman") düzenleme formuna boş gelir; kayıtta yeni
+ * seçimlere göre yeniden oluşur. Aksi halde virmanda alan hesaba da "… hesabına virman" yazılır ya da hesap
+ * değiştirildiğinde eski banka adı açıklamada kalır.
+ */
+const elleGirilen = (aciklama: string, ...otomatik: (string | false | undefined)[]) => (otomatik.includes(aciklama) ? '' : aciklama);
+
 function formOlustur(store: CariStore, islemId: string, ekran: Ekran, onClose: () => void, onSaved: Props['onSaved']): ReactNode | string {
   const cari: CariHareket[] = store.hareketler.filter((h) => h.islemId === islemId);
   const kasa: KasaHareket[] = store.kasaHareketleri.filter((h) => h.islemId === islemId);
@@ -212,7 +220,12 @@ function formOlustur(store: CariStore, islemId: string, ekran: Ekran, onClose: (
         <BankaIslemModal
           tur="masraf"
           bankaHesapId={masrafSatiri.bankaHesapId}
-          duzenle={{ ...temel, tutar: masrafSatiri.cikis, aciklama: masrafSatiri.aciklama, masrafTuru: masrafSatiri.masrafTuru }}
+          duzenle={{
+            ...temel,
+            tutar: masrafSatiri.cikis,
+            aciklama: elleGirilen(masrafSatiri.aciklama, masrafSatiri.masrafTuru && BANKA_MASRAF_ETIKET[masrafSatiri.masrafTuru]),
+            masrafTuru: masrafSatiri.masrafTuru,
+          }}
           {...ortak}
         />
       );
@@ -222,27 +235,31 @@ function formOlustur(store: CariStore, islemId: string, ekran: Ekran, onClose: (
     switch (ana.islemTuru) {
       case 'para-yatirma':
       case 'para-cekme': {
+        // Kasa ve banka satırının açıklamaları farklıysa ikisi de otomatik oluşmuştur.
+        const ortakAciklama = ilkKasa && ilkKasa.aciklama !== ana.aciklama ? '' : ana.aciklama;
         if (ekran === 'kasa' && ilkKasa) {
           return (
             <KasaIslemModal
               tur={ana.islemTuru === 'para-yatirma' ? 'bankaya-yatirilan' : 'bankadan-cekilen'}
               kasaId={ilkKasa.kasaId}
-              duzenle={{ tarih: ilkKasa.tarih, belgeNo: ilkKasa.belgeNo, bankaHesapId: ana.bankaHesapId, tutar, aciklama: ilkKasa.aciklama }}
+              duzenle={{ tarih: ilkKasa.tarih, belgeNo: ilkKasa.belgeNo, bankaHesapId: ana.bankaHesapId, tutar, aciklama: ortakAciklama }}
               {...ortak}
             />
           );
         }
-        return <BankaIslemModal tur={ana.islemTuru} bankaHesapId={ana.bankaHesapId} duzenle={{ ...temel, tutar, aciklama: ana.aciklama, kasaId: ana.kasaId ?? ilkKasa?.kasaId }} {...ortak} />;
+        return <BankaIslemModal tur={ana.islemTuru} bankaHesapId={ana.bankaHesapId} duzenle={{ ...temel, tutar, aciklama: ortakAciklama, kasaId: ana.kasaId ?? ilkKasa?.kasaId }} {...ortak} />;
       }
       case 'virman-giden':
       case 'virman-gelen': {
         const giden = banka.find((h) => h.islemTuru === 'virman-giden') ?? ana;
         const gelen = banka.find((h) => h.islemTuru === 'virman-gelen');
+        const hedefHesap = store.bankaById(gelen?.bankaHesapId ?? giden.karsiBankaHesapId);
+        const virmanAciklama = gelen && gelen.aciklama !== giden.aciklama ? '' : elleGirilen(giden.aciklama, hedefHesap && `${hedefHesap.ad} hesabına virman`);
         return (
           <BankaIslemModal
             tur="virman"
             bankaHesapId={giden.bankaHesapId}
-            duzenle={{ ...temel, tutar, aciklama: giden.aciklama, hedefBankaHesapId: gelen?.bankaHesapId ?? giden.karsiBankaHesapId, masraf }}
+            duzenle={{ ...temel, tutar, aciklama: virmanAciklama, hedefBankaHesapId: gelen?.bankaHesapId ?? giden.karsiBankaHesapId, masraf }}
             {...ortak}
           />
         );
@@ -251,12 +268,14 @@ function formOlustur(store: CariStore, islemId: string, ekran: Ekran, onClose: (
       case 'giden-havale': {
         const c = cariOf(ana.cariId ?? ilkCari?.cariId);
         if (!c) return cariYok;
+        const bankaAdi = store.bankaById(ana.bankaHesapId)?.banka;
+        const havaleAciklama = elleGirilen(ana.aciklama, bankaAdi && `${ana.islemTuru === 'gelen-havale' ? 'Gelen havale/EFT' : 'Giden havale/EFT'} · ${bankaAdi}`);
         if (ekran === 'cari' && !masrafSatiri) {
           return (
             <TahsilatOdemeModal
               tur={ana.islemTuru === 'gelen-havale' ? 'tahsilat' : 'odeme'}
               cari={c}
-              duzenle={{ tarih: ana.tarih, belgeNo: ana.belgeNo, odemeSekli: 'banka', hesapId: ana.bankaHesapId, tutar, aciklama: ilkCari?.aciklama ?? ana.aciklama }}
+              duzenle={{ tarih: ana.tarih, belgeNo: ana.belgeNo, odemeSekli: 'banka', hesapId: ana.bankaHesapId, tutar, aciklama: ilkCari && ilkCari.aciklama !== ana.aciklama ? ilkCari.aciklama : havaleAciklama }}
               {...ortak}
             />
           );
@@ -266,7 +285,7 @@ function formOlustur(store: CariStore, islemId: string, ekran: Ekran, onClose: (
             tur={ana.islemTuru}
             bankaHesapId={ana.bankaHesapId}
             cariId={ekran === 'cari' ? c.id : undefined}
-            duzenle={{ ...temel, tutar, aciklama: ana.aciklama, cariId: c.id, masraf }}
+            duzenle={{ ...temel, tutar, aciklama: havaleAciklama, cariId: c.id, masraf }}
             {...ortak}
           />
         );

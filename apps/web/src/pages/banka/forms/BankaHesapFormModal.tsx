@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { formatMoney, ibanBicimle, ibanGecerli, ibanTemizle, type BankaHesabi } from '@muhasebe/shared';
+import { formatMoney, ibanBicimle, ibanBos, ibanGecerli, ibanTemizle, type BankaHesabi } from '@muhasebe/shared';
 import { Modal } from '@/components/Modal';
 import { MoneyInput } from '@/components/MoneyInput';
 import { Button, Field, inputClass } from '@/components/form';
@@ -16,7 +16,7 @@ export function BankaHesapFormModal({ duzenle, onClose, onSaved }: { duzenle?: B
   const [banka, setBanka] = useState(duzenle?.banka ?? '');
   const [sube, setSube] = useState(duzenle?.sube ?? '');
   const [hesapNo, setHesapNo] = useState(duzenle?.hesapNo ?? '');
-  const [iban, setIban] = useState(duzenle?.iban ?? 'TR');
+  const [iban, setIban] = useState(duzenle ? (duzenle.iban ?? '') : 'TR');
   const [aciklama, setAciklama] = useState(duzenle?.aciklama ?? '');
   const [acilis, setAcilis] = useState<number | null>(null);
   const [acilisTarihi, setAcilisTarihi] = useState(islemTarihi());
@@ -24,7 +24,17 @@ export function BankaHesapFormModal({ duzenle, onClose, onSaved }: { duzenle?: B
   const [denendi, setDenendi] = useState(false);
   const [kayitHatasi, setKayitHatasi] = useState('');
 
-  const ibanHata = ibanTemizle(iban).length < 26 ? 'IBAN TR + 24 haneden oluşur.' : !ibanGecerli(iban) ? 'IBAN kontrol hanesi hatalı.' : '';
+  // IBAN isteğe bağlı: boş (ya da yalnızca "TR") bırakılabilir; bir şey yazıldıysa geçerli olmalı.
+  const ibanYok = ibanBos(iban);
+  const ibanHata = ibanYok
+    ? ''
+    : !ibanTemizle(iban).startsWith('TR')
+      ? 'IBAN "TR" ile başlamalı.'
+      : ibanTemizle(iban).length !== 26
+        ? 'IBAN TR + 24 haneden oluşur.'
+        : !ibanGecerli(iban)
+          ? 'IBAN kontrol hanesi hatalı.'
+          : '';
   const hata = !kod.trim() ? 'Hesap kodu zorunlu.' : !banka.trim() ? 'Banka adı zorunlu.' : ibanHata || (acilis != null && acilis < 0 ? 'Açılış bakiyesi eksi olamaz.' : '');
 
   function kaydet() {
@@ -91,7 +101,7 @@ export function BankaHesapFormModal({ duzenle, onClose, onSaved }: { duzenle?: B
             {(id) => <input id={id} className={`${inputClass} font-mono`} value={hesapNo} onChange={(e) => setHesapNo(e.target.value)} />}
           </Field>
         </div>
-        <Field label="IBAN" required error={denendi && ibanHata} hint={ibanGecerli(iban) ? '✓ Geçerli IBAN' : undefined}>
+        <Field label="IBAN" error={denendi && ibanHata} hint={ibanYok ? 'İsteğe bağlı · boş bırakılabilir' : ibanGecerli(iban) ? '✓ Geçerli IBAN' : undefined}>
           {(id) => (
             <input
               id={id}
@@ -100,7 +110,7 @@ export function BankaHesapFormModal({ duzenle, onClose, onSaved }: { duzenle?: B
               inputMode="text"
               maxLength={32}
               onChange={(e) => setIban(e.target.value.toUpperCase())}
-              onBlur={() => setIban((v) => ibanBicimle(v))}
+              onBlur={() => setIban((v) => (ibanBos(v) ? v.trim() : ibanBicimle(v)))}
               placeholder="TR00 0000 0000 0000 0000 0000 00"
             />
           )}
