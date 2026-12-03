@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { AyarlaraDon } from '@/pages/ayarlar/AyarlaraDon';
 import { KULLANICI_ROL_ETIKET, SIFRE_MIN_UZUNLUK, kullaniciAdiGoster } from '@muhasebe/shared';
 import { PageHeader } from '@/components/PageHeader';
 import { Button, Field, formatTarih, inputClass } from '@/components/form';
@@ -43,6 +44,7 @@ export function HesapPage() {
 
   return (
     <div className="mx-auto max-w-3xl">
+      <AyarlaraDon />
       <PageHeader title="Hesabım" description="Profil bilgileriniz ve şifre değiştirme" />
 
       <div className="grid gap-6 lg:grid-cols-5">

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { NavLink, Outlet } from 'react-router-dom';
+import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { NAVIGATION } from '@/navigation';
 import { ApiStatus } from '@/components/ApiStatus';
 import { Brand } from '@/components/Brand';
@@ -14,6 +14,7 @@ export function AppLayout() {
   const [open, setOpen] = useState(false);
   const { kullanici } = useAuth();
   const yonetici = kullanici?.rol === 'admin';
+  const { pathname } = useLocation();
 
   return (
     <SilmeProvider>
@@ -41,7 +42,7 @@ export function AppLayout() {
                     onClick={() => setOpen(false)}
                     className={({ isActive }) =>
                       `flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium ${
-                        isActive ? 'bg-brand-50 text-brand-700' : 'text-slate-600 hover:bg-slate-100'
+                        isActive || item.altYollar?.some((y) => pathname === y || pathname.startsWith(`${y}/`)) ? 'bg-brand-50 text-brand-700' : 'text-slate-600 hover:bg-slate-100'
                       }`
                     }
                   >

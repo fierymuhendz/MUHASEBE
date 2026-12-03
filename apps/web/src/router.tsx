@@ -27,7 +27,7 @@ import { SonSilinenlerPage } from './pages/silinen/SonSilinenlerPage';
 import { AyarlarPage } from './pages/ayarlar/AyarlarPage';
 import { ZirveAktarPage } from './pages/aktarim/ZirveAktarPage';
 
-// Henüz geliştirilmemiş sayfalar (Hesap planı, yevmiye, ayarlar)
+// Menüde olup henüz geliştirilmemiş sayfalar
 // yer tutucu ile açılır. Her sayfa geliştirildikçe buradaki eşleme gerçek bileşenle değiştirilecek.
 const GERCEK_SAYFALAR = new Set(['/', '/cari', '/kasa', '/banka', '/stok', '/cek', '/faturalar', '/raporlar', '/hesap', '/kullanicilar', '/son-silinenler', '/zirve-aktar', '/ayarlar']);
 const placeholderRoutes = ALL_NAV_ITEMS.filter((item) => !GERCEK_SAYFALAR.has(item.path)).map((item) => ({
