@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { KULLANICI_ROL_ETIKET, SIFRE_MIN_UZUNLUK } from '@muhasebe/shared';
+import { KULLANICI_ROL_ETIKET, SIFRE_MIN_UZUNLUK, kullaniciAdiGoster } from '@muhasebe/shared';
 import { PageHeader } from '@/components/PageHeader';
 import { Button, Field, formatTarih, inputClass } from '@/components/form';
 import { useAuth } from '@/auth/AuthContext';
@@ -54,8 +54,8 @@ export function HesapPage() {
               <dd className="font-medium text-slate-900">{kullanici.adSoyad}</dd>
             </div>
             <div>
-              <dt className="text-xs text-slate-500">E-posta</dt>
-              <dd className="font-medium break-all text-slate-900">{kullanici.eposta}</dd>
+              <dt className="text-xs text-slate-500">Kullanıcı adı</dt>
+              <dd className="font-medium break-all text-slate-900">{kullaniciAdiGoster(kullanici.eposta)}</dd>
             </div>
             <div>
               <dt className="text-xs text-slate-500">Rol</dt>

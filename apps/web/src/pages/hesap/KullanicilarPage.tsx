@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { KULLANICI_ROL_ETIKET, SIFRE_MIN_UZUNLUK, type Kullanici, type KullaniciRol } from '@muhasebe/shared';
+import {
+  KULLANICI_ROL_ETIKET,
+  SIFRE_MIN_UZUNLUK,
+  kullaniciAdiGecerli,
+  kullaniciAdiGoster,
+  kullaniciAdiNormal,
+  type Kullanici,
+  type KullaniciRol,
+} from '@muhasebe/shared';
 import { PageHeader } from '@/components/PageHeader';
 import { Button, Field, formatTarih, inputClass } from '@/components/form';
 import { PlusIcon, TrashIcon } from '@/components/icons';
@@ -28,7 +36,7 @@ export function KullanicilarPage() {
   useEffect(yukle, [yukle]);
 
   const gecerli =
-    /^\S+@\S+\.\S+$/.test(form.eposta.trim()) && form.adSoyad.trim().length >= 2 && form.sifre.length >= SIFRE_MIN_UZUNLUK;
+    kullaniciAdiGecerli(form.eposta) && form.adSoyad.trim().length >= 2 && form.sifre.length >= SIFRE_MIN_UZUNLUK;
 
   async function ekle(e: FormEvent) {
     e.preventDefault();
@@ -106,12 +114,26 @@ export function KullanicilarPage() {
                 <input id={id} className={inputClass} value={form.adSoyad} onChange={(e) => setForm({ ...form, adSoyad: e.target.value })} />
               )}
             </Field>
-            <Field label="E-posta" required>
+            <Field
+              label="Kullanıcı adı"
+              required
+              hint={
+                form.eposta && !kullaniciAdiGecerli(form.eposta)
+                  ? '3-30 karakter; boşluk olmadan harf, rakam, nokta, tire'
+                  : form.eposta && kullaniciAdiNormal(form.eposta) !== form.eposta
+                    ? `Giriş adı: ${kullaniciAdiNormal(form.eposta)}`
+                    : 'Giriş bu adla yapılır; e-posta gerekmez'
+              }
+            >
               {(id) => (
                 <input
                   id={id}
-                  type="email"
+                  type="text"
                   autoComplete="off"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  placeholder="ör. ahmet"
                   className={inputClass}
                   value={form.eposta}
                   onChange={(e) => setForm({ ...form, eposta: e.target.value })}
@@ -167,7 +189,7 @@ export function KullanicilarPage() {
                     {k.adSoyad}
                     {k.id === ben?.id && <span className="ml-2 text-xs font-normal text-slate-400">(siz)</span>}
                   </p>
-                  <p className="truncate text-xs text-slate-500">{k.eposta}</p>
+                  <p className="truncate text-xs text-slate-500">{kullaniciAdiGoster(k.eposta)}</p>
                 </div>
                 <span
                   className={`rounded-full px-2 py-0.5 text-xs font-medium ${

@@ -82,6 +82,20 @@ language sql security definer set search_path = public as $$
   update public.uyeler set sifre_degistirilmeli = false where user_id = auth.uid();
 $$;
 
+-- Kullanıcı adıyla giriş: yeni kullanıcılar e-postasız açılır (arka planda ad@kullanici.muhasebe.invalid).
+-- Gerçek e-postayla açılmış eski hesaplar da "@" öncesini kullanıcı adı olarak yazıp girebilsin diye
+-- giriş ekranı bu fonksiyonla e-postayı bulur. Yalnızca tek eşleşme varsa döner.
+create or replace function public.giris_epostasi(ad text) returns text
+language sql stable security definer set search_path = public as $$
+  select min(eposta) from public.uyeler
+  where split_part(eposta, '@', 1) = lower(trim(ad))
+  having count(*) = 1;
+$$;
+
+-- E-posta doğrulaması kullanılmıyor: doğrulama bekleyen hesaplar doğrulanmış sayılır
+-- (veri görmek için yine yönetici onayı gerekir).
+update auth.users set email_confirmed_at = now() where email_confirmed_at is null;
+
 -- ---------------------------------------------------------------- Veriler (çalışma yılları)
 create table if not exists public.donemler (
   yil integer primary key,
@@ -173,4 +187,5 @@ grant select, update, delete on public.uyeler to authenticated;
 grant select, insert, update on public.donemler to authenticated;
 grant select on public.donem_gecmisi to authenticated;
 grant execute on function public.onayli_uye(), public.yonetici_mi(), public.sifre_degistirildi() to authenticated;
+grant execute on function public.giris_epostasi(text) to anon, authenticated;
 revoke all on public.uyeler, public.donemler, public.donem_gecmisi from anon;

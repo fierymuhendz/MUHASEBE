@@ -7,7 +7,9 @@
  */
 import {
   epostaNormal,
+  girisEpostasi,
   girisEslesir,
+  kullaniciAdiGecerli,
   SIFRE_MIN_UZUNLUK,
   type GirisYanit,
   type Kullanici,
@@ -53,7 +55,8 @@ const apiArka: AuthArka = {
   },
   sifreDegistir: (istek) => api<GirisYanit>('/auth/sifre-degistir', { method: 'POST', body: JSON.stringify(istek) }),
   kullanicilar: async () => (await api<Paginated<Kullanici>>('/auth/kullanicilar')).items,
-  kullaniciEkle: (istek) => api<Kullanici>('/auth/kullanicilar', { method: 'POST', body: JSON.stringify(istek) }),
+  kullaniciEkle: (istek) =>
+    api<Kullanici>('/auth/kullanicilar', { method: 'POST', body: JSON.stringify({ ...istek, eposta: girisEpostasi(istek.eposta) }) }),
   kullaniciSil: (id) => api<void>(`/auth/kullanicilar/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 };
 
@@ -112,7 +115,7 @@ async function kayitOlustur(i: KullaniciOlusturIstek): Promise<DemoKayit> {
   const tuz = hex(crypto.getRandomValues(new Uint8Array(16)));
   return {
     id: yeniKimlik(),
-    eposta: epostaNormal(i.eposta),
+    eposta: girisEpostasi(i.eposta),
     adSoyad: i.adSoyad.trim(),
     rol: i.rol,
     sifreDegistirilmeli: true,
@@ -129,6 +132,14 @@ async function demoKullanicilar(): Promise<DemoKayit[]> {
     yaz(K_KULLANICI, liste);
   }
   return liste;
+}
+
+/** Yeni kullanıcı girdisi: kullanıcı adı (ya da isteğe bağlı gerçek e-posta) ve şifre uzunluğu. */
+function kullaniciGirdisiKontrol(istek: KullaniciOlusturIstek) {
+  if (!istek.eposta.includes('@') && !kullaniciAdiGecerli(istek.eposta)) {
+    throw hata('Kullanıcı adı 3-30 karakter olmalı; yalnızca harf, rakam, nokta, tire ve alt çizgi kullanılabilir.');
+  }
+  if (istek.sifre.length < SIFRE_MIN_UZUNLUK) throw hata(`Şifre en az ${SIFRE_MIN_UZUNLUK} karakter olmalı`);
 }
 
 const disa = ({ tuz: _t, ozet: _o, ...k }: DemoKayit): Kullanici => k;
@@ -165,7 +176,7 @@ const demoArka: AuthArka = {
     await new Promise((r) => setTimeout(r, 300));
     const uyanlar = (await demoKullanicilar()).filter((x) => girisEslesir(eposta, x.eposta));
     const k = uyanlar.length === 1 ? uyanlar[0] : undefined;
-    if (!k || (await ozetle(sifre, k.tuz)) !== k.ozet) throw hata('E-posta adresi veya şifre hatalı');
+    if (!k || (await ozetle(sifre, k.tuz)) !== k.ozet) throw hata('Kullanıcı adı veya şifre hatalı');
     return oturumAc(k);
   },
   async ben() {
@@ -200,10 +211,10 @@ const demoArka: AuthArka = {
   },
   async kullaniciEkle(istek) {
     await adminGerekli();
-    if (istek.sifre.length < SIFRE_MIN_UZUNLUK) throw hata(`Şifre en az ${SIFRE_MIN_UZUNLUK} karakter olmalı`);
+    kullaniciGirdisiKontrol(istek);
     const liste = await demoKullanicilar();
-    if (liste.some((x) => x.eposta === epostaNormal(istek.eposta))) {
-      throw hata('Bu e-posta adresiyle kayıtlı bir kullanıcı zaten var');
+    if (liste.some((x) => x.eposta === girisEpostasi(istek.eposta))) {
+      throw hata('Bu kullanıcı adıyla kayıtlı bir kullanıcı zaten var');
     }
     const kayit = await kayitOlustur(istek);
     yaz(K_KULLANICI, [...liste, kayit]);
@@ -264,10 +275,19 @@ async function bulutYanit(): Promise<GirisYanit> {
   return { token: s.access_token, bitis: new Date((s.expires_at ?? 0) * 1000).toISOString(), kullanici };
 }
 
+const EPOSTA_DOGRULAMA_ACIK =
+  'Supabase panelinde e-posta doğrulaması açık. Authentication → Sign In / Providers → Email bölümünde "Confirm email" seçeneğini kapatıp Save deyin, sonra kullanıcıyı yeniden ekleyin.';
+
 const bulutArka: AuthArka = {
   demo: false,
-  async giris(eposta, sifre) {
-    const { error } = await supabase().auth.signInWithPassword({ email: epostaNormal(eposta), password: sifre });
+  async giris(girdi, sifre) {
+    const dene = (email: string) => supabase().auth.signInWithPassword({ email, password: sifre });
+    let { error } = await dene(girisEpostasi(girdi));
+    // Kullanıcı adı yazıldı ama hesap gerçek e-postayla açılmış (ör. ilk yönetici): e-postayı bul, tekrar dene.
+    if (error && !girdi.includes('@') && /invalid login credentials/i.test(error.message)) {
+      const { data } = await supabase().rpc('giris_epostasi', { ad: epostaNormal(girdi) });
+      if (typeof data === 'string' && data) ({ error } = await dene(data));
+    }
     if (error) throw bulutHatasi(error, 'Giriş yapılamadı');
     return bulutYanit();
   },
@@ -302,14 +322,16 @@ const bulutArka: AuthArka = {
     return (data as UyeSatiri[]).map(uyeKullanici);
   },
   async kullaniciEkle(istek) {
-    if (istek.sifre.length < SIFRE_MIN_UZUNLUK) throw hata(`Şifre en az ${SIFRE_MIN_UZUNLUK} karakter olmalı`);
-    const eposta = epostaNormal(istek.eposta);
+    kullaniciGirdisiKontrol(istek);
+    const eposta = girisEpostasi(istek.eposta);
     // Ayrı istemciyle kayıt: yöneticinin kendi oturumu değişmez. Yeni hesap onaysız açılır, hemen onaylanır.
     const { data, error } = await geciciIstemci().auth.signUp({ email: eposta, password: istek.sifre, options: { data: { ad_soyad: istek.adSoyad.trim() } } });
     if (error) throw bulutHatasi(error, 'Kullanıcı eklenemedi');
     const id = data.user?.id;
     // Aynı e-posta zaten varsa Supabase kimliksiz/boş kimlikli kullanıcı döndürür.
-    if (!id || !data.user?.identities?.length) throw hata('Bu e-posta adresiyle kayıtlı bir kullanıcı zaten var');
+    if (!id || !data.user?.identities?.length) throw hata('Bu kullanıcı adıyla kayıtlı bir kullanıcı zaten var');
+    // "Confirm email" açıksa hesap doğrulanmamış açılır ve giriş yapamaz; yöneticiyi uyar.
+    if (!data.user?.email_confirmed_at) throw hata(EPOSTA_DOGRULAMA_ACIK);
     const { data: guncel, error: e2 } = await supabase()
       .from('uyeler')
       .update({ ad_soyad: istek.adSoyad.trim(), rol: istek.rol, onayli: true, sifre_degistirilmeli: true })
