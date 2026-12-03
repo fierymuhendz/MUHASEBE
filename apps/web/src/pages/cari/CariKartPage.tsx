@@ -13,6 +13,9 @@ import {
 } from '@muhasebe/shared';
 import { AcilisFisiModal } from '@/components/AcilisFisiModal';
 import { Button, bugunISO, formatTarih } from '@/components/form';
+import { Kbd } from '@/components/Kbd';
+import { Modal } from '@/components/Modal';
+import { ayniKisayol, kisayolMetni, useKisayollar, type Kisayol } from '@/lib/kisayol';
 import { ArrowLeftIcon, BankIcon, ChequeIcon, CheckIcon, InvoiceIcon, MailIcon, MapPinIcon, PencilIcon, PhoneIcon, SwapIcon, CashIcon } from '@/components/icons';
 import { BelgeIsareti, SilDugmesi, useSilme } from '@/components/silme/SilmeProvider';
 import { useCariStore } from '@/data/cariStore';
@@ -34,13 +37,52 @@ type Islem = CariIslemTuru | Havale;
 const HAVALE_ETIKET: Record<Havale, string> = { 'gelen-havale': 'Gelen havale', 'giden-havale': 'Giden havale' };
 const islemEtiketi = (t: Islem) => (t === 'gelen-havale' || t === 'giden-havale' ? HAVALE_ETIKET[t] : (KISA_ETIKET[t] ?? CARI_ISLEM_ETIKET[t]));
 
-const ISLEM_GRUPLARI: { baslik: string; aciklama: string; icon: ComponentType<{ className?: string }>; tone: string; islemler: Islem[] }[] = [
-  { baslik: 'Fişler', aciklama: 'Kasa / banka', icon: CashIcon, tone: 'from-emerald-400 to-teal-500', islemler: ['tahsilat', 'odeme'] },
-  { baslik: 'Havale / EFT', aciklama: 'Banka hesabı üzerinden', icon: BankIcon, tone: 'from-sky-400 to-cyan-500', islemler: ['gelen-havale', 'giden-havale'] },
-  { baslik: 'Dekontlar', aciklama: 'Virman ve açılış fişi', icon: SwapIcon, tone: 'from-indigo-500 to-violet-500', islemler: ['borc-dekontu', 'alacak-dekontu', 'devir'] },
-  { baslik: 'Faturalar', aciklama: 'Satış, alış, iade, perakende, müstahsil', icon: InvoiceIcon, tone: 'from-brand-500 to-sky-500', islemler: [...FATURA_TURLERI] },
-  { baslik: 'Çekler', aciklama: 'Portföy giriş / çıkış', icon: ChequeIcon, tone: 'from-fuchsia-500 to-pink-500', islemler: ['cek-giris', 'cek-cikis'] },
+interface IslemGrubu {
+  baslik: string;
+  aciklama: string;
+  icon: ComponentType<{ className?: string }>;
+  tone: string;
+  /** Grubun satırlarındaki renk noktası. */
+  nokta: string;
+  /** Tam satır kaplar (Faturalar: alt satırda, işlemleri yan yana). */
+  genis?: boolean;
+  islemler: Islem[];
+}
+
+const ISLEM_GRUPLARI: IslemGrubu[] = [
+  { baslik: 'Fişler', aciklama: 'Kasa / banka', icon: CashIcon, tone: 'from-emerald-400 to-teal-500', nokta: 'bg-emerald-500', islemler: ['tahsilat', 'odeme'] },
+  { baslik: 'Havale / EFT', aciklama: 'Banka hesabı üzerinden', icon: BankIcon, tone: 'from-sky-400 to-cyan-500', nokta: 'bg-sky-500', islemler: ['gelen-havale', 'giden-havale'] },
+  { baslik: 'Dekontlar', aciklama: 'Virman ve açılış fişi', icon: SwapIcon, tone: 'from-indigo-500 to-violet-500', nokta: 'bg-violet-500', islemler: ['borc-dekontu', 'alacak-dekontu', 'devir'] },
+  { baslik: 'Çekler', aciklama: 'Portföy giriş / çıkış', icon: ChequeIcon, tone: 'from-fuchsia-500 to-pink-500', nokta: 'bg-fuchsia-500', islemler: ['cek-giris', 'cek-cikis'] },
+  { baslik: 'Faturalar', aciklama: 'Satış, alış, iade, perakende, müstahsil', icon: InvoiceIcon, tone: 'from-brand-500 to-sky-500', nokta: 'bg-brand-500', genis: true, islemler: [...FATURA_TURLERI] },
 ];
+
+/**
+ * İşlem kısayolları. Kural: harf işlemin baş harfi; Shift aynı harfle ters yönü açar
+ * (tahsilat/ödeme, gelen/giden, satış/alış, giriş/çıkış).
+ */
+const ISLEM_KISAYOL: Record<Islem, Kisayol> = {
+  tahsilat: { tus: 't' },
+  odeme: { tus: 't', shift: true },
+  'gelen-havale': { tus: 'g' },
+  'giden-havale': { tus: 'g', shift: true },
+  'borc-dekontu': { tus: 'b' },
+  'alacak-dekontu': { tus: 'a' },
+  devir: { tus: 'd' },
+  'satis-faturasi': { tus: 'f' },
+  'alis-faturasi': { tus: 'f', shift: true },
+  'satis-iade-faturasi': { tus: 'i' },
+  'alis-iade-faturasi': { tus: 'i', shift: true },
+  'perakende-satis-faturasi': { tus: 'p' },
+  'perakende-satis-iade-faturasi': { tus: 'p', shift: true },
+  'mustahsil-makbuzu': { tus: 'm' },
+  'cek-giris': { tus: 'c' },
+  'cek-cikis': { tus: 'c', shift: true },
+};
+
+/** İşlem dışı sayfa kısayolları (yardım penceresinde de listelenir). */
+const KART_DUZENLE_KISAYOL: Kisayol = { tus: 'e' };
+const YARDIM_KISAYOL: Kisayol = { tus: '?' };
 
 const KISA_ETIKET: Partial<Record<CariIslemTuru, string>> = {
   devir: 'Açılış fişi',
@@ -71,6 +113,7 @@ export function CariKartPage() {
   const [sekme, setSekme] = useState<'hareket' | 'cek' | 'bilgi'>('hareket');
   const [filtre, setFiltre] = useState<Filtre>('hepsi');
   const [bildirim, setBildirim] = useState<string | null>(null);
+  const [yardim, setYardim] = useState(false);
 
   useEffect(() => {
     if (!bildirim) return;
@@ -99,6 +142,16 @@ export function CariKartPage() {
     setFiltre('hepsi');
     setBildirim(m);
   }, []);
+
+  useKisayollar(
+    (k) => {
+      if (ayniKisayol(k, YARDIM_KISAYOL)) return () => setYardim(true);
+      if (ayniKisayol(k, KART_DUZENLE_KISAYOL)) return () => setDuzenle(true);
+      const islem = (Object.keys(ISLEM_KISAYOL) as Islem[]).find((t) => ayniKisayol(k, ISLEM_KISAYOL[t]));
+      return islem ? () => setAktif(islem) : undefined;
+    },
+    !!cari && !aktif && !duzenle && !yardim,
+  );
 
   if (!cari) return <NotFoundPage />;
 
@@ -163,33 +216,58 @@ export function CariKartPage() {
       <CariVadeOzeti cariId={cari.id} />
 
       {/* Yeni işlem */}
-      <section aria-label="Yeni işlem" className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
-        {ISLEM_GRUPLARI.map((g) => (
-          <div key={g.baslik} className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm">
-            <div className="mb-3 flex items-center gap-3">
-              <span className={`grid size-9 place-items-center rounded-xl bg-gradient-to-br text-white shadow-sm ${g.tone}`}>
-                <g.icon className="size-[18px]" />
-              </span>
-              <div>
-                <h2 className="text-sm font-semibold text-slate-900">{g.baslik}</h2>
-                <p className="text-xs text-slate-500">{g.aciklama}</p>
-              </div>
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {g.islemler.map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  onClick={() => setAktif(t)}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700 ring-1 ring-slate-200 transition ring-inset hover:bg-white hover:text-brand-700 hover:ring-brand-500/40"
-                >
-                  <span aria-hidden className="text-slate-400">+</span>
-                  {islemEtiketi(t)}
-                </button>
-              ))}
-            </div>
+      <section aria-labelledby="yeni-islem-baslik" className="mt-5 overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
+        <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-3">
+          <div>
+            <h2 id="yeni-islem-baslik" className="text-sm font-semibold text-slate-900">
+              Yeni işlem
+            </h2>
+            <p className="text-xs text-slate-500">Bu cariye fiş, havale, dekont, fatura veya çek kaydı ekleyin</p>
           </div>
-        ))}
+          <button
+            type="button"
+            onClick={() => setYardim(true)}
+            className="hidden shrink-0 items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-500 ring-1 ring-slate-200 transition ring-inset hover:bg-slate-50 hover:text-slate-800 pointer-fine:inline-flex"
+          >
+            Klavye kısayolları
+            <Kbd kisayol={YARDIM_KISAYOL} />
+          </button>
+        </div>
+        <div className="grid gap-px bg-slate-100 sm:grid-cols-2 lg:grid-cols-4">
+          {ISLEM_GRUPLARI.map((g) => (
+            <div key={g.baslik} className={`bg-white p-3 sm:p-4 ${g.genis ? 'sm:col-span-2 lg:col-span-4' : ''}`}>
+              <div className="mb-2.5 flex items-center gap-2.5 px-1">
+                <span className={`grid size-8 shrink-0 place-items-center rounded-lg bg-gradient-to-br text-white shadow-sm ${g.tone}`}>
+                  <g.icon className="size-4" />
+                </span>
+                <div className="min-w-0">
+                  <h3 className="text-sm leading-tight font-semibold text-slate-900">{g.baslik}</h3>
+                  <p className="truncate text-xs text-slate-500">{g.aciklama}</p>
+                </div>
+              </div>
+              <ul className={`grid grid-cols-2 gap-x-2 gap-y-0.5 ${g.genis ? 'lg:grid-cols-4' : 'sm:grid-cols-1'}`}>
+                {g.islemler.map((t) => {
+                  const k = ISLEM_KISAYOL[t];
+                  return (
+                    <li key={t}>
+                      <button
+                        type="button"
+                        onClick={() => setAktif(t)}
+                        title={`${islemEtiketi(t)} (${kisayolMetni(k)})`}
+                        aria-keyshortcuts={kisayolMetni(k)}
+                        className="group flex h-9 w-full items-center gap-2.5 rounded-lg px-2 text-left text-sm text-slate-700 transition outline-none hover:bg-slate-50 hover:text-slate-900 focus-visible:ring-2 focus-visible:ring-brand-500/40"
+                      >
+                        <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${g.nokta} opacity-70 group-hover:opacity-100`} />
+                        <span className="min-w-0 flex-1 truncate">{islemEtiketi(t)}</span>
+                        <Kbd kisayol={k} className="hidden opacity-70 group-hover:opacity-100 pointer-fine:inline-flex" />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
+        </div>
       </section>
 
       {/* Sekmeler */}
@@ -409,6 +487,44 @@ export function CariKartPage() {
       {aktif === 'cek-giris' && <CekGirisModal {...formProps} />}
       {aktif === 'cek-cikis' && <CekCikisModal {...formProps} />}
       {(aktif === 'gelen-havale' || aktif === 'giden-havale') && <BankaIslemModal tur={aktif} cariId={cari.id} onClose={kapat} onSaved={kaydedildi} />}
+      <Modal open={yardim} onClose={() => setYardim(false)} title="Klavye kısayolları" subtitle="Cari kartında, bir pencere açık değilken çalışır" size="lg">
+        <div className="grid gap-4 text-sm sm:grid-cols-2">
+          {ISLEM_GRUPLARI.map((g) => (
+            <div key={g.baslik}>
+              <p className="mb-1 text-xs font-semibold tracking-wide text-slate-400 uppercase">{g.baslik}</p>
+              <ul className="divide-y divide-slate-100 rounded-xl ring-1 ring-slate-200">
+                {g.islemler.map((t) => (
+                  <li key={t} className="flex items-center justify-between gap-3 px-3 py-2">
+                    <span className="text-slate-700">{islemEtiketi(t)}</span>
+                    <Kbd kisayol={ISLEM_KISAYOL[t]} />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+          <div>
+            <p className="mb-1 text-xs font-semibold tracking-wide text-slate-400 uppercase">Genel</p>
+            <ul className="divide-y divide-slate-100 rounded-xl ring-1 ring-slate-200">
+              <li className="flex items-center justify-between gap-3 px-3 py-2">
+                <span className="text-slate-700">Kartı düzenle</span>
+                <Kbd kisayol={KART_DUZENLE_KISAYOL} />
+              </li>
+              <li className="flex items-center justify-between gap-3 px-3 py-2">
+                <span className="text-slate-700">Bu listeyi aç</span>
+                <Kbd kisayol={YARDIM_KISAYOL} />
+              </li>
+              <li className="flex items-center justify-between gap-3 px-3 py-2">
+                <span className="text-slate-700">Açık pencereyi kapat</span>
+                <Kbd>Esc</Kbd>
+              </li>
+            </ul>
+          </div>
+          <p className="text-xs text-slate-500 sm:col-span-2">
+            Kural: harf işlemin baş harfidir, <b>Shift</b> ile aynı harf ters yönü açar (tahsilat/ödeme, gelen/giden, satış/alış, giriş/çıkış). Türkçe
+            harfler de çalışır (Ç = C, İ = I).
+          </p>
+        </div>
+      </Modal>
       <CariFormModal open={duzenle} onClose={() => setDuzenle(false)} cari={cari} onSaved={() => setBildirim('Kart bilgileri güncellendi')} />
 
       {/* Bildirim */}
