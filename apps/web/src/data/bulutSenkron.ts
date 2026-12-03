@@ -21,6 +21,26 @@ import { bulutHatasi, supabase } from '@/lib/supabase';
 /** Bir yılın deposunu değiştiren işlem (yıl yoksa `s` undefined). `d` = o anki tüm yıllar (devir için). */
 export type YilIslemi = (s: State | undefined, d: Donemler) => State;
 
+/**
+ * Sayfa yeniden açıldığında tarayıcıdan geri gelen, henüz yazılamamış değişiklikler: tek tek işlem değil,
+ * yılın o anki TAM hali. Yalnızca dayandığı sunucu revizyonu (`tabanRev`) hâlâ geçerliyken uygulanabilir;
+ * araya başka bir yazış girerse uygulanmaz (aksi halde eski hal buluta geri yazılır ve o arada yapılan
+ * silme/ekleme gibi değişiklikler geri alınır).
+ */
+type AnlikGoruntu = YilIslemi & { tabanRev: number | null };
+const anlikMi = (f: YilIslemi): f is AnlikGoruntu => 'tabanRev' in f;
+
+/** Depo aksiyonundan doğan işlem: aksiyon (düz veri) saklanabilir ve yenilemeden sonra yeniden uygulanabilir. */
+type AksiyonluIslem = YilIslemi & { aksiyon: unknown };
+const aksiyonlu = (f: YilIslemi): f is AksiyonluIslem => 'aksiyon' in f;
+
+/** Tarayıcıda saklanan bekleyen değişiklik: mümkünse aksiyon listesi (küçük, güncel verinin üzerine uygulanabilir), değilse tam görüntü. */
+interface SakliBekleyen {
+  taban: number | null;
+  aksiyonlar?: unknown[];
+  veri?: unknown;
+}
+
 interface Taban {
   veri: State;
   revizyon: number;
@@ -43,9 +63,13 @@ export interface SenkronDurumu {
   yeniSurum: boolean;
   hata?: string;
   uyari?: string;
+  /** Son başarısız yazışın sunucu mesajı (bağlantı dışı bir hata ise kullanıcıya gösterilir). */
+  kayitHatasi?: string;
 }
 
 const BEKLEYEN_ANAHTAR = 'muhasebe.bulut.bekleyen';
+/** Tek yazışın en uzun süresi (büyük yıllarda veri birkaç MB olabilir). */
+const YAZMA_ZAMAN_ASIMI = 120_000;
 
 export class BulutSenkron {
   private taban = new Map<string, Taban>();
@@ -64,6 +88,8 @@ export class BulutSenkron {
     private bos: State,
     private tamamla: (veri: unknown) => State,
     private bildir: (d: Donemler, durum: SenkronDurumu) => void,
+    /** Saklanmış bir depo aksiyonunu yeniden işleme çevirir (aksiyonlar tekrar uygulanınca aynı sonucu vermeli). */
+    private aksiyonIslemi: (aksiyon: unknown) => YilIslemi,
   ) {}
 
   get donemler() {
@@ -100,11 +126,11 @@ export class BulutSenkron {
   }
 
   /** Bir yıla değişiklik uygular; ekran hemen güncellenir, sunucuya arkadan yazılır. */
-  uygula(yil: number | string, islem: YilIslemi) {
+  uygula(yil: number | string, islem: YilIslemi, aksiyon?: unknown) {
     if (this.durum.yeniSurum) throw new Error('Uygulamanın yeni sürümü yayınlandı. Değişiklik yapmadan önce sayfayı yenileyin.');
     const k = String(yil);
     const liste = this.bekleyen.get(k) ?? [];
-    liste.push(islem);
+    liste.push(aksiyon === undefined ? islem : Object.assign((s: State | undefined, d: Donemler) => islem(s, d), { aksiyon }));
     this.bekleyen.set(k, liste);
     this.yerel = { yillar: { ...this.yerel.yillar, [k]: islem(this.yerel.yillar[k], this.yerel) } };
     this.bekleyenleriSakla();
@@ -131,6 +157,7 @@ export class BulutSenkron {
 
   /** Taban + bekleyenler → ekrandaki hal. */
   private yilHesapla(k: string) {
+    this.eskiGoruntuleriAyikla(k);
     let s: State | undefined = this.taban.get(k)?.veri;
     for (const f of this.bekleyen.get(k) ?? []) s = f(s, this.yerel);
     const yillar = { ...this.yerel.yillar };
@@ -138,6 +165,29 @@ export class BulutSenkron {
     else delete yillar[k];
     this.yerel = { yillar };
     this.bildir(this.yerel, this.durum);
+  }
+
+  /**
+   * Taban değiştiyse (başka bir cihaz/sekme yazdıysa) tarayıcıdan geri gelmiş eski tam görüntü artık uygulanmaz:
+   * tarayıcıda yedeklenir ve kullanıcı uyarılır. Normal işlemler (reducer adımları) yeni tabanın üzerine uygulanır.
+   */
+  private eskiGoruntuleriAyikla(k: string) {
+    const liste = this.bekleyen.get(k);
+    if (!liste?.length) return;
+    const rev = this.taban.get(k)?.revizyon ?? null;
+    const eski = liste.filter((f) => anlikMi(f) && f.tabanRev !== rev);
+    if (!eski.length) return;
+    this.bekleyen.set(k, liste.filter((f) => !eski.includes(f)));
+    try {
+      const veri = eski[eski.length - 1]!(undefined, this.yerel);
+      localStorage.setItem(`${BEKLEYEN_ANAHTAR}.yedek-${Date.now()}`, JSON.stringify({ [k]: { taban: (eski[0] as AnlikGoruntu).tabanRev, veri } }));
+    } catch {
+      /* yer yoksa yedek alınamaz */
+    }
+    this.durum = {
+      ...this.durum,
+      uyari: `${k} yılında bu cihazda daha önce kaydedilemeden kalmış değişiklikler vardı; o sırada veri başka bir yerden değiştirildiği için buluta yazılmadı (tarayıcıda yedeklendi).`,
+    };
   }
 
   private yerelHesapla() {
@@ -208,24 +258,26 @@ export class BulutSenkron {
     if (!yillar.length) return this.bittiMi();
     if (this.durum.yeniSurum) return;
     let agHatasi = false;
+    let mesaj: string | undefined;
     await Promise.all(
       yillar.map(async (k) => {
         try {
           await this.yilKaydet(k);
         } catch (e) {
           agHatasi = true;
+          mesaj = (e as { message?: string } | null)?.message || String(e);
           console.error('Bulut kaydı başarısız; tekrar denenecek', e);
         }
       }),
     );
     if (agHatasi) {
-      this.durumGuncelle({ baglantiYok: true });
+      this.durumGuncelle({ baglantiYok: true, kayitHatasi: mesaj });
       this.kaydetPlanla(this.tekrarBekleme);
       this.tekrarBekleme = Math.min(this.tekrarBekleme * 2, 30_000);
       return;
     }
     this.tekrarBekleme = 1000;
-    if (this.durum.baglantiYok) this.durumGuncelle({ baglantiYok: false });
+    if (this.durum.baglantiYok) this.durumGuncelle({ baglantiYok: false, kayitHatasi: undefined });
     if ([...this.bekleyen.values()].some((l) => l.length)) this.kaydetPlanla(0);
     else this.bittiMi();
   }
@@ -250,19 +302,28 @@ export class BulutSenkron {
         const taban = this.taban.get(k);
         const yeniRev = (taban?.revizyon ?? 0) + 1;
         let basarili: boolean;
-        if (taban) {
-          const { data, error } = await supabase()
-            .from('donemler')
-            .update({ veri, surum: SURUM, revizyon: yeniRev })
-            .eq('yil', Number(k))
-            .eq('revizyon', taban.revizyon)
-            .select('yil');
-          if (error) throw error;
-          basarili = (data?.length ?? 0) > 0;
-        } else {
-          const { error } = await supabase().from('donemler').insert({ yil: Number(k), veri, surum: SURUM, revizyon: yeniRev });
-          if (error && error.code !== '23505') throw error;
-          basarili = !error;
+        // Askıda kalan istek kaydı sonsuza kadar bekletmesin: süre dolunca iptal edilip yeniden denenir
+        // (yazış sunucuda tamamlanmışsa tekrar deneme çakışma olarak görülür ve aksiyonlar güncel verinin üzerine uygulanır).
+        const iptal = new AbortController();
+        const sure = setTimeout(() => iptal.abort(), YAZMA_ZAMAN_ASIMI);
+        try {
+          if (taban) {
+            const { data, error } = await supabase()
+              .from('donemler')
+              .update({ veri, surum: SURUM, revizyon: yeniRev })
+              .eq('yil', Number(k))
+              .eq('revizyon', taban.revizyon)
+              .select('yil')
+              .abortSignal(iptal.signal);
+            if (error) throw error;
+            basarili = (data?.length ?? 0) > 0;
+          } else {
+            const { error } = await supabase().from('donemler').insert({ yil: Number(k), veri, surum: SURUM, revizyon: yeniRev }).abortSignal(iptal.signal);
+            if (error && error.code !== '23505') throw error;
+            basarili = !error;
+          }
+        } finally {
+          clearTimeout(sure);
         }
         if (basarili) {
           this.taban.set(k, { veri, revizyon: yeniRev });
@@ -289,10 +350,14 @@ export class BulutSenkron {
 
   private bekleyenleriSakla() {
     try {
-      const kayit: Record<string, { taban: number | null; veri: State }> = {};
+      const kayit: Record<string, SakliBekleyen> = {};
       for (const [k, l] of this.bekleyen) {
-        const veri = this.yerel.yillar[k];
-        if (l.length && veri) kayit[k] = { taban: this.taban.get(k)?.revizyon ?? null, veri };
+        if (!l.length) continue;
+        const taban = this.taban.get(k)?.revizyon ?? null;
+        // Tümü aksiyonsa yalnızca aksiyonlar saklanır: küçük kalır ve yenilemeden sonra başka bir cihazın
+        // yazışı araya girse de güncel verinin üzerine yeniden uygulanabilir (silme/ekleme kaybolmaz).
+        if (l.every(aksiyonlu)) kayit[k] = { taban, aksiyonlar: l.map((f) => f.aksiyon) };
+        else if (this.yerel.yillar[k]) kayit[k] = { taban, veri: this.yerel.yillar[k] };
       }
       if (Object.keys(kayit).length) localStorage.setItem(BEKLEYEN_ANAHTAR, JSON.stringify(kayit));
       else localStorage.removeItem(BEKLEYEN_ANAHTAR);
@@ -310,13 +375,19 @@ export class BulutSenkron {
     }
     if (!ham) return;
     try {
-      const kayit = JSON.parse(ham) as Record<string, { taban: number | null; veri: unknown }>;
+      const kayit = JSON.parse(ham) as Record<string, SakliBekleyen>;
       const cakisan: string[] = [];
       for (const [k, b] of Object.entries(kayit)) {
         const taban = this.taban.get(k)?.revizyon ?? null;
-        if (taban === b.taban) {
+        if (Array.isArray(b.aksiyonlar) && this.taban.has(k)) {
+          // Aksiyonlar güncel sunucu verisinin üzerine yeniden uygulanır (tekrar uygulanmaları zararsızdır).
+          const islemler = b.aksiyonlar.map((a) => Object.assign(this.aksiyonIslemi(a), { aksiyon: a }));
+          this.bekleyen.set(k, [...(this.bekleyen.get(k) ?? []), ...islemler]);
+          this.yilHesapla(k);
+        } else if (taban === b.taban && b.veri) {
           const veri = this.tamamla(b.veri);
-          this.bekleyen.set(k, [...(this.bekleyen.get(k) ?? []), () => veri]);
+          const goruntu: AnlikGoruntu = Object.assign(() => veri, { tabanRev: taban });
+          this.bekleyen.set(k, [...(this.bekleyen.get(k) ?? []), goruntu]);
           this.yilHesapla(k);
         } else cakisan.push(k);
       }

@@ -166,7 +166,8 @@ export function BulutUyarilari({ className = '' }: { className?: string }) {
       )}
       {durum.baglantiYok && (
         <div role="status" className={`rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-800 print:hidden ${className}`}>
-          İnternet bağlantısı yok. Değişiklikleriniz bu cihazda tutuluyor, bağlantı gelince otomatik kaydedilecek. Bu sekmeyi kapatmayın.
+          Değişiklikler buluta kaydedilemedi; bu cihazda tutuluyor ve otomatik olarak tekrar deneniyor. Kayıt bitene kadar bu sekmeyi kapatmayın ve sayfayı yenilemeyin.
+          {durum.kayitHatasi && !/fetch|network|internet/i.test(durum.kayitHatasi) && <span className="mt-1 block text-xs opacity-80">Sunucu yanıtı: {durum.kayitHatasi}</span>}
         </div>
       )}
       {durum.uyari && (
