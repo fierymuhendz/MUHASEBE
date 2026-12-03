@@ -229,7 +229,7 @@ export function LoginPage() {
   if (kullanici && !loading) return <Navigate to={donus} replace />;
 
   return (
-    <div className="flex min-h-screen">
+    <div className="acik-tema flex min-h-screen bg-slate-50">
       <Showcase />
 
       <main className="relative flex flex-1 items-center justify-center px-6 py-12 sm:px-10">
