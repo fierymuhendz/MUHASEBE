@@ -13,6 +13,7 @@ Web tabanlı ön muhasebe ve genel muhasebe uygulaması.
 | Doğrulama | Zod | İstek gövdesi ve ortam değişkenleri için tip güvenli şema |
 | Veritabanı | PostgreSQL 17 (Docker) | Muhasebe için gerekli işlem (transaction) güvenliği ve sayısal hassasiyet |
 | Bulut veri / giriş | Supabase (`@supabase/supabase-js`) | Tüm cihazlarda aynı veri: Postgres + Auth + dosya deposu + anlık senkron, ücretsiz paket yeterli (kurulum `supabase/kurulum.sql`) |
+| PDF okuma | pdf.js (`pdfjs-dist`) | Zirve Finansman raporlarını (PDF) tarayıcıda okuyup içe aktarmak için; yalnızca aktarım ekranında yüklenir |
 | Test | Vitest + Supertest | API uçlarının hızlı testi |
 
 > Tutarlar her yerde **kuruş cinsinden tam sayı** olarak tutulur, gösterimde TL'ye çevrilir

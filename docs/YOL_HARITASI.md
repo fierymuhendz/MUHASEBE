@@ -56,6 +56,11 @@ Her adım ayrı bir PR olarak ilerler.
 12. Çalışma yılı ve devir ✅: girişten sonra yıl seçimi, her yıl ayrı veri (işlem tarihleri yıl içinde; çek/fatura vadeleri hariç),
     ana ekranda Devir (kasa, banka, cari bakiyeleri, stok, açık çekler, vadeli/açık hesap faturalar → sonraki yıla açılış fişi; tekrar devir günceller)
 
+13. Zirve'den içe aktarma ✅ (ilk adım): `/zirve-aktar` (yönetici). Zirve "Detaylı Cari Durum Raporu" ve "Cari Hesap Listesi" PDF'lerinden
+    cari kartları, önceki yıldan devir (açılış fişi), faturalar (stok satırları, KDV/indirim), tahsilat/ödeme fişleri, havaleler, dekontlar ve çekler;
+    önizlemede her carinin bakiyesi Zirve ile karşılaştırılır, tekrar aktarım çift kayıt oluşturmaz, vade takibi FIFO eşleştirmeyle kapatılır.
+    Sırada: Zirve kasa, banka ve çek raporları (kasa/banka hareketleri, çek durumları) ve stok devir miktarları.
+
 ## Aşama 2 · Arka plan (backend)
 1. Veritabanı: PostgreSQL + ORM (Prisma veya Drizzle), migration ve seed (tekdüzen hesap planı)
 2. Kimlik doğrulama ✅ (ilk adım): scrypt şifre özeti, HMAC imzalı JWT, admin/kullanıcı rolleri, korumalı uçlar, yönetici kullanıcı ekler (kayıt yok), şifre değiştirme.
