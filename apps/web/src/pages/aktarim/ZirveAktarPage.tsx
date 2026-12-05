@@ -55,6 +55,7 @@ export function ZirveAktarPage() {
     [state, girdi, calismaYili, yuklendi, kapaliSifirla],
   );
   const hatali = onizleme?.kontroller.filter((k) => !k.tamam) ?? [];
+  const eksikRaporlar = RAPOR_SIRASI.filter((t) => !dosyalar.some((d) => d.tur === t));
 
   function temizle() {
     setGirdi(BOS_GIRDI);
@@ -139,6 +140,10 @@ export function ZirveAktarPage() {
 
   function aktar() {
     if (!onizleme) return;
+    if (eksikRaporlar.length) {
+      setHata(`Aktarım için altı raporun hepsi yüklenmeli. Eksik: ${eksikRaporlar.map((t) => ZIRVE_RAPOR_ETIKET[t]).join(', ')}.`);
+      return;
+    }
     try {
       // Bulut dışında veri tarayıcıda (localStorage, ~5 MB) tutulur; büyük aktarım sığmaz ve yenilemede kaybolur.
       if (!BULUT_MODU && JSON.stringify(zirvePaketiUygula(state, onizleme.paket)).length > 4_500_000) {
@@ -186,7 +191,7 @@ export function ZirveAktarPage() {
           </li>
         </ul>
         <p className="mt-2 text-xs text-slate-500">
-          Raporları Zirve'de PDF olarak kaydedin (Excel çıktısı uzun raporlarda kesiliyor); hepsini birlikte yüklemeniz önerilir, çünkü aynı işlem
+          Raporları Zirve'de PDF olarak kaydedin (Excel çıktısı uzun raporlarda kesiliyor); aktarım için <b>altı raporun hepsi</b> yüklenmelidir, çünkü aynı işlem
           (örn. carideki tahsilat fişi ile kasadaki kalem) tek işlem olarak birbirine bağlanır. Aynı raporu tekrar yüklemek güvenlidir: daha önce
           aktarılan Zirve kayıtları yenileriyle değişir, çift kayıt oluşmaz; elle girdiğiniz kayıtlar korunur.
         </p>
@@ -207,17 +212,30 @@ export function ZirveAktarPage() {
         </label>
         {okunuyor && <p className="mt-3 text-sm text-slate-600">{okunuyor}</p>}
         {hata && <p className="mt-3 rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700">{hata}</p>}
-        {dosyalar.length > 0 && (
-          <ul className="mt-3 space-y-1 text-sm">
-            {dosyalar.map((d) => (
-              <li key={d.tur} className="flex flex-wrap items-center gap-2 rounded-xl bg-slate-50 px-3 py-2">
-                <span className="rounded-full bg-brand-100 px-2 py-0.5 text-xs font-medium text-brand-700">{ZIRVE_RAPOR_ETIKET[d.tur]}</span>
-                <span className="font-medium text-slate-800">{d.ad}</span>
-                <span className="text-slate-500">{d.ozet}</span>
+        <ul className="mt-3 space-y-1 text-sm">
+          {RAPOR_SIRASI.map((t) => {
+            const d = dosyalar.find((x) => x.tur === t);
+            return (
+              <li key={t} className={`flex flex-wrap items-center gap-2 rounded-xl px-3 py-2 ${d ? 'bg-emerald-50' : 'bg-slate-50'}`}>
+                <span className={`font-semibold ${d ? 'text-emerald-600' : 'text-slate-400'}`}>{d ? '✓' : '○'}</span>
+                <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${d ? 'bg-brand-100 text-brand-700' : 'bg-slate-200 text-slate-600'}`}>
+                  {ZIRVE_RAPOR_ETIKET[t]}
+                </span>
+                {d ? (
+                  <>
+                    <span className="font-medium text-slate-800">{d.ad}</span>
+                    <span className="text-slate-500">{d.ozet}</span>
+                  </>
+                ) : (
+                  <span className="text-slate-500">Yüklenmedi</span>
+                )}
               </li>
-            ))}
-          </ul>
-        )}
+            );
+          })}
+        </ul>
+        <p className={`mt-2 text-xs font-medium ${eksikRaporlar.length ? 'text-amber-700' : 'text-emerald-700'}`}>
+          {eksikRaporlar.length ? `${6 - eksikRaporlar.length} / 6 rapor yüklendi. Aktarım için eksik raporları da yükleyin.` : '6 / 6 rapor yüklendi.'}
+        </p>
       </div>
 
       {sonuc && (
@@ -414,8 +432,7 @@ export function ZirveAktarPage() {
 
           <div className="mt-4 rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-600">
             <p>
-              Tahsilat/ödeme fişleri kasa kalemleriyle, havaleler banka satırlarıyla, faturalar stok satırlarıyla tek işlem olarak bağlanır. Raporu
-              yüklenmeyen modüllere yazılmaz (örn. kasa defteri yoksa fişler yalnızca cari ekstresine girer). Ödenmiş görünen faturalar vade takibinde
+              Tahsilat/ödeme fişleri kasa kalemleriyle, havaleler banka satırlarıyla, faturalar stok satırlarıyla tek işlem olarak bağlanır. Ödenmiş görünen faturalar vade takibinde
               "Zirve aktarımı" işaretiyle kapatılır.
             </p>
             {onizleme.yenilenecek > 0 && (
@@ -423,11 +440,16 @@ export function ZirveAktarPage() {
             )}
           </div>
 
+          {eksikRaporlar.length > 0 && (
+            <p className="mt-4 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800">
+              Önizleme yalnızca bilgi içindir. Aktarım için eksik raporlar: {eksikRaporlar.map((t) => ZIRVE_RAPOR_ETIKET[t]).join(', ')}.
+            </p>
+          )}
           <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:justify-end">
             <Button variant="secondary" disabled={!!okunuyor} onClick={temizle}>
               Vazgeç
             </Button>
-            <Button onClick={aktar} disabled={!!okunuyor}>
+            <Button onClick={aktar} disabled={!!okunuyor || eksikRaporlar.length > 0}>
               {calismaYili} yılına aktar
             </Button>
           </div>
