@@ -1,14 +1,21 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
+import { useCallback, useMemo, useRef, useState, type ComponentType } from 'react';
 import { Link } from 'react-router-dom';
 import { KASA_ISLEM_ETIKET, KASA_ISLEM_YON, formatMoney, kasaYuruyenBakiye, type KasaHareket, type KasaIslemTuru } from '@muhasebe/shared';
 import { PageHeader } from '@/components/PageHeader';
-import { Button, formatTarih, inputClass } from '@/components/form';
+import { Button, bugunISO, formatTarih, inputClass } from '@/components/form';
 import { AcilisFisiModal } from '@/components/AcilisFisiModal';
-import { KisayolGrubu, YonIsareti } from '@/components/IslemMenusu';
+import { YonIsareti } from '@/components/IslemMenusu';
+import { Bildirim } from '@/components/islem/Bildirim';
+import { KisayolYardimi } from '@/components/islem/KisayolYardimi';
+import { DahaFazlaGoster, useKademeli } from '@/components/islem/KademeliListe';
+import { FiltreCipleri, hareketFiltreUygun } from '@/components/islem/hareketFiltre';
+import { Rakam } from '@/components/islem/Rakam';
+import { YeniIslemPaneli, type IslemGrubu as PanelGrubu } from '@/components/islem/YeniIslemPaneli';
+import { useIslemKisayollari } from '@/components/islem/useIslemKisayollari';
 import { Kbd } from '@/components/Kbd';
-import { Modal } from '@/components/Modal';
-import { ayniKisayol, kisayolMetni, useKisayollar, type Kisayol } from '@/lib/kisayol';
-import { BankIcon, CashIcon, CheckIcon, ChequeIcon, FileIcon, PlusIcon, SearchIcon, UsersIcon } from '@/components/icons';
+import { kisayolMetni, type Kisayol } from '@/lib/kisayol';
+import { KISAYOL } from '@/lib/kisayolHaritasi';
+import { BankIcon, CashIcon, ChequeIcon, FileIcon, PlusIcon, SearchIcon, UsersIcon } from '@/components/icons';
 import { BelgeIsareti, useSilme } from '@/components/silme/SilmeProvider';
 import { useCariStore } from '@/data/cariStore';
 import { cariAdi, trLower } from '../cari/cariUi';
@@ -68,22 +75,34 @@ const ISLEM_GRUPLARI: IslemGrubu[] = [
   },
 ];
 
-/**
- * İşlem kısayolları (cari kartıyla aynı kural): harf işlemin baş harfi, Shift aynı harfle ters yönü açar
- * (tahsilat/ödeme, bankadan/bankaya, çek tahsilatı/ödemesi). Açılış fişi cari kartındaki gibi D.
- */
+/** Kısayollar ortak haritadan gelir (`lib/kisayolHaritasi.ts`): aynı tuş Banka ve Cari kartında da aynı işlemi açar. */
 const ISLEM_KISAYOL: Record<Islem, Kisayol> = {
-  'cari-tahsilat': { tus: 't' },
-  'cari-odeme': { tus: 't', shift: true },
-  'bankadan-cekilen': { tus: 'b' },
-  'bankaya-yatirilan': { tus: 'b', shift: true },
-  'cek-tahsilat': { tus: 'c' },
-  'cek-odeme': { tus: 'c', shift: true },
-  'acilis-fisi': { tus: 'd' },
+  'cari-tahsilat': KISAYOL.tahsilat,
+  'cari-odeme': KISAYOL.odeme,
+  'bankadan-cekilen': KISAYOL.paraCekme,
+  'bankaya-yatirilan': KISAYOL.paraYatirma,
+  'cek-tahsilat': KISAYOL.cekGiris,
+  'cek-odeme': KISAYOL.cekCikis,
+  'acilis-fisi': KISAYOL.acilisFisi,
 };
-const YENI_KASA_KISAYOL: Kisayol = { tus: 'y' };
-const ARA_KISAYOL: Kisayol = { tus: '/' };
-const YARDIM_KISAYOL: Kisayol = { tus: '?' };
+const YENI_KASA_KISAYOL = KISAYOL.yeni;
+
+const PANEL_GRUPLARI: PanelGrubu<Islem>[] = ISLEM_GRUPLARI.map((g) => ({
+  baslik: g.baslik,
+  aciklama: g.aciklama,
+  icon: g.icon,
+  tone: g.tone,
+  ogeler: g.islemler.map(([t, etiket]) => {
+    const giris = islemYonu(t) === 'giris';
+    return {
+      id: t,
+      etiket,
+      kisayol: ISLEM_KISAYOL[t],
+      ipucu: t === 'acilis-fisi' ? 'Açılış bakiyesi, karşı hesap yok' : giris ? 'Kasaya giriş' : 'Kasadan çıkış',
+      isaret: <YonIsareti yon={t === 'acilis-fisi' ? 'acilis' : giris ? 'giris' : 'cikis'} />,
+    };
+  }),
+}));
 
 type Filtre = 'hepsi' | 'giris' | 'cikis' | 'cari' | 'banka' | 'cek' | 'perakende';
 const FILTRELER: [Filtre, string][] = [
@@ -102,11 +121,7 @@ const FILTRE_TURLERI: Record<'cari' | 'banka' | 'cek' | 'perakende', KasaIslemTu
   perakende: ['perakende-satis', 'perakende-iade'],
 };
 
-function filtreUygun(h: KasaHareket, f: Filtre) {
-  if (f === 'hepsi') return true;
-  if (f === 'giris' || f === 'cikis') return KASA_ISLEM_YON[h.islemTuru] === f;
-  return FILTRE_TURLERI[f].includes(h.islemTuru);
-}
+const filtreUygun = (h: KasaHareket, f: Filtre) => hareketFiltreUygun(h.islemTuru, KASA_ISLEM_YON[h.islemTuru], f, FILTRE_TURLERI);
 
 export function KasaPage() {
   const store = useCariStore();
@@ -121,18 +136,13 @@ export function KasaPage() {
   const [bildirim, setBildirim] = useState<string | null>(null);
   const [yardim, setYardim] = useState(false);
   const araRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    if (!bildirim) return;
-    const t = setTimeout(() => setBildirim(null), 3500);
-    return () => clearTimeout(t);
-  }, [bildirim]);
+  const bildirimiKapat = useCallback(() => setBildirim(null), []);
 
   const kasa = store.kasaById(kasaId) ?? store.varsayilanKasa;
   const kasalar = store.kasalar.filter((k) => k.aktif);
 
   // Yürüyen bakiye tüm hareketler üzerinden hesaplanır; filtre sadece gösterimi daraltır.
-  const hareketler = useMemo(() => (kasa ? kasaYuruyenBakiye(store.kasaHareketleriOf(kasa.id)) : []), [store, kasa]);
+  const hareketler = useMemo(() => (kasa ? kasaYuruyenBakiye(store.kasaHareketleriOf(kasa.id)) : []), [store.kasaHareketleri, kasa]);
 
   const s = trLower(q.trim());
   const aralikta = hareketler.filter((h) => (!baslangic || h.tarih >= baslangic) && (!bitis || h.tarih <= bitis));
@@ -149,7 +159,7 @@ export function KasaPage() {
   const bakiye = hareketler[hareketler.length - 1]?.bakiye ?? 0;
   const tumGiris = hareketler.reduce((t, h) => t + h.giris, 0);
   const tumCikis = hareketler.reduce((t, h) => t + h.cikis, 0);
-  const bugun = new Date().toISOString().slice(0, 10);
+  const bugun = bugunISO();
   const bugunSayisi = hareketler.filter((h) => h.tarih === bugun).length;
 
   const kapat = useCallback(() => setAktif(null), []);
@@ -159,21 +169,18 @@ export function KasaPage() {
     setBildirim(m);
   }, []);
 
-  useKisayollar(
-    (k) => {
-      if (ayniKisayol(k, YENI_KASA_KISAYOL)) return () => setYeniKasa(true);
-      if (!kasa) return undefined;
-      if (ayniKisayol(k, YARDIM_KISAYOL)) return () => setYardim(true);
-      if (ayniKisayol(k, ARA_KISAYOL)) return () => araRef.current?.focus();
-      // 1–9: kasalar arasında geçiş (birden fazla kasa varsa).
-      const sira = /^[1-9]$/.test(k.tus) ? Number(k.tus) - 1 : -1;
-      const hedefKasa = sira >= 0 && kasalar.length > 1 ? kasalar[sira] : undefined;
-      if (hedefKasa) return () => setKasaId(hedefKasa.id);
-      const islem = (Object.keys(ISLEM_KISAYOL) as Islem[]).find((t) => ayniKisayol(k, ISLEM_KISAYOL[t]));
-      return islem ? () => setAktif(islem) : undefined;
-    },
-    !aktif && !yeniKasa && !yardim,
-  );
+  const kademeli = useKademeli(gorunen, `${kasa?.id}|${filtre}|${baslangic}|${bitis}|${q}`);
+
+  useIslemKisayollari<Islem>({
+    etkin: !aktif && !yeniKasa && !yardim,
+    islemlerAcik: !!kasa,
+    islemler: ISLEM_KISAYOL,
+    islemAc: setAktif,
+    yeni: () => setYeniKasa(true),
+    ara: () => araRef.current?.focus(),
+    yardim: () => setYardim(true),
+    sira: { adet: kasalar.length, sec: (i) => kasalar[i] && setKasaId(kasalar[i].id) },
+  });
 
   if (!kasa) {
     return (
@@ -273,72 +280,23 @@ export function KasaPage() {
         </div>
       </section>
 
-      {/* Yeni işlem */}
-      <section aria-labelledby="kasa-yeni-islem" className="mt-5 overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
-        <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-3">
-          <div className="min-w-0">
-            <h2 id="kasa-yeni-islem" className="text-sm font-semibold text-slate-900">
-              Yeni işlem
-            </h2>
-            <p className="text-xs text-slate-500">Bu kasaya cari, banka, çek veya açılış kaydı ekleyin</p>
-          </div>
-          <div className="flex shrink-0 items-center gap-3">
-            <span className="hidden items-center gap-3 text-[11px] text-slate-500 sm:flex">
-              <span className="flex items-center gap-1.5">
-                <YonIsareti yon="giris" /> Kasaya giriş
-              </span>
-              <span className="flex items-center gap-1.5">
-                <YonIsareti yon="cikis" /> Kasadan çıkış
-              </span>
+      <YeniIslemPaneli
+        kimlik="kasa-yeni-islem"
+        aciklama="Bu kasaya cari, banka, çek veya açılış kaydı ekleyin"
+        gruplar={PANEL_GRUPLARI}
+        onSec={setAktif}
+        onYardim={() => setYardim(true)}
+        baslikSagi={
+          <span className="hidden items-center gap-3 text-[11px] text-slate-500 sm:flex">
+            <span className="flex items-center gap-1.5">
+              <YonIsareti yon="giris" /> Kasaya giriş
             </span>
-            <button
-              type="button"
-              onClick={() => setYardim(true)}
-              className="hidden items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-500 ring-1 ring-slate-200 transition ring-inset hover:bg-slate-50 hover:text-slate-800 pointer-fine:inline-flex"
-            >
-              Klavye kısayolları
-              <Kbd kisayol={YARDIM_KISAYOL} />
-            </button>
-          </div>
-        </div>
-        <div className="grid gap-px bg-slate-100 sm:grid-cols-2 lg:grid-cols-4">
-          {ISLEM_GRUPLARI.map((g) => (
-            <div key={g.baslik} className="bg-white p-3 sm:p-4">
-              <div className="mb-2.5 flex items-center gap-2.5 px-1">
-                <span className={`grid size-8 shrink-0 place-items-center rounded-lg bg-gradient-to-br text-white shadow-sm ${g.tone}`}>
-                  <g.icon className="size-4" />
-                </span>
-                <div className="min-w-0">
-                  <h3 className="text-sm leading-tight font-semibold text-slate-900">{g.baslik}</h3>
-                  <p className="truncate text-xs text-slate-500">{g.aciklama}</p>
-                </div>
-              </div>
-              <ul className="grid grid-cols-2 gap-x-2 gap-y-0.5 sm:grid-cols-1">
-                {g.islemler.map(([t, etiket]) => {
-                  const k = ISLEM_KISAYOL[t];
-                  const giris = islemYonu(t) === 'giris';
-                  const ipucu = t === 'acilis-fisi' ? 'Açılış bakiyesi, karşı hesap yok' : giris ? 'Kasaya giriş' : 'Kasadan çıkış';
-                  return (
-                    <li key={t}>
-                      <button
-                        type="button"
-                        onClick={() => setAktif(t)}
-                        title={`${etiket} · ${ipucu} (${kisayolMetni(k)})`}
-                        aria-keyshortcuts={kisayolMetni(k)}
-                        className="group flex h-9 w-full items-center gap-2.5 rounded-lg px-2 text-left text-sm text-slate-700 transition outline-none hover:bg-slate-50 hover:text-slate-900 focus-visible:ring-2 focus-visible:ring-brand-500/40"
-                      >
-                        <YonIsareti yon={t === 'acilis-fisi' ? 'acilis' : giris ? 'giris' : 'cikis'} />
-                        <span className="min-w-0 flex-1 truncate">{etiket}</span>
-                        <Kbd kisayol={k} className="hidden opacity-70 group-hover:opacity-100 pointer-fine:inline-flex" />
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          ))}
-        </div>
-      </section>
+            <span className="flex items-center gap-1.5">
+              <YonIsareti yon="cikis" /> Kasadan çıkış
+            </span>
+          </span>
+        }
+      />
 
       {/* Kasa hareketleri */}
       <section className="mt-5 overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
@@ -346,19 +304,7 @@ export function KasaPage() {
           <h2 className="text-sm font-semibold text-slate-900">
             Kasa hareketleri <span className="font-normal text-slate-400">({gorunen.length})</span>
           </h2>
-          <div className="flex max-w-full gap-1.5 overflow-x-auto">
-            {FILTRELER.map(([k, l]) => (
-              <button
-                key={k}
-                type="button"
-                onClick={() => setFiltre(k)}
-                aria-pressed={filtre === k}
-                className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-medium ${filtre === k ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
-              >
-                {l}
-              </button>
-            ))}
-          </div>
+          <FiltreCipleri className="max-w-full" secenekler={FILTRELER} deger={filtre} onDegis={setFiltre} />
           <div className="flex w-full flex-wrap items-center gap-2 xl:ml-auto xl:w-auto">
             <label className="relative block min-w-40 flex-1">
               <span className="sr-only">Hareketlerde ara</span>
@@ -403,7 +349,7 @@ export function KasaPage() {
                     </td>
                   </tr>
                 )}
-                {gorunen.map((h) => (
+                {kademeli.parca.map((h) => (
                   <tr key={h.id} {...silme.hedef({ tur: 'islem', islemId: h.islemId })} className="hover:bg-slate-50/60">
                     <td className="py-2.5 pl-4 whitespace-nowrap text-slate-600 tabular-nums">{formatTarih(h.tarih)}</td>
                     <td className="px-3 py-2.5">
@@ -451,7 +397,7 @@ export function KasaPage() {
                   <KasaTutar kurus={devreden} className="font-semibold" />
                 </li>
               )}
-              {gorunen.map((h) => (
+              {kademeli.parca.map((h) => (
                 <li key={h.id} {...silme.hedef({ tur: 'islem', islemId: h.islemId })} className="flex items-start gap-3 px-4 py-3">
                   <KasaIslemSimge tur={h.islemTuru} className="size-9" />
                   <div className="min-w-0 flex-1">
@@ -473,6 +419,7 @@ export function KasaPage() {
                 </li>
               ))}
             </ul>
+            <DahaFazlaGoster kalan={kademeli.kalan} onClick={kademeli.dahaFazla} />
           </>
         )}
       </section>
@@ -490,33 +437,17 @@ export function KasaPage() {
           onClose={kapat}
         />
       )}
-      <Modal open={yardim} onClose={() => setYardim(false)} title="Klavye kısayolları" subtitle="Kasa sayfasında, bir pencere açık değilken çalışır" size="lg">
-        <div className="grid gap-4 text-sm sm:grid-cols-2">
-          {ISLEM_GRUPLARI.map((g) => (
-            <KisayolGrubu
-              key={g.baslik}
-              baslik={g.baslik}
-              satirlar={g.islemler.map(([t, etiket]) => [etiket, <Kbd key={t} kisayol={ISLEM_KISAYOL[t]} />])}
-            />
-          ))}
-          <KisayolGrubu
-            baslik="Genel"
-            satirlar={[
-              ['Yeni kasa', <Kbd key="y" kisayol={YENI_KASA_KISAYOL} />],
-              ['Hareketlerde ara', <Kbd key="a" kisayol={ARA_KISAYOL} />],
-              ...(kasalar.length > 1
-                ? ([[`Kasa seç (1–${Math.min(kasalar.length, 9)})`, <Kbd key="s">1…{Math.min(kasalar.length, 9)}</Kbd>]] as [string, ReactNode][])
-                : []),
-              ['Bu listeyi aç', <Kbd key="?" kisayol={YARDIM_KISAYOL} />],
-              ['Açık pencereyi kapat', <Kbd key="esc">Esc</Kbd>],
-            ]}
-          />
-          <p className="text-xs text-slate-500 sm:col-span-2">
-            Kural: harf işlemin baş harfidir, <b>Shift</b> ile aynı harf ters yönü açar (tahsilat/ödeme, bankadan çekilen/bankaya yatırılan, çek
-            tahsilatı/ödemesi). Türkçe harfler de çalışır (Ç = C).
-          </p>
-        </div>
-      </Modal>
+      <KisayolYardimi
+        open={yardim}
+        onClose={() => setYardim(false)}
+        sayfa="Kasa sayfasında"
+        gruplar={PANEL_GRUPLARI}
+        genel={[
+          ['Yeni kasa', <Kbd key="y" kisayol={KISAYOL.yeni} />],
+          ['Hareketlerde ara', <Kbd key="a" kisayol={KISAYOL.ara} />],
+        ]}
+        secim={{ ad: 'Kasa', adet: kasalar.length }}
+      />
       {yeniKasa && (
         <KasaFormModal
           onClose={() => setYeniKasa(false)}
@@ -528,24 +459,7 @@ export function KasaPage() {
         />
       )}
 
-      {bildirim && (
-        <div role="status" className="login-enter fixed bottom-5 left-1/2 z-[60] flex -translate-x-1/2 items-center gap-2 rounded-full bg-slate-900 px-4 py-2.5 text-sm font-medium text-white shadow-xl">
-          <span className="grid size-5 place-items-center rounded-full bg-emerald-500">
-            <CheckIcon className="size-3.5" />
-          </span>
-          {bildirim}
-        </div>
-      )}
+      <Bildirim mesaj={bildirim} onKapat={bildirimiKapat} />
     </div>
   );
 }
-
-function Rakam({ label, value, vurgulu }: { label: string; value: ReactNode; vurgulu?: boolean }) {
-  return (
-    <div className="min-w-0">
-      <p className="truncate text-[11px] font-medium text-slate-500">{label}</p>
-      <p className={`truncate font-semibold tabular-nums ${vurgulu ? 'text-base sm:text-lg' : 'text-sm text-slate-900 sm:text-base'}`}>{value}</p>
-    </div>
-  );
-}
-
