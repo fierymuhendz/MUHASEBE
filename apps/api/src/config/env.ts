@@ -24,10 +24,8 @@ const parsed = EnvSchema.parse(process.env);
 if (parsed.NODE_ENV === 'production' && !parsed.AUTH_SECRET) {
   throw new Error('Üretimde AUTH_SECRET ortam değişkeni (en az 32 karakter) tanımlanmalı.');
 }
-if (parsed.NODE_ENV === 'production' && parsed.ADMIN_SIFRE === '123456') {
-  console.warn(
-    '[UYARI] Yönetici varsayılan şifreyle (123456) oluşturuluyor. Üretimde ADMIN_SIFRE tanımlayın ve ilk girişte şifreyi değiştirin.',
-  );
+if (parsed.NODE_ENV === 'production' && (parsed.ADMIN_SIFRE === '123456' || parsed.ADMIN_SIFRE.length < 8)) {
+  throw new Error('Üretimde ADMIN_SIFRE ortam değişkeni (en az 8 karakter, varsayılan 123456 olamaz) tanımlanmalı.');
 }
 
 export const env: Env = {

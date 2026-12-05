@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Kullanici, SifreDegistirIstek } from '@muhasebe/shared';
 import { authArka } from '@/lib/authArka';
+import { bulutYerelTemizle } from '@/data/bulutSenkron';
 import { tokenGuncelle, tokenOku, tokenSil, tokenYaz } from '@/lib/oturum';
 
 interface AuthDurum {
@@ -42,6 +43,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const cikis = useCallback(async () => {
     await authArka.cikis();
     tokenSil();
+    // Ortak bilgisayarda bir sonraki kişi önceki oturumun bekleyen değişikliklerini ve yedeklerini görmesin.
+    bulutYerelTemizle();
     setKullanici(null);
   }, []);
 

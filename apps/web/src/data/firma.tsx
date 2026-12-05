@@ -55,6 +55,8 @@ export interface FirmaDurumu {
   hata: string | null;
   /** Firma seçer (null: seçim temizlenir). Firma değişince çalışma yılı yeniden sorulur. */
   firmaSec(f: FirmaKimlik | null): void;
+  /** Kullanıcının seçili firmada yalnızca görüntüleme yetkisi var (değişiklik yapamaz; sunucu da reddeder). */
+  saltOkunur: boolean;
 }
 
 const FirmaCtx = createContext<FirmaDurumu | null>(null);
@@ -64,7 +66,7 @@ export function FirmaProvider({ children }: { children: ReactNode }) {
   const [secili, setSecili] = useState<FirmaKimlik | null>(aktif);
   const [firmalar, setFirmalar] = useState<Firma[] | null>(null);
   const [hata, setHata] = useState<string | null>(null);
-  const yetkiAnahtari = kullanici ? `${kullanici.id}|${kullanici.rol}|${(kullanici.firmalar ?? []).join(',')}` : '';
+  const yetkiAnahtari = kullanici ? `${kullanici.id}|${kullanici.rol}|${(kullanici.firmalar ?? []).join(',')}|${(kullanici.saltOkunur ?? []).join(',')}` : '';
 
   useEffect(() => {
     setFirmalar(null);
@@ -97,7 +99,8 @@ export function FirmaProvider({ children }: { children: ReactNode }) {
   }, [firmalar, secili, firmaSec]);
 
   const firma = secili && firmalar?.some((x) => x.id === secili) ? secili : null;
-  const deger = useMemo(() => ({ firma, firmalar, hata, firmaSec }), [firma, firmalar, hata, firmaSec]);
+  const saltOkunur = !!firma && kullanici?.rol !== 'admin' && !!kullanici?.saltOkunur?.includes(firma);
+  const deger = useMemo(() => ({ firma, firmalar, hata, firmaSec, saltOkunur }), [firma, firmalar, hata, firmaSec, saltOkunur]);
   return <FirmaCtx.Provider value={deger}>{children}</FirmaCtx.Provider>;
 }
 

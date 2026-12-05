@@ -325,7 +325,9 @@ function formOlustur(store: CariStore, islemId: string, ekran: Ekran, onClose: (
   if (ilkCari && (ilkCari.islemTuru === 'tahsilat' || ilkCari.islemTuru === 'odeme')) {
     const c = cariOf(ilkCari.cariId);
     if (!c) return cariYok;
-    const pos = store.posHesaplari.find((p) => ilkCari.aciklama.includes(p.ad)) ?? store.posHesaplari[0];
+    // POS hesabı kayıtta tutulur; eski kayıtlarda yoksa açıklamadan bulunur.
+    const pos =
+      store.posHesaplari.find((p) => p.id === ilkCari.posHesapId) ?? store.posHesaplari.find((p) => ilkCari.aciklama.includes(p.ad)) ?? store.posHesaplari[0];
     return (
       <TahsilatOdemeModal
         tur={ilkCari.islemTuru}

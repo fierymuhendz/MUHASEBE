@@ -5,7 +5,7 @@
  * tutunca) "Sil" menüsü açılır. Silme penceresi önce neyin birlikte silineceğini gösterir, açıklama ister,
  * ardından ayrıca onay alır. Silinen kayıtlar "Son Silinenler" sayfasından geri yüklenebilir.
  */
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type HTMLAttributes, type ReactNode, type TouchEvent } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type HTMLAttributes, type KeyboardEvent as TusOlayi, type ReactNode, type TouchEvent } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { formatMoney, type SilmeHedefi } from '@muhasebe/shared';
 import { useCariStore } from '@/data/cariStore';
@@ -40,6 +40,8 @@ interface SilmeCtx {
 }
 
 const Ctx = createContext<SilmeCtx | null>(null);
+/** islemId -> belge sayısı. Tüm satırlar tek haritayı okur (satır başına depo aboneliği yok). */
+const BelgeSayimCtx = createContext<ReadonlyMap<string, number>>(new Map());
 
 export function useSilme(): SilmeCtx {
   const v = useContext(Ctx);
@@ -64,6 +66,12 @@ export function SilmeProvider({ children }: { children: ReactNode }) {
   const [belge, setBelge] = useState<{ islemId: string; kip: BelgeKipi } | null>(null);
   const [odeme, setOdeme] = useState<string | null>(null);
   const { pathname } = useLocation();
+  const { belgeler } = useCariStore();
+  const belgeSayim = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const b of belgeler) m.set(b.islemId, (m.get(b.islemId) ?? 0) + 1);
+    return m;
+  }, [belgeler]);
   const ekran: Ekran = (['cari', 'kasa', 'banka', 'stok', 'cek'] as const).find((e) => pathname.startsWith(`/${e}`)) ?? (pathname.startsWith('/faturalar') ? 'fatura' : 'diger');
   useEffect(() => {
     if (!mesaj) return;
@@ -82,11 +90,21 @@ export function SilmeProvider({ children }: { children: ReactNode }) {
   const hedef = useCallback<SilmeCtx['hedef']>(
     (h, secenek) => ({
       'data-silinebilir': '',
+      // Satır klavyeyle odaklanabilsin (Shift+F10 / ContextMenu ile menü açılır).
+      tabIndex: 0,
       onContextMenu: (e) => {
         e.preventDefault();
         e.stopPropagation();
         iptal();
         setMenu({ hedef: h, secenek, x: e.clientX, y: e.clientY });
+      },
+      // Klavye: odaktaki satırda Shift+F10 ya da ContextMenu tuşu menüyü açar.
+      onKeyDown: (e: TusOlayi<HTMLElement>) => {
+        if (!(e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const r = e.currentTarget.getBoundingClientRect();
+        setMenu({ hedef: h, secenek, x: r.left + Math.min(r.width / 2, 120), y: r.top + Math.min(r.height, 40) });
       },
       onTouchStart: (e: TouchEvent<HTMLElement>) => {
         const t = e.touches[0];
@@ -146,7 +164,7 @@ export function SilmeProvider({ children }: { children: ReactNode }) {
 
   return (
     <Ctx.Provider value={deger}>
-      {children}
+      <BelgeSayimCtx.Provider value={belgeSayim}>{children}</BelgeSayimCtx.Provider>
       {menu && (
         <BaglamMenusu
           {...menu}
@@ -241,6 +259,41 @@ function BaglamMenusu({
     kapatRef.current = onKapat;
   });
 
+  // Açılınca ilk öğeye odaklan; kapanınca odağı önceki öğeye geri ver.
+  useEffect(() => {
+    const onceki = document.activeElement as HTMLElement | null;
+    ref.current?.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)')?.focus({ preventScroll: true });
+    return () => {
+      if (onceki && document.contains(onceki)) onceki.focus({ preventScroll: true });
+    };
+  }, []);
+
+  const oklaGez = (e: TusOlayi<HTMLDivElement>) => {
+    const ogeler = Array.from(ref.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)') ?? []);
+    if (!ogeler.length) return;
+    const i = ogeler.indexOf(document.activeElement as HTMLElement);
+    let sonraki: HTMLElement | undefined;
+    if (e.key === 'ArrowDown') sonraki = ogeler[(i + 1) % ogeler.length];
+    else if (e.key === 'ArrowUp') sonraki = ogeler[(i - 1 + ogeler.length) % ogeler.length];
+    else if (e.key === 'Home') sonraki = ogeler[0];
+    else if (e.key === 'End') sonraki = ogeler[ogeler.length - 1];
+    else if (e.key === 'ArrowRight' && (document.activeElement as HTMLElement | null)?.getAttribute('aria-haspopup')) {
+      e.preventDefault();
+      setBelgeAcik(true);
+      return;
+    } else if (e.key === 'ArrowLeft' && belgeAcik) {
+      e.preventDefault();
+      setBelgeAcik(false);
+      return;
+    } else if (e.key === 'Tab') {
+      e.preventDefault();
+      kapatRef.current();
+      return;
+    } else return;
+    e.preventDefault();
+    sonraki?.focus();
+  };
+
   // Menü ekran dışına taşmasın.
   useLayoutEffect(() => {
     const r = ref.current?.getBoundingClientRect();
@@ -278,6 +331,7 @@ function BaglamMenusu({
       style={{ left: konum.left, top: konum.top }}
       className="fixed z-[60] w-60 rounded-xl border border-slate-200 bg-white py-1 text-sm shadow-xl shadow-slate-900/10"
       onContextMenu={(e) => e.preventDefault()}
+      onKeyDown={oklaGez}
     >
       <div className="border-b border-slate-100 px-3 py-2">
         <p className="truncate text-xs font-semibold text-slate-700">{plan.baslik}</p>
@@ -552,9 +606,9 @@ export function DuzenleDugmesi({ hedef, onDuzenlendi, className = '', etiket = '
  * Satırın kendi tıklamasını (ör. karta git) tetiklemez.
  */
 export function BelgeIsareti({ islemId, className = '' }: { islemId: string | undefined; className?: string }) {
-  const store = useCariStore();
+  const sayim = useContext(BelgeSayimCtx);
   const { belgeleriAc } = useSilme();
-  const n = islemId ? store.belgelerOf(islemId).length : 0;
+  const n = islemId ? (sayim.get(islemId) ?? 0) : 0;
   if (!islemId || !n) return null;
   return (
     <button

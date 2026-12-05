@@ -8,7 +8,18 @@ export default defineConfig({
   base: process.env.WEB_BASE ?? '/',
   plugins: [react(), tailwindcss()],
   // Eski mobil tarayıcılarda (iOS 14+, Android Chrome 87+) da çalışsın diye JS sözdizimi buna göre derlenir.
-  build: { target: ['es2020', 'safari14', 'chrome87', 'firefox78', 'edge88'] },
+  build: {
+    target: ['es2020', 'safari14', 'chrome87', 'firefox78', 'edge88'],
+    rollupOptions: {
+      output: {
+        // Seyrek değişen büyük kütüphaneler ayrı paketlenir (tarayıcı önbelleği, paralel indirme).
+        manualChunks(id: string) {
+          if (id.includes('node_modules/@supabase') || id.includes('node_modules/@supabase/')) return 'supabase';
+          if (/node_modules\/(react|react-dom|react-router|react-router-dom|scheduler)\//.test(id)) return 'react';
+        },
+      },
+    },
+  },
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },

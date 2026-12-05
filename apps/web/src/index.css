@@ -113,3 +113,9 @@ body {
     user-select: none;
   }
 }
+
+/* Klavyeyle odaklanan silinebilir satırlar (Shift+F10 ile menü açılır). */
+[data-silinebilir]:focus-visible {
+  outline: 2px solid var(--color-brand-500);
+  outline-offset: -2px;
+}

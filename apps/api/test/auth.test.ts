@@ -36,11 +36,11 @@ describe('kimlik doğrulama', () => {
     const ekle = await request(app)
       .post('/api/auth/kullanicilar')
       .set(auth)
-      .send({ eposta, adSoyad: 'Ayşe Yılmaz', sifre: 'gecici1', rol: 'kullanici' });
+      .send({ eposta, adSoyad: 'Ayşe Yılmaz', sifre: 'gecici12', rol: 'kullanici' });
     expect(ekle.status).toBe(201);
     expect(kullaniciAdiGoster(ekle.body.eposta)).toBe('ayse');
-    expect((await girisYap('ayse', 'gecici1')).status).toBe(200);
-    expect((await girisYap('AYŞE', 'gecici1')).status).toBe(200);
+    expect((await girisYap('ayse', 'gecici12')).status).toBe(200);
+    expect((await girisYap('AYŞE', 'gecici12')).status).toBe(200);
     expect((await girisYap('ayse', 'yanlis1')).status).toBe(401);
   });
 
@@ -100,7 +100,7 @@ describe('kimlik doğrulama', () => {
   it('yalnızca admin kullanıcı ekler; eklenen kullanıcı giriş yapabilir ama yönetemez', async () => {
     const { body } = await girisYap();
     const auth = { Authorization: `Bearer ${body.token}` };
-    const yeni = { eposta: 'muhasebeci@firma.com', adSoyad: 'Ayşe Yılmaz', sifre: 'gecici1', rol: 'kullanici' };
+    const yeni = { eposta: 'muhasebeci@firma.com', adSoyad: 'Ayşe Yılmaz', sifre: 'gecici12', rol: 'kullanici' };
 
     const ekle = await request(app).post('/api/auth/kullanicilar').set(auth).send(yeni);
     expect(ekle.status).toBe(201);
