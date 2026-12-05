@@ -26,13 +26,14 @@ const bosluk = (s: string) => s.replace(/\s+/g, ' ').trim();
 
 export type ZirveRaporTuru = 'cari-ekstre' | 'cari-liste' | 'kasa' | 'banka' | 'stok' | 'cek-listesi';
 
+/** Zirve'deki rapor adları (aktarım ekranında bu adlarla istenir). */
 export const ZIRVE_RAPOR_ETIKET: Record<ZirveRaporTuru, string> = {
-  'cari-ekstre': 'Cari ekstre',
-  'cari-liste': 'Cari listesi',
-  kasa: 'Kasa defteri',
-  banka: 'Banka ekstresi',
-  stok: 'Stok ekstresi',
-  'cek-listesi': 'Çek listesi',
+  'cari-ekstre': 'Detaylı Cari Durum Raporu',
+  'cari-liste': 'Cari Hesap Listesi',
+  kasa: 'Kasa Defteri',
+  banka: 'Banka Hesap Ekstresi',
+  stok: 'Stok Ekstresi',
+  'cek-listesi': 'Çek ve Senet Listesi',
 };
 
 /** Raporun ilk satırlarından türünü bulur. */

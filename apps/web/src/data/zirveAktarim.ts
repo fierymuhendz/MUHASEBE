@@ -53,14 +53,14 @@ import {
 } from '@muhasebe/shared';
 import type { State } from './cariStore';
 
-/** Okunan raporlar (yalnızca yüklenenler dolu). */
+/** Okunan altı Zirve raporu (aktarım için hepsi zorunlu). */
 export interface ZirveGirdi {
-  ekstre: ZirveEkstreSonuc | null;
+  ekstre: ZirveEkstreSonuc;
   liste: ZirveCariBilgi[];
-  kasa?: ZirveKasaSonuc | null;
-  banka?: ZirveBankaSonuc | null;
-  stok?: ZirveStokSonuc | null;
-  cekListesi?: ZirveCekListesiSonuc | null;
+  kasa: ZirveKasaSonuc;
+  banka: ZirveBankaSonuc;
+  stok: ZirveStokSonuc;
+  cekListesi: ZirveCekListesiSonuc;
 }
 
 /** Depoya tek seferde yazılan aktarım paketi (veri; aksiyon olarak saklanabilir). */
@@ -324,17 +324,17 @@ class Havuz {
 }
 
 /**
- * Okunan raporlardan aktarım paketini ve önizlemesini hazırlar. `liste` (cari hesap listesi) kart
- * bilgilerini tamamlar; ekstre olmadan da yalnızca kartlar ya da kasa/banka/stok aktarılabilir.
+ * Altı Zirve raporundan aktarım paketini ve önizlemesini hazırlar. `liste` (cari hesap listesi) kart
+ * bilgilerini ve ekstrede olmayan (kapanmış) carilerin adlarını verir.
  */
 export function zirvePaketiHazirla(state: State, girdi: ZirveGirdi, yil: number, secenekler: ZirveSecenekler = { kapaliSifirla: true }): ZirveOnizleme {
   const { ekstre, liste } = girdi;
   const uyarilar = [
-    ...(ekstre?.uyarilar ?? []),
-    ...(girdi.kasa?.uyarilar ?? []),
-    ...(girdi.banka?.uyarilar ?? []),
-    ...(girdi.stok?.uyarilar ?? []),
-    ...(girdi.cekListesi?.uyarilar ?? []),
+    ...ekstre.uyarilar,
+    ...girdi.kasa.uyarilar,
+    ...girdi.banka.uyarilar,
+    ...girdi.stok.uyarilar,
+    ...girdi.cekListesi.uyarilar,
   ];
   const simdi = new Date().toISOString();
   const bugun = simdi.slice(0, 10);
@@ -342,7 +342,7 @@ export function zirvePaketiHazirla(state: State, girdi: ZirveGirdi, yil: number,
   const kodaGore = new Map(state.cariler.map((c) => [c.kod, c]));
   const stokKodaGore = new Map(state.stoklar.map((s) => [s.kod, s]));
   const listeKod = new Map(liste.map((c) => [c.kod, c]));
-  const ekstreKod = new Map((ekstre?.cariler ?? []).map((c) => [c.kod, c]));
+  const ekstreKod = new Map(ekstre.cariler.map((c) => [c.kod, c]));
   const stokIdBul = (kod: string) => stokKodaGore.get(kod)?.id ?? `zs_${kodSlug(kod)}`;
 
   /* ---------------- Cari kartları ---------------- */
@@ -423,7 +423,7 @@ export function zirvePaketiHazirla(state: State, girdi: ZirveGirdi, yil: number,
   };
 
   /* ---------------- Cari ekstresi ---------------- */
-  for (const e of ekstre?.cariler ?? []) {
+  for (const e of ekstre.cariler) {
     const cariId = cariIdleri.get(e.kod)!;
     const slug = kodSlug(e.kod);
     const tekrar = new Map<string, number>();
@@ -558,11 +558,6 @@ export function zirvePaketiHazirla(state: State, girdi: ZirveGirdi, yil: number,
       tamam: Math.abs((son?.bakiye ?? 0) - bakiye) <= 10,
     });
   }
-  // Ekstre yüklenmediyse daha önce aktarılmış Zirve cari fişleri eşleşir.
-  if (!ekstre) {
-    const adlar = new Map(state.cariler.map((c) => [c.id, c.ad]));
-    for (const h of state.hareketler) if (h.islemId.startsWith('zirve_')) havuzaEkle(h, adlar.get(h.cariId) ?? '');
-  }
 
   /* ---------------- Kapanmış cariler (ekstrede olmayan) ---------------- */
   const kapali = new Map<string, { kod: string; tekrar: Map<string, number>; hareket: number; bakiye: number; sonTarih: string }>();
@@ -593,11 +588,11 @@ export function zirvePaketiHazirla(state: State, girdi: ZirveGirdi, yil: number,
     k.bakiye += x.borc - x.alacak;
     return islemId;
   };
-  /** Adı bulunan ve ekstrede olmayan cari (ekstre yoksa adı bulunan her cari). */
+  /** Adı bulunan ve ekstrede olmayan cari. */
   const kapaliCariKodu = (ad: string | undefined) => {
     const kod = adBul(ad);
     if (!kod) return undefined;
-    if (ekstre && ekstreKod.has(kod)) return undefined;
+    if (ekstreKod.has(kod)) return undefined;
     return kod;
   };
 
@@ -610,187 +605,185 @@ export function zirvePaketiHazirla(state: State, girdi: ZirveGirdi, yil: number,
   const perakende = new Map<string, { fatura: Fatura; satirlar: FaturaSatiri[]; stok: StokHareket[]; tahsilat?: number }>();
   const perakendeNo = new Map<string, string[]>();
   const birimler = new Map<string, string>();
-  for (const e of ekstre?.cariler ?? []) for (const h of e.hareketler) for (const k of h.kalemler) if (!birimler.has(k.stokKodu)) birimler.set(k.stokKodu, k.birim);
-  if (girdi.stok) {
-    // Fatura dizini: tarih|evrak|tür → faturalar (cari adı ayırır).
-    const faturaDizini = new Map<string, Fatura[]>();
-    for (const f of faturalar) {
-      const a = `${f.tarih}|${f.belgeNo}|${f.tur}`;
-      faturaDizini.set(a, [...(faturaDizini.get(a) ?? []), f]);
-    }
-    const cariAdiId = new Map(cariler.map((c) => [c.id, c.ad]));
-    /** Ekstrede bulunmayan alış/satış faturaları (kapanmış cariler): tarih|evrak|tür|kod → satırlar. */
-    const yeniFatura = new Map<string, { kod: string; tur: FaturaTuru; tarih: string; evrakNo: string; satirlar: Parameters<typeof stokSatirlari>[0]; stok: StokHareket[] }>();
+  for (const e of ekstre.cariler) for (const h of e.hareketler) for (const k of h.kalemler) if (!birimler.has(k.stokKodu)) birimler.set(k.stokKodu, k.birim);
+  // Fatura dizini: tarih|evrak|tür → faturalar (cari adı ayırır).
+  const faturaDizini = new Map<string, Fatura[]>();
+  for (const f of faturalar) {
+    const a = `${f.tarih}|${f.belgeNo}|${f.tur}`;
+    faturaDizini.set(a, [...(faturaDizini.get(a) ?? []), f]);
+  }
+  const cariAdiId = new Map(cariler.map((c) => [c.id, c.ad]));
+  /** Ekstrede bulunmayan alış/satış faturaları (kapanmış cariler): tarih|evrak|tür|kod → satırlar. */
+  const yeniFatura = new Map<string, { kod: string; tur: FaturaTuru; tarih: string; evrakNo: string; satirlar: Parameters<typeof stokSatirlari>[0]; stok: StokHareket[] }>();
 
-    for (const k of girdi.stok.kartlar) {
-      const mevcut = stokKodaGore.get(k.kod);
-      const stokId = stokIdBul(k.kod);
-      const birim = mevcut?.birim ?? birimler.get(k.kod) ?? 'Adet';
-      if (!mevcut) {
-        const sonSatis = [...k.hareketler].reverse().find((h) => h.yon === 'cikis' && /Satış/.test(h.fisTuru) && h.birimFiyat > 0);
-        const sonAlis = [...k.hareketler].reverse().find((h) => h.yon === 'giris' && /Alış|Açılış/.test(h.fisTuru) && h.birimFiyat > 0);
-        const s = stoklar.get(k.kod);
-        stoklar.set(k.kod, {
-          ...(s ?? { id: stokId, tur: 'ticari-mal', kdvOrani: 0, aktif: true, olusturma: bugun }),
-          kod: k.kod,
-          ad: k.ad.trim(),
-          birim,
-          alisFiyati: sonAlis?.birimFiyat ?? s?.alisFiyati ?? 0,
-          satisFiyati: sonSatis?.birimFiyat ?? s?.satisFiyati ?? 0,
-        } as StokKart);
+  for (const k of girdi.stok.kartlar) {
+    const mevcut = stokKodaGore.get(k.kod);
+    const stokId = stokIdBul(k.kod);
+    const birim = mevcut?.birim ?? birimler.get(k.kod) ?? 'Adet';
+    if (!mevcut) {
+      const sonSatis = [...k.hareketler].reverse().find((h) => h.yon === 'cikis' && /Satış/.test(h.fisTuru) && h.birimFiyat > 0);
+      const sonAlis = [...k.hareketler].reverse().find((h) => h.yon === 'giris' && /Alış|Açılış/.test(h.fisTuru) && h.birimFiyat > 0);
+      const s = stoklar.get(k.kod);
+      stoklar.set(k.kod, {
+        ...(s ?? { id: stokId, tur: 'ticari-mal', kdvOrani: 0, aktif: true, olusturma: bugun }),
+        kod: k.kod,
+        ad: k.ad.trim(),
+        birim,
+        alisFiyati: sonAlis?.birimFiyat ?? s?.alisFiyati ?? 0,
+        satisFiyati: sonSatis?.birimFiyat ?? s?.satisFiyati ?? 0,
+      } as StokKart);
+    }
+    let miktar = 0;
+    let sayi = 0;
+    let sonTarih = '';
+    k.hareketler.forEach((h, i) => {
+      if (!yilda(h.tarih)) {
+        yilDisi++;
+        return;
       }
-      let miktar = 0;
-      let sayi = 0;
-      let sonTarih = '';
-      k.hareketler.forEach((h, i) => {
-        if (!yilda(h.tarih)) {
-          yilDisi++;
-          return;
-        }
-        const id = `zsh_${kodSlug(k.kod)}_${i}`;
-        const tur = h.fisTuru;
-        const giris = h.yon === 'giris';
-        const hareketTuru: StokHareketTuru = /Açılış/.test(tur)
+      const id = `zsh_${kodSlug(k.kod)}_${i}`;
+      const tur = h.fisTuru;
+      const giris = h.yon === 'giris';
+      const hareketTuru: StokHareketTuru = /Açılış/.test(tur)
+        ? giris
+          ? 'devir'
+          : 'fire'
+        : /Alış|Müstahsil/.test(tur)
           ? giris
-            ? 'devir'
-            : 'fire'
-          : /Alış|Müstahsil/.test(tur)
+            ? /Müstahsil/.test(tur)
+              ? 'mustahsil'
+              : 'alis'
+            : 'alis-iade'
+          : /Satış/.test(tur)
             ? giris
-              ? /Müstahsil/.test(tur)
-                ? 'mustahsil'
-                : 'alis'
-              : 'alis-iade'
-            : /Satış/.test(tur)
-              ? giris
-                ? 'satis-iade'
-                : 'satis'
-              : giris
-                ? 'sayim-fazlasi'
-                : 'fire';
-        const satir: StokHareket = {
-          id,
-          stokId,
-          tarih: h.tarih,
-          belgeNo: h.evrakNo || '-',
-          hareketTuru,
-          miktar: h.miktar,
-          birimFiyat: h.birimFiyat,
-          tutar: h.tutar,
-          islemId: id,
-          aciklama: [tur, h.cariAdi].filter(Boolean).join(' · '),
-        };
-        miktar += giris ? h.miktar : -h.miktar;
-        sayi++;
-        sonTarih = h.tarih;
-        if (/^Perakende/.test(tur)) {
-          const iade = /İade/.test(tur);
-          const a = `${h.tarih}|${h.evrakNo}|${iade ? 'i' : 's'}`;
-          let p = perakende.get(a);
-          if (!p) {
-            const islemId = `${iade ? 'zpif' : 'zpf'}_${h.tarih}_${h.evrakNo || i}`;
-            p = {
-              fatura: {
-                id: islemId,
-                islemId,
-                tur: iade ? 'perakende-satis-iade-faturasi' : 'perakende-satis-faturasi',
-                tarih: h.tarih,
-                belgeNo: h.evrakNo || '-',
-                aciklama: `Zirve perakende ${iade ? 'iade ' : ''}faturası`,
-                satirlar: [],
-                toplam: faturaHesapla({ tur: 'perakende-satis-faturasi', satirlar: [] }),
-              },
-              satirlar: [],
-              stok: [],
-            };
-            perakende.set(a, p);
-            if (!iade) perakendeNo.set(h.evrakNo, [...(perakendeNo.get(h.evrakNo) ?? []), a]);
-          }
-          p.satirlar.push(...stokSatirlari([{ kod: k.kod, ad: k.ad, birim, stokId, h }]));
-          // Ters yönlü perakende satırı (iade gibi) eksi miktar olarak faturaya yazılır.
-          if ((iade && !giris) || (!iade && giris)) p.satirlar[p.satirlar.length - 1]!.miktar *= -1;
-          satir.islemId = p.fatura.islemId;
-          p.stok.push(satir);
-        } else if (/Faturası|Müstahsil/.test(tur)) {
-          const ft: FaturaTuru = /Müstahsil/.test(tur)
-            ? 'mustahsil-makbuzu'
-            : /Alış İade/.test(tur)
-              ? 'alis-iade-faturasi'
-              : /Satış İade/.test(tur)
-                ? 'satis-iade-faturasi'
-                : /Alış/.test(tur)
-                  ? 'alis-faturasi'
-                  : 'satis-faturasi';
-          const adaylar = faturaDizini.get(`${h.tarih}|${h.evrakNo}|${ft}`) ?? [];
-          // Aynı tarih ve numarada birden çok fatura olabilir; cari adı tutan alınır. Ad başka bir cariyi gösteriyorsa eşleşmez.
-          const adiTutan = adaylar.find((x) => adUyar(cariAdiId.get(x.cariId ?? '') ?? '', h.cariAdi));
-          const f = adiTutan ?? (adBul(h.cariAdi) ? undefined : adaylar[0]);
-          if (f) {
-            satir.islemId = f.islemId;
-            satir.cariId = f.cariId;
-            eslesme.stokFatura++;
-          } else {
-            const kod = kapaliCariKodu(h.cariAdi);
-            if (kod) {
-              const a = `${h.tarih}|${h.evrakNo}|${ft}|${kod}`;
-              let y = yeniFatura.get(a);
-              if (!y) yeniFatura.set(a, (y = { kod, tur: ft, tarih: h.tarih, evrakNo: h.evrakNo, satirlar: [], stok: [] }));
-              y.satirlar.push({ kod: k.kod, ad: k.ad, birim, stokId, h });
-              y.stok.push(satir);
-              satir.cariId = cariIdleri.get(kod);
-            } else uyarilar.push(`Stok ${k.kod} ${h.tarih} ${tur} ${h.evrakNo} (${h.cariAdi}): faturası bulunamadı; yalnızca stok hareketi olarak alındı.`);
-          }
-        }
-        stokHareketleri.push(satir);
-      });
-      // Zirve'nin son bakiyesiyle karşılaştır; fark kalırsa (rapor sırası) düzeltme satırı yazılır.
-      const zirveMiktar = k.toplam?.bakiye ?? (k.hareketler.length ? k.hareketler[k.hareketler.length - 1]!.bakiye : 0);
-      const fark = Math.round((zirveMiktar - miktar) * 1000) / 1000;
-      if (fark !== 0 && sayi) {
-        const id = `zsh_${kodSlug(k.kod)}_duzeltme`;
-        stokHareketleri.push({
-          id,
-          stokId,
-          tarih: sonTarih,
-          belgeNo: 'ZIRVE-FARK',
-          hareketTuru: fark > 0 ? 'sayim-fazlasi' : 'fire',
-          miktar: Math.abs(fark),
-          birimFiyat: 0,
-          tutar: 0,
-          islemId: id,
-          aciklama: 'Zirve bakiye farkı düzeltmesi (raporda sırası karışık satırlar)',
-        });
-        uyarilar.push(`Stok ${k.kod} ${k.ad}: Zirve bakiyesini tutturmak için ${Math.abs(fark)} ${fark > 0 ? 'giriş' : 'çıkış'} düzeltmesi yazıldı.`);
-      }
-      hesapKontrolleri.push({ tur: 'stok', kod: k.kod, ad: k.ad, hareket: sayi, zirve: zirveMiktar, aktarilan: Math.round((miktar + fark) * 1000) / 1000, tamam: fark === 0 });
-    }
-
-    // Kapanmış carilerin faturaları: stok satırlarından fatura + cari hareketi.
-    for (const y of yeniFatura.values()) {
-      const satirlar = stokSatirlari(y.satirlar);
-      const tutar = faturaHesapla({ tur: y.tur, satirlar }).cariTutar;
-      const borc = FATURA_YON[y.tur] === 'borc';
-      const islemId = kapaliHareket(y.kod, {
-        tarih: y.tarih,
-        kk: FATURA_KISA[y.tur],
-        evrakNo: y.evrakNo,
-        islemTuru: y.tur,
-        borc: borc ? tutar : 0,
-        alacak: borc ? 0 : tutar,
-        aciklama: 'Zirve stok raporundan',
-      });
-      const giris: FaturaGirisi = {
-        tur: y.tur,
-        cariId: cariIdleri.get(y.kod),
-        tarih: y.tarih,
-        belgeNo: y.evrakNo || '-',
-        odemeTipi: y.tur.includes('iade') ? undefined : 'acik-hesap',
-        aciklama: 'Zirve stok raporundan (cari ekstresinde yok)',
-        satirlar,
+              ? 'satis-iade'
+              : 'satis'
+            : giris
+              ? 'sayim-fazlasi'
+              : 'fire';
+      const satir: StokHareket = {
+        id,
+        stokId,
+        tarih: h.tarih,
+        belgeNo: h.evrakNo || '-',
+        hareketTuru,
+        miktar: h.miktar,
+        birimFiyat: h.birimFiyat,
+        tutar: h.tutar,
+        islemId: id,
+        aciklama: [tur, h.cariAdi].filter(Boolean).join(' · '),
       };
-      faturalar.push({ ...giris, id: `zf_${islemId.slice(6)}`, islemId, toplam: faturaHesapla(giris) });
-      for (const s of y.stok) s.islemId = islemId;
-      eslesme.stokFatura += y.stok.length;
+      miktar += giris ? h.miktar : -h.miktar;
+      sayi++;
+      sonTarih = h.tarih;
+      if (/^Perakende/.test(tur)) {
+        const iade = /İade/.test(tur);
+        const a = `${h.tarih}|${h.evrakNo}|${iade ? 'i' : 's'}`;
+        let p = perakende.get(a);
+        if (!p) {
+          const islemId = `${iade ? 'zpif' : 'zpf'}_${h.tarih}_${h.evrakNo || i}`;
+          p = {
+            fatura: {
+              id: islemId,
+              islemId,
+              tur: iade ? 'perakende-satis-iade-faturasi' : 'perakende-satis-faturasi',
+              tarih: h.tarih,
+              belgeNo: h.evrakNo || '-',
+              aciklama: `Zirve perakende ${iade ? 'iade ' : ''}faturası`,
+              satirlar: [],
+              toplam: faturaHesapla({ tur: 'perakende-satis-faturasi', satirlar: [] }),
+            },
+            satirlar: [],
+            stok: [],
+          };
+          perakende.set(a, p);
+          if (!iade) perakendeNo.set(h.evrakNo, [...(perakendeNo.get(h.evrakNo) ?? []), a]);
+        }
+        p.satirlar.push(...stokSatirlari([{ kod: k.kod, ad: k.ad, birim, stokId, h }]));
+        // Ters yönlü perakende satırı (iade gibi) eksi miktar olarak faturaya yazılır.
+        if ((iade && !giris) || (!iade && giris)) p.satirlar[p.satirlar.length - 1]!.miktar *= -1;
+        satir.islemId = p.fatura.islemId;
+        p.stok.push(satir);
+      } else if (/Faturası|Müstahsil/.test(tur)) {
+        const ft: FaturaTuru = /Müstahsil/.test(tur)
+          ? 'mustahsil-makbuzu'
+          : /Alış İade/.test(tur)
+            ? 'alis-iade-faturasi'
+            : /Satış İade/.test(tur)
+              ? 'satis-iade-faturasi'
+              : /Alış/.test(tur)
+                ? 'alis-faturasi'
+                : 'satis-faturasi';
+        const adaylar = faturaDizini.get(`${h.tarih}|${h.evrakNo}|${ft}`) ?? [];
+        // Aynı tarih ve numarada birden çok fatura olabilir; cari adı tutan alınır. Ad başka bir cariyi gösteriyorsa eşleşmez.
+        const adiTutan = adaylar.find((x) => adUyar(cariAdiId.get(x.cariId ?? '') ?? '', h.cariAdi));
+        const f = adiTutan ?? (adBul(h.cariAdi) ? undefined : adaylar[0]);
+        if (f) {
+          satir.islemId = f.islemId;
+          satir.cariId = f.cariId;
+          eslesme.stokFatura++;
+        } else {
+          const kod = kapaliCariKodu(h.cariAdi);
+          if (kod) {
+            const a = `${h.tarih}|${h.evrakNo}|${ft}|${kod}`;
+            let y = yeniFatura.get(a);
+            if (!y) yeniFatura.set(a, (y = { kod, tur: ft, tarih: h.tarih, evrakNo: h.evrakNo, satirlar: [], stok: [] }));
+            y.satirlar.push({ kod: k.kod, ad: k.ad, birim, stokId, h });
+            y.stok.push(satir);
+            satir.cariId = cariIdleri.get(kod);
+          } else uyarilar.push(`Stok ${k.kod} ${h.tarih} ${tur} ${h.evrakNo} (${h.cariAdi}): faturası bulunamadı; yalnızca stok hareketi olarak alındı.`);
+        }
+      }
+      stokHareketleri.push(satir);
+    });
+    // Zirve'nin son bakiyesiyle karşılaştır; fark kalırsa (rapor sırası) düzeltme satırı yazılır.
+    const zirveMiktar = k.toplam?.bakiye ?? (k.hareketler.length ? k.hareketler[k.hareketler.length - 1]!.bakiye : 0);
+    const fark = Math.round((zirveMiktar - miktar) * 1000) / 1000;
+    if (fark !== 0 && sayi) {
+      const id = `zsh_${kodSlug(k.kod)}_duzeltme`;
+      stokHareketleri.push({
+        id,
+        stokId,
+        tarih: sonTarih,
+        belgeNo: 'ZIRVE-FARK',
+        hareketTuru: fark > 0 ? 'sayim-fazlasi' : 'fire',
+        miktar: Math.abs(fark),
+        birimFiyat: 0,
+        tutar: 0,
+        islemId: id,
+        aciklama: 'Zirve bakiye farkı düzeltmesi (raporda sırası karışık satırlar)',
+      });
+      uyarilar.push(`Stok ${k.kod} ${k.ad}: Zirve bakiyesini tutturmak için ${Math.abs(fark)} ${fark > 0 ? 'giriş' : 'çıkış'} düzeltmesi yazıldı.`);
     }
+    hesapKontrolleri.push({ tur: 'stok', kod: k.kod, ad: k.ad, hareket: sayi, zirve: zirveMiktar, aktarilan: Math.round((miktar + fark) * 1000) / 1000, tamam: fark === 0 });
+  }
+
+  // Kapanmış carilerin faturaları: stok satırlarından fatura + cari hareketi.
+  for (const y of yeniFatura.values()) {
+    const satirlar = stokSatirlari(y.satirlar);
+    const tutar = faturaHesapla({ tur: y.tur, satirlar }).cariTutar;
+    const borc = FATURA_YON[y.tur] === 'borc';
+    const islemId = kapaliHareket(y.kod, {
+      tarih: y.tarih,
+      kk: FATURA_KISA[y.tur],
+      evrakNo: y.evrakNo,
+      islemTuru: y.tur,
+      borc: borc ? tutar : 0,
+      alacak: borc ? 0 : tutar,
+      aciklama: 'Zirve stok raporundan',
+    });
+    const giris: FaturaGirisi = {
+      tur: y.tur,
+      cariId: cariIdleri.get(y.kod),
+      tarih: y.tarih,
+      belgeNo: y.evrakNo || '-',
+      odemeTipi: y.tur.includes('iade') ? undefined : 'acik-hesap',
+      aciklama: 'Zirve stok raporundan (cari ekstresinde yok)',
+      satirlar,
+    };
+    faturalar.push({ ...giris, id: `zf_${islemId.slice(6)}`, islemId, toplam: faturaHesapla(giris) });
+    for (const s of y.stok) s.islemId = islemId;
+    eslesme.stokFatura += y.stok.length;
   }
 
   /* ---------------- Banka hesapları ---------------- */
@@ -800,131 +793,127 @@ export function zirvePaketiHazirla(state: State, girdi: ZirveGirdi, yil: number,
   const transferHavuzu = new Map<string, BankaHareket[]>();
   /** Çek ödemeleri: banka satırı + kendi çekimizin portföy no'su. */
   const bankaCekOdemeleri: { satir: BankaHareket; portfoyNo: string; cekNo: string }[] = [];
-  if (girdi.banka) {
-    const bankaKoda = new Map(state.bankaHesaplari.map((b) => [b.kod, b]));
-    const virmanlar: BankaHareket[] = [];
-    girdi.banka.hesaplar.forEach((z, hi) => {
-      const mevcut = bankaKoda.get(z.kod);
-      const hesapId = mevcut?.id ?? `zb_${kodSlug(z.kod)}`;
-      bankaHesaplari.push({
-        ...(mevcut ?? {
-          id: hesapId,
-          paraBirimi: 'TRY',
-          varsayilan: !state.bankaHesaplari.length && hi === 0,
-          aktif: true,
-          olusturma: bugun,
-        }),
-        kod: z.kod,
-        banka: z.ad,
-        sube: z.sube ?? mevcut?.sube,
-        hesapNo: z.hesapNo ?? mevcut?.hesapNo,
-        ad: mevcut?.ad ?? [z.ad, z.sube, z.hesapNo].filter(Boolean).join(' · '),
-      } as BankaHesabi);
-      const tekrar = new Map<string, number>();
-      let bakiye = 0;
-      let sayi = 0;
-      for (const h of z.hareketler) {
-        if (!yilda(h.tarih)) {
-          yilDisi++;
-          continue;
-        }
-        const anahtar = `${h.tarih}_${h.evrakNo || '0'}`;
-        const n = (tekrar.get(anahtar) ?? 0) + 1;
-        tekrar.set(anahtar, n);
-        const id = `zbh_${kodSlug(z.kod)}_${anahtar}_${n}`;
-        const giris = h.giris > 0;
-        const tutar = h.giris || h.cikis;
-        const satir: BankaHareket = {
-          id,
-          bankaHesapId: hesapId,
-          tarih: h.tarih,
-          belgeNo: h.evrakNo || '-',
-          islemTuru: giris ? 'diger-giris' : 'diger-cikis',
-          aciklama: [h.fisTuru, h.aciklama].filter(Boolean).join(' · '),
-          giris: h.giris,
-          cikis: h.cikis,
-          islemId: id,
-        };
-        bakiye += h.giris - h.cikis;
-        sayi++;
-        const tur = h.fisTuru;
-        if (tur === 'Açılış Fişi' && giris) satir.islemTuru = 'devir';
-        else if (tur === 'Gelen Havale' || tur === 'Gönderilen Havale') {
-          const anahtar2 = `${h.tarih}|${tutar}|${giris ? 'giris' : 'cikis'}`;
-          const k = bankaHavuzu.al(anahtar2, h.ad, true) ?? bankaHavuzu.al(anahtar2, h.ad, false);
-          satir.islemTuru = giris ? 'gelen-havale' : 'giden-havale';
-          if (k) {
-            satir.cariId = k.cariId;
-            satir.islemId = k.islemId;
+  const bankaKoda = new Map(state.bankaHesaplari.map((b) => [b.kod, b]));
+  const virmanlar: BankaHareket[] = [];
+  girdi.banka.hesaplar.forEach((z, hi) => {
+    const mevcut = bankaKoda.get(z.kod);
+    const hesapId = mevcut?.id ?? `zb_${kodSlug(z.kod)}`;
+    bankaHesaplari.push({
+      ...(mevcut ?? {
+        id: hesapId,
+        paraBirimi: 'TRY',
+        varsayilan: !state.bankaHesaplari.length && hi === 0,
+        aktif: true,
+        olusturma: bugun,
+      }),
+      kod: z.kod,
+      banka: z.ad,
+      sube: z.sube ?? mevcut?.sube,
+      hesapNo: z.hesapNo ?? mevcut?.hesapNo,
+      ad: mevcut?.ad ?? [z.ad, z.sube, z.hesapNo].filter(Boolean).join(' · '),
+    } as BankaHesabi);
+    const tekrar = new Map<string, number>();
+    let bakiye = 0;
+    let sayi = 0;
+    for (const h of z.hareketler) {
+      if (!yilda(h.tarih)) {
+        yilDisi++;
+        continue;
+      }
+      const anahtar = `${h.tarih}_${h.evrakNo || '0'}`;
+      const n = (tekrar.get(anahtar) ?? 0) + 1;
+      tekrar.set(anahtar, n);
+      const id = `zbh_${kodSlug(z.kod)}_${anahtar}_${n}`;
+      const giris = h.giris > 0;
+      const tutar = h.giris || h.cikis;
+      const satir: BankaHareket = {
+        id,
+        bankaHesapId: hesapId,
+        tarih: h.tarih,
+        belgeNo: h.evrakNo || '-',
+        islemTuru: giris ? 'diger-giris' : 'diger-cikis',
+        aciklama: [h.fisTuru, h.aciklama].filter(Boolean).join(' · '),
+        giris: h.giris,
+        cikis: h.cikis,
+        islemId: id,
+      };
+      bakiye += h.giris - h.cikis;
+      sayi++;
+      const tur = h.fisTuru;
+      if (tur === 'Açılış Fişi' && giris) satir.islemTuru = 'devir';
+      else if (tur === 'Gelen Havale' || tur === 'Gönderilen Havale') {
+        const anahtar2 = `${h.tarih}|${tutar}|${giris ? 'giris' : 'cikis'}`;
+        const k = bankaHavuzu.al(anahtar2, h.ad, true) ?? bankaHavuzu.al(anahtar2, h.ad, false);
+        satir.islemTuru = giris ? 'gelen-havale' : 'giden-havale';
+        if (k) {
+          satir.cariId = k.cariId;
+          satir.islemId = k.islemId;
+          eslesme.bankaCari++;
+        } else {
+          const kod = kapaliCariKodu(h.ad);
+          if (kod) {
+            satir.cariId = cariIdleri.get(kod);
+            satir.islemId = kapaliHareket(kod, {
+              tarih: h.tarih,
+              kk: giris ? 'GH' : 'GNH',
+              evrakNo: h.evrakNo,
+              islemTuru: giris ? 'tahsilat' : 'odeme',
+              borc: giris ? 0 : tutar,
+              alacak: giris ? tutar : 0,
+              aciklama: [tur, h.not].filter(Boolean).join(' · '),
+            });
             eslesme.bankaCari++;
           } else {
-            const kod = kapaliCariKodu(h.ad);
-            if (kod) {
-              satir.cariId = cariIdleri.get(kod);
-              satir.islemId = kapaliHareket(kod, {
-                tarih: h.tarih,
-                kk: giris ? 'GH' : 'GNH',
-                evrakNo: h.evrakNo,
-                islemTuru: giris ? 'tahsilat' : 'odeme',
-                borc: giris ? 0 : tutar,
-                alacak: giris ? tutar : 0,
-                aciklama: [tur, h.not].filter(Boolean).join(' · '),
-              });
-              eslesme.bankaCari++;
-            } else {
-              satir.islemTuru = giris ? 'diger-giris' : 'diger-cikis';
-              uyarilar.push(`Banka ${z.kod} ${h.tarih} ${tur} ${h.evrakNo}: "${h.ad}" carisi bulunamadı; diğer ${giris ? 'giriş' : 'çıkış'} olarak alındı.`);
-            }
+            satir.islemTuru = giris ? 'diger-giris' : 'diger-cikis';
+            uyarilar.push(`Banka ${z.kod} ${h.tarih} ${tur} ${h.evrakNo}: "${h.ad}" carisi bulunamadı; diğer ${giris ? 'giriş' : 'çıkış'} olarak alındı.`);
           }
-        } else if (tur === 'Bankaya Yatırılan' || tur === 'Bankadan Çekilen') {
-          // Kasa satırıyla eşleşirse para yatırma/çekme olur (kasa bölümünde).
-          const a = `${h.tarih}|${tutar}|${giris ? 'cikis' : 'giris'}`;
-          transferHavuzu.set(a, [...(transferHavuzu.get(a) ?? []), satir]);
-        } else if (tur === 'Banka Virman Fişi') virmanlar.push(satir);
-        else if (tur === 'Çek Ödemesi' && !giris) {
-          const c = /(\d+)\s*-\s*Çek No\s*:\s*(\S*)/.exec(h.not);
-          if (c) bankaCekOdemeleri.push({ satir, portfoyNo: c[1]!, cekNo: c[2]!.replace(/[()]/g, '') });
-        } else if (tur === 'Banka Gider Fişi' && !giris) {
-          satir.islemTuru = 'masraf';
-          satir.masrafTuru = 'diger';
         }
-        bankaHareketleri.push(satir);
+      } else if (tur === 'Bankaya Yatırılan' || tur === 'Bankadan Çekilen') {
+        // Kasa satırıyla eşleşirse para yatırma/çekme olur (kasa bölümünde).
+        const a = `${h.tarih}|${tutar}|${giris ? 'cikis' : 'giris'}`;
+        transferHavuzu.set(a, [...(transferHavuzu.get(a) ?? []), satir]);
+      } else if (tur === 'Banka Virman Fişi') virmanlar.push(satir);
+      else if (tur === 'Çek Ödemesi' && !giris) {
+        const c = /(\d+)\s*-\s*Çek No\s*:\s*(\S*)/.exec(h.not);
+        if (c) bankaCekOdemeleri.push({ satir, portfoyNo: c[1]!, cekNo: c[2]!.replace(/[()]/g, '') });
+      } else if (tur === 'Banka Gider Fişi' && !giris) {
+        satir.islemTuru = 'masraf';
+        satir.masrafTuru = 'diger';
       }
-      const son = z.hareketler[z.hareketler.length - 1];
-      hesapKontrolleri.push({ tur: 'banka', kod: z.kod, ad: z.ad, hareket: sayi, zirve: son?.bakiye ?? 0, aktarilan: bakiye, tamam: bakiye === (son?.bakiye ?? 0) });
-    });
-    // Virman: aynı gün, aynı tutar, ters yön, farklı hesap.
-    const acik = new Map<string, BankaHareket[]>();
-    for (const v of virmanlar) {
-      const tutar = v.giris || v.cikis;
-      const karsiAnahtar = `${v.tarih}|${tutar}|${v.giris ? 'cikis' : 'giris'}`;
-      const l = acik.get(karsiAnahtar) ?? [];
-      const i = l.findIndex((x) => x.bankaHesapId !== v.bankaHesapId);
-      if (i >= 0) {
-        const k = l.splice(i, 1)[0]!;
-        const islemId = `zvr_${k.id.slice(4)}`;
-        for (const [a, b] of [
-          [v, k],
-          [k, v],
-        ] as const) {
-          a.islemTuru = a.giris ? 'virman-gelen' : 'virman-giden';
-          a.karsiBankaHesapId = b.bankaHesapId;
-          a.islemId = islemId;
-        }
-        eslesme.virman++;
-      } else {
-        const a = `${v.tarih}|${tutar}|${v.giris ? 'giris' : 'cikis'}`;
-        acik.set(a, [...(acik.get(a) ?? []), v]);
-      }
+      bankaHareketleri.push(satir);
     }
-    const eslesmeyen = [...acik.values()].flat().length;
-    if (eslesmeyen) uyarilar.push(`${eslesmeyen} banka virmanının karşı hesabı raporda yok; diğer giriş/çıkış olarak alındı.`);
+    const son = z.hareketler[z.hareketler.length - 1];
+    hesapKontrolleri.push({ tur: 'banka', kod: z.kod, ad: z.ad, hareket: sayi, zirve: son?.bakiye ?? 0, aktarilan: bakiye, tamam: bakiye === (son?.bakiye ?? 0) });
+  });
+  // Virman: aynı gün, aynı tutar, ters yön, farklı hesap.
+  const acik = new Map<string, BankaHareket[]>();
+  for (const v of virmanlar) {
+    const tutar = v.giris || v.cikis;
+    const karsiAnahtar = `${v.tarih}|${tutar}|${v.giris ? 'cikis' : 'giris'}`;
+    const l = acik.get(karsiAnahtar) ?? [];
+    const i = l.findIndex((x) => x.bankaHesapId !== v.bankaHesapId);
+    if (i >= 0) {
+      const k = l.splice(i, 1)[0]!;
+      const islemId = `zvr_${k.id.slice(4)}`;
+      for (const [a, b] of [
+        [v, k],
+        [k, v],
+      ] as const) {
+        a.islemTuru = a.giris ? 'virman-gelen' : 'virman-giden';
+        a.karsiBankaHesapId = b.bankaHesapId;
+        a.islemId = islemId;
+      }
+      eslesme.virman++;
+    } else {
+      const a = `${v.tarih}|${tutar}|${v.giris ? 'giris' : 'cikis'}`;
+      acik.set(a, [...(acik.get(a) ?? []), v]);
+    }
   }
+  const eslesmeyen = [...acik.values()].flat().length;
+  if (eslesmeyen) uyarilar.push(`${eslesmeyen} banka virmanının karşı hesabı raporda yok; diğer giriş/çıkış olarak alındı.`);
 
   /* ---------------- Çekler ---------------- */
   const cekler = new Map<string, Cek>();
-  // Ekstre ve çek listesi yoksa daha önce aktarılmış Zirve çekleri üzerinde çalışılır (tahsil/ödeme durumu).
-  if (!ekstre && !girdi.cekListesi) for (const c of state.cekler) if (c.id.startsWith('zcek_')) cekler.set(c.id, { ...c });
   const cariIdAdla = (ad: string) => {
     const kod = adBul(ad);
     return kod ? cariIdleri.get(kod) : undefined;
@@ -933,7 +922,7 @@ export function zirvePaketiHazirla(state: State, girdi: ZirveGirdi, yil: number,
   const DURUM_SIRA: CekDurum[] = ['portfoy', 'verildi', 'ciro', 'tahsil', 'iade', 'odendi'];
   // Çek listesi (kendi çeklerimiz ve varsa müşteri çekleri): aynı çek birden çok satırla gelebilir, en son durum alınır.
   const listeCekleri = new Map<string, Cek>();
-  for (const c of girdi.cekListesi?.cekler ?? []) {
+  for (const c of girdi.cekListesi.cekler) {
     const kendi = /^Çekimiz|^Senedimiz/i.test(c.tur);
     const id = `zcek_${kendi ? 'k' : 'm'}_${c.portfoyNo}`;
     const durum = DURUM[c.durum] ?? (kendi ? 'verildi' : 'portfoy');
@@ -1031,155 +1020,149 @@ export function zirvePaketiHazirla(state: State, girdi: ZirveGirdi, yil: number,
   /* ---------------- Kasa ---------------- */
   const kasalar: Kasa[] = [];
   const kasaHareketleri: KasaHareket[] = [];
-  if (girdi.kasa) {
-    const kasaKoda = new Map(state.kasalar.map((k) => [k.kod, k]));
-    girdi.kasa.kasalar.forEach((z, ki) => {
-      const mevcut = kasaKoda.get(z.kod);
-      const kasaId = mevcut?.id ?? `zk_${kodSlug(z.kod)}`;
-      kasalar.push({
-        ...(mevcut ?? { id: kasaId, paraBirimi: 'TRY', varsayilan: !state.kasalar.length && ki === 0, aktif: true, olusturma: bugun }),
-        kod: z.kod,
-        ad: mevcut?.ad ?? z.ad,
-      } as Kasa);
-      // Kalemler önce türüne göre ayrılır; cari eşleştirmesi iki geçişte (adı tutan, sonra yalnızca tarih + tutar).
-      const satirlar = z.kalemler
-        .filter((k) => {
-          if (yilda(k.tarih)) return true;
-          yilDisi++;
-          return false;
-        })
-        .map((k) => {
-          const id = `zkh_${kodSlug(z.kod)}_${k.tarih}_${k.sira}`;
-          const giris = k.yon === 'giris';
-          const satir: KasaHareket = {
-            id,
-            kasaId,
-            tarih: k.tarih,
-            belgeNo: '-',
-            islemTuru: giris ? 'diger-giris' : 'diger-cikis',
-            aciklama: k.metin,
-            giris: giris ? k.tutar : 0,
-            cikis: giris ? 0 : k.tutar,
-            islemId: id,
-          };
-          return { k, satir, cozum: zirveKasaKalemCoz(k.metin), bitti: false };
-        });
-      const anahtar = (x: (typeof satirlar)[number]) => `${x.k.tarih}|${x.k.tutar}|${x.k.yon}`;
-      const bagla = (x: (typeof satirlar)[number], tur: KasaIslemTuru, ek: Partial<KasaHareket>) => {
-        Object.assign(x.satir, { islemTuru: tur, ...ek });
-        x.bitti = true;
-      };
-      for (const x of satirlar) {
-        const { cozum, k } = x;
-        if (cozum.devir && k.yon === 'giris') bagla(x, 'devir', { aciklama: '2025 yılından devir' });
-        else if (cozum.perakendeEvrakNo && k.yon === 'giris') {
-          const adaylar = perakendeNo.get(cozum.perakendeEvrakNo) ?? [];
-          const a = adaylar.find((y) => y.startsWith(k.tarih)) ?? adaylar[0];
-          let p = a ? perakende.get(a) : undefined;
-          if (!p) {
-            // Stok raporu yoksa fatura kasa tutarıyla tek satır olarak açılır.
-            const islemId = `zpf_${k.tarih}_${cozum.perakendeEvrakNo}`;
-            p = {
-              fatura: {
-                id: islemId,
-                islemId,
-                tur: 'perakende-satis-faturasi',
-                tarih: k.tarih,
-                belgeNo: cozum.perakendeEvrakNo,
-                aciklama: 'Zirve perakende faturası',
-                satirlar: [],
-                toplam: faturaHesapla({ tur: 'perakende-satis-faturasi', satirlar: [] }),
-              },
+  const kasaKoda = new Map(state.kasalar.map((k) => [k.kod, k]));
+  girdi.kasa.kasalar.forEach((z, ki) => {
+    const mevcut = kasaKoda.get(z.kod);
+    const kasaId = mevcut?.id ?? `zk_${kodSlug(z.kod)}`;
+    kasalar.push({
+      ...(mevcut ?? { id: kasaId, paraBirimi: 'TRY', varsayilan: !state.kasalar.length && ki === 0, aktif: true, olusturma: bugun }),
+      kod: z.kod,
+      ad: mevcut?.ad ?? z.ad,
+    } as Kasa);
+    // Kalemler önce türüne göre ayrılır; cari eşleştirmesi iki geçişte (adı tutan, sonra yalnızca tarih + tutar).
+    const satirlar = z.kalemler
+      .filter((k) => {
+        if (yilda(k.tarih)) return true;
+        yilDisi++;
+        return false;
+      })
+      .map((k) => {
+        const id = `zkh_${kodSlug(z.kod)}_${k.tarih}_${k.sira}`;
+        const giris = k.yon === 'giris';
+        const satir: KasaHareket = {
+          id,
+          kasaId,
+          tarih: k.tarih,
+          belgeNo: '-',
+          islemTuru: giris ? 'diger-giris' : 'diger-cikis',
+          aciklama: k.metin,
+          giris: giris ? k.tutar : 0,
+          cikis: giris ? 0 : k.tutar,
+          islemId: id,
+        };
+        return { k, satir, cozum: zirveKasaKalemCoz(k.metin), bitti: false };
+      });
+    const anahtar = (x: (typeof satirlar)[number]) => `${x.k.tarih}|${x.k.tutar}|${x.k.yon}`;
+    const bagla = (x: (typeof satirlar)[number], tur: KasaIslemTuru, ek: Partial<KasaHareket>) => {
+      Object.assign(x.satir, { islemTuru: tur, ...ek });
+      x.bitti = true;
+    };
+    for (const x of satirlar) {
+      const { cozum, k } = x;
+      if (cozum.devir && k.yon === 'giris') bagla(x, 'devir', { aciklama: '2025 yılından devir' });
+      else if (cozum.perakendeEvrakNo && k.yon === 'giris') {
+        const adaylar = perakendeNo.get(cozum.perakendeEvrakNo) ?? [];
+        const a = adaylar.find((y) => y.startsWith(k.tarih)) ?? adaylar[0];
+        let p = a ? perakende.get(a) : undefined;
+        if (!p) {
+          // Stok raporu yoksa fatura kasa tutarıyla tek satır olarak açılır.
+          const islemId = `zpf_${k.tarih}_${cozum.perakendeEvrakNo}`;
+          p = {
+            fatura: {
+              id: islemId,
+              islemId,
+              tur: 'perakende-satis-faturasi',
+              tarih: k.tarih,
+              belgeNo: cozum.perakendeEvrakNo,
+              aciklama: 'Zirve perakende faturası',
               satirlar: [],
-              stok: [],
-            };
-            perakende.set(`${k.tarih}|${cozum.perakendeEvrakNo}|s`, p);
-            if (girdi.stok) uyarilar.push(`Kasa ${k.tarih}: ${cozum.perakendeEvrakNo} nolu perakende fatura stok raporunda yok; kasa tutarıyla açıldı.`);
-          }
-          if (p.fatura.kasaId) uyarilar.push(`Kasa ${k.tarih}: ${cozum.perakendeEvrakNo} nolu perakende faturanın ikinci tahsilatı.`);
-          p.fatura.kasaId = kasaId;
-          p.fatura.odemeTipi = 'pesin';
-          p.tahsilat = (p.tahsilat ?? 0) + k.tutar;
-          bagla(x, 'perakende-satis', { faturaId: p.fatura.id, islemId: p.fatura.islemId, belgeNo: p.fatura.belgeNo });
-          eslesme.perakende++;
-        } else if (cozum.cek) {
-          const giris = k.yon === 'giris';
-          const id = `zcek_${giris ? 'm' : 'k'}_${cozum.cek.portfoyNo}`;
-          let c = cekler.get(id);
-          if (!c || c.tutar !== k.tutar || (giris && c.durum !== 'portfoy'))
-            c = [...cekler.values()].find((y) => y.kendiCekimiz === !giris && y.tutar === k.tutar && y.durum === (giris ? 'portfoy' : 'verildi'));
-          if (c) {
-            c.durum = giris ? 'tahsil' : 'odendi';
-            if (cozum.cek.cekNo && (c.cekNo === cozum.cek.portfoyNo || !c.cekNo)) c.cekNo = cozum.cek.cekNo;
-            bagla(x, giris ? 'cek-tahsilat' : 'cek-odeme', { cekId: c.id });
-            eslesme.cek++;
-          } else uyarilar.push(`Kasa ${k.tarih}: portföy ${cozum.cek.portfoyNo} çeki (${k.tutar / 100}) çek kayıtlarıyla eşleşmedi; diğer ${giris ? 'giriş' : 'çıkış'} olarak alındı.`);
+              toplam: faturaHesapla({ tur: 'perakende-satis-faturasi', satirlar: [] }),
+            },
+            satirlar: [],
+            stok: [],
+          };
+          perakende.set(`${k.tarih}|${cozum.perakendeEvrakNo}|s`, p);
+          uyarilar.push(`Kasa ${k.tarih}: ${cozum.perakendeEvrakNo} nolu perakende fatura stok raporunda yok; kasa tutarıyla açıldı.`);
         }
+        if (p.fatura.kasaId) uyarilar.push(`Kasa ${k.tarih}: ${cozum.perakendeEvrakNo} nolu perakende faturanın ikinci tahsilatı.`);
+        p.fatura.kasaId = kasaId;
+        p.fatura.odemeTipi = 'pesin';
+        p.tahsilat = (p.tahsilat ?? 0) + k.tutar;
+        bagla(x, 'perakende-satis', { faturaId: p.fatura.id, islemId: p.fatura.islemId, belgeNo: p.fatura.belgeNo });
+        eslesme.perakende++;
+      } else if (cozum.cek) {
+        const giris = k.yon === 'giris';
+        const id = `zcek_${giris ? 'm' : 'k'}_${cozum.cek.portfoyNo}`;
+        let c = cekler.get(id);
+        if (!c || c.tutar !== k.tutar || (giris && c.durum !== 'portfoy'))
+          c = [...cekler.values()].find((y) => y.kendiCekimiz === !giris && y.tutar === k.tutar && y.durum === (giris ? 'portfoy' : 'verildi'));
+        if (c) {
+          c.durum = giris ? 'tahsil' : 'odendi';
+          if (cozum.cek.cekNo && (c.cekNo === cozum.cek.portfoyNo || !c.cekNo)) c.cekNo = cozum.cek.cekNo;
+          bagla(x, giris ? 'cek-tahsilat' : 'cek-odeme', { cekId: c.id });
+          eslesme.cek++;
+        } else uyarilar.push(`Kasa ${k.tarih}: portföy ${cozum.cek.portfoyNo} çeki (${k.tutar / 100}) çek kayıtlarıyla eşleşmedi; diğer ${giris ? 'giriş' : 'çıkış'} olarak alındı.`);
       }
-      // 1. geçiş: adı tutan cari fişi.
-      for (const x of satirlar) {
-        if (x.bitti) continue;
-        const h = kasaHavuzu.al(anahtar(x), x.cozum.ad ?? x.cozum.aciklama, true);
-        if (h) {
-          bagla(x, x.k.yon === 'giris' ? 'cari-tahsilat' : 'cari-odeme', { cariId: h.cariId, islemId: h.islemId });
-          eslesme.kasaCari++;
-        }
-      }
-      // 2. geçiş: kasa ↔ banka transferi.
-      for (const x of satirlar) {
-        if (x.bitti) continue;
-        const l = transferHavuzu.get(anahtar(x));
-        const b = l?.shift();
-        if (!b) continue;
-        const islemId = `ztr_${x.satir.id.slice(4)}`;
-        const yatirma = x.k.yon === 'cikis';
-        bagla(x, yatirma ? 'bankaya-yatirilan' : 'bankadan-cekilen', { bankaHesapId: b.bankaHesapId, islemId });
-        Object.assign(b, { islemTuru: (yatirma ? 'para-yatirma' : 'para-cekme') as BankaIslemTuru, kasaId, islemId });
-        eslesme.transfer++;
-      }
-      // 3. geçiş: tarih + tutar tutan cari fişi.
-      for (const x of satirlar) {
-        if (x.bitti) continue;
-        const h = kasaHavuzu.al(anahtar(x), undefined, false);
-        if (h) {
-          bagla(x, x.k.yon === 'giris' ? 'cari-tahsilat' : 'cari-odeme', { cariId: h.cariId, islemId: h.islemId });
-          eslesme.kasaCari++;
-        }
-      }
-      // 4. geçiş: ekstrede olmayan (kapanmış) cari, adı Cari Hesap Listesi'nden.
-      for (const x of satirlar) {
-        if (x.bitti) continue;
-        const kod = kapaliCariKodu(x.cozum.ad) ?? kapaliCariKodu(x.cozum.aciklama);
-        if (!kod) continue;
-        const giris = x.k.yon === 'giris';
-        const islemId = kapaliHareket(kod, {
-          tarih: x.k.tarih,
-          kk: giris ? 'TF' : 'OF',
-          evrakNo: `K${x.k.sira}`,
-          islemTuru: giris ? 'tahsilat' : 'odeme',
-          borc: giris ? 0 : x.k.tutar,
-          alacak: giris ? x.k.tutar : 0,
-          aciklama: `Kasa · ${x.k.metin}`,
-        });
-        bagla(x, giris ? 'cari-tahsilat' : 'cari-odeme', { cariId: cariIdleri.get(kod), islemId });
+    }
+    // 1. geçiş: adı tutan cari fişi.
+    for (const x of satirlar) {
+      if (x.bitti) continue;
+      const h = kasaHavuzu.al(anahtar(x), x.cozum.ad ?? x.cozum.aciklama, true);
+      if (h) {
+        bagla(x, x.k.yon === 'giris' ? 'cari-tahsilat' : 'cari-odeme', { cariId: h.cariId, islemId: h.islemId });
         eslesme.kasaCari++;
       }
-      let bakiye = 0;
-      for (const x of satirlar) {
-        if (!x.bitti) eslesme.diger++;
-        bakiye += x.satir.giris - x.satir.cikis;
-        kasaHareketleri.push(x.satir);
+    }
+    // 2. geçiş: kasa ↔ banka transferi.
+    for (const x of satirlar) {
+      if (x.bitti) continue;
+      const l = transferHavuzu.get(anahtar(x));
+      const b = l?.shift();
+      if (!b) continue;
+      const islemId = `ztr_${x.satir.id.slice(4)}`;
+      const yatirma = x.k.yon === 'cikis';
+      bagla(x, yatirma ? 'bankaya-yatirilan' : 'bankadan-cekilen', { bankaHesapId: b.bankaHesapId, islemId });
+      Object.assign(b, { islemTuru: (yatirma ? 'para-yatirma' : 'para-cekme') as BankaIslemTuru, kasaId, islemId });
+      eslesme.transfer++;
+    }
+    // 3. geçiş: tarih + tutar tutan cari fişi.
+    for (const x of satirlar) {
+      if (x.bitti) continue;
+      const h = kasaHavuzu.al(anahtar(x), undefined, false);
+      if (h) {
+        bagla(x, x.k.yon === 'giris' ? 'cari-tahsilat' : 'cari-odeme', { cariId: h.cariId, islemId: h.islemId });
+        eslesme.kasaCari++;
       }
-      const sonGun = z.gunler[z.gunler.length - 1];
-      hesapKontrolleri.push({ tur: 'kasa', kod: z.kod, ad: z.ad, hareket: satirlar.length, zirve: sonGun?.sonraki ?? 0, aktarilan: bakiye, tamam: bakiye === (sonGun?.sonraki ?? 0) });
-    });
-    const kalan = kasaHavuzu.kalan;
-    if (kalan && ekstre) uyarilar.push(`${kalan} cari tahsilat/ödeme fişinin kasada karşılığı bulunamadı (yalnızca cariye yazıldı).`);
-  }
-  if (girdi.banka) {
-    const kalan = bankaHavuzu.kalan;
-    if (kalan && ekstre) uyarilar.push(`${kalan} cari havalesinin bankada karşılığı bulunamadı (yalnızca cariye yazıldı).`);
-  }
+    }
+    // 4. geçiş: ekstrede olmayan (kapanmış) cari, adı Cari Hesap Listesi'nden.
+    for (const x of satirlar) {
+      if (x.bitti) continue;
+      const kod = kapaliCariKodu(x.cozum.ad) ?? kapaliCariKodu(x.cozum.aciklama);
+      if (!kod) continue;
+      const giris = x.k.yon === 'giris';
+      const islemId = kapaliHareket(kod, {
+        tarih: x.k.tarih,
+        kk: giris ? 'TF' : 'OF',
+        evrakNo: `K${x.k.sira}`,
+        islemTuru: giris ? 'tahsilat' : 'odeme',
+        borc: giris ? 0 : x.k.tutar,
+        alacak: giris ? x.k.tutar : 0,
+        aciklama: `Kasa · ${x.k.metin}`,
+      });
+      bagla(x, giris ? 'cari-tahsilat' : 'cari-odeme', { cariId: cariIdleri.get(kod), islemId });
+      eslesme.kasaCari++;
+    }
+    let bakiye = 0;
+    for (const x of satirlar) {
+      if (!x.bitti) eslesme.diger++;
+      bakiye += x.satir.giris - x.satir.cikis;
+      kasaHareketleri.push(x.satir);
+    }
+    const sonGun = z.gunler[z.gunler.length - 1];
+    hesapKontrolleri.push({ tur: 'kasa', kod: z.kod, ad: z.ad, hareket: satirlar.length, zirve: sonGun?.sonraki ?? 0, aktarilan: bakiye, tamam: bakiye === (sonGun?.sonraki ?? 0) });
+  });
+  if (kasaHavuzu.kalan) uyarilar.push(`${kasaHavuzu.kalan} cari tahsilat/ödeme fişinin kasada karşılığı bulunamadı (yalnızca cariye yazıldı).`);
+  if (bankaHavuzu.kalan) uyarilar.push(`${bankaHavuzu.kalan} cari havalesinin bankada karşılığı bulunamadı (yalnızca cariye yazıldı).`);
   for (const b of bankaHareketleri) if (b.islemTuru === 'diger-giris' || b.islemTuru === 'diger-cikis') eslesme.diger++;
 
   /* ---------------- Perakende faturaları tamamla ---------------- */
@@ -1207,8 +1190,8 @@ export function zirvePaketiHazirla(state: State, girdi: ZirveGirdi, yil: number,
     bakiye: k.bakiye,
     duzeltildi: false,
   }));
-  // Ekstre yüklendiyse ekstrede olmayan cari Zirve'de sıfır bakiyelidir: istenirse fark dekontla kapatılır.
-  if (ekstre && secenekler.kapaliSifirla)
+  // Ekstrede olmayan cari Zirve'de sıfır bakiyelidir: istenirse fark dekontla kapatılır.
+  if (secenekler.kapaliSifirla)
     for (const c of kapaliCariler) {
       const k = kapali.get(c.kod)!;
       if (!c.bakiye) continue;
@@ -1225,12 +1208,12 @@ export function zirvePaketiHazirla(state: State, girdi: ZirveGirdi, yil: number,
       c.duzeltildi = true;
     }
   const kodlar = [...kodlarSet];
-  const yenile = { kasa: !!girdi.kasa, banka: !!girdi.banka, stok: !!girdi.stok, cek: !!ekstre || !!girdi.cekListesi };
+  const yenile = { kasa: true, banka: true, stok: true, cek: true };
   const yenilenecek =
     state.hareketler.filter((h) => kodlarSet.has(zirveKodu(h.islemId) ?? '')).length +
-    (yenile.kasa ? state.kasaHareketleri.filter((h) => h.id.startsWith('zkh_')).length : 0) +
-    (yenile.banka ? state.bankaHareketleri.filter((h) => h.id.startsWith('zbh_')).length : 0) +
-    (yenile.stok ? state.stokHareketleri.filter((h) => h.id.startsWith('zsh_')).length : 0);
+    state.kasaHareketleri.filter((h) => h.id.startsWith('zkh_')).length +
+    state.bankaHareketleri.filter((h) => h.id.startsWith('zbh_')).length +
+    state.stokHareketleri.filter((h) => h.id.startsWith('zsh_')).length;
   if (yilDisi) uyarilar.push(`${yilDisi} hareket ${yil} dışında olduğu için aktarılmadı (o yılı seçip tekrar aktarın).`);
 
   return {
