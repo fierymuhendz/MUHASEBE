@@ -53,9 +53,11 @@ export function useKisayollar(eslestir: (k: Kisayol, e: KeyboardEvent) => (() =>
     function onKey(e: KeyboardEvent) {
       if (e.defaultPrevented || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
       if (yaziAlaniMi(e.target) || katmanAcik()) return;
-      const tus = e.key === '?' ? '?' : tusHarfi(e);
+      const tus = tusHarfi(e);
       if (tus.length !== 1) return;
-      const calistir = ref.current({ tus, shift: tus === '?' ? undefined : e.shiftKey || undefined }, e);
+      // Simge ve rakamlarda (?, /, 1) Shift klavye düzenine göre değişir (TR Q'da '/' = Shift+7); yok sayılır.
+      const harf = /\p{L}/u.test(tus);
+      const calistir = ref.current({ tus, shift: harf ? e.shiftKey || undefined : undefined }, e);
       if (!calistir) return;
       e.preventDefault();
       calistir();

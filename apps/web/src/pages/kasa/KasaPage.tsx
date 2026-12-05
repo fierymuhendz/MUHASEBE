@@ -1,9 +1,12 @@
-import { useCallback, useEffect, useMemo, useState, type ComponentType, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { KASA_ISLEM_ETIKET, KASA_ISLEM_YON, formatMoney, kasaYuruyenBakiye, type KasaHareket, type KasaIslemTuru } from '@muhasebe/shared';
 import { PageHeader } from '@/components/PageHeader';
 import { Button, formatTarih, inputClass } from '@/components/form';
 import { AcilisFisiModal } from '@/components/AcilisFisiModal';
+import { Kbd } from '@/components/Kbd';
+import { Modal } from '@/components/Modal';
+import { ayniKisayol, kisayolMetni, useKisayollar, type Kisayol } from '@/lib/kisayol';
 import { BankIcon, CashIcon, CheckIcon, ChequeIcon, FileIcon, PlusIcon, SearchIcon, UsersIcon } from '@/components/icons';
 import { BelgeIsareti, useSilme } from '@/components/silme/SilmeProvider';
 import { useCariStore } from '@/data/cariStore';
@@ -16,14 +19,15 @@ import { KasaIslemSimge, KasaTutar } from './kasaUi';
 type Islem = KasaIslem | 'acilis-fisi';
 const islemYonu = (t: Islem) => (t === 'acilis-fisi' ? 'giris' : KASA_ISLEM_YON[t]);
 
-const ISLEM_GRUPLARI: { baslik: string; aciklama: string; icon: ComponentType<{ className?: string }>; tone: string; islemler: [Islem, string][] }[] = [
-  {
-    baslik: 'Kasa İşlemleri',
-    aciklama: 'Yalnızca bu kasaya yazılır',
-    icon: FileIcon,
-    tone: 'from-amber-400 to-orange-500',
-    islemler: [['acilis-fisi', 'Açılış fişi']],
-  },
+interface IslemGrubu {
+  baslik: string;
+  aciklama: string;
+  icon: ComponentType<{ className?: string }>;
+  tone: string;
+  islemler: [Islem, string][];
+}
+
+const ISLEM_GRUPLARI: IslemGrubu[] = [
   {
     baslik: 'Cari',
     aciklama: 'Cari ekstresine de yansır',
@@ -38,7 +42,7 @@ const ISLEM_GRUPLARI: { baslik: string; aciklama: string; icon: ComponentType<{ 
     baslik: 'Banka',
     aciklama: 'Kasa ↔ banka hesabı',
     icon: BankIcon,
-    tone: 'from-sky-500 to-indigo-500',
+    tone: 'from-sky-400 to-cyan-500',
     islemler: [
       ['bankadan-cekilen', 'Bankadan çekilen'],
       ['bankaya-yatirilan', 'Bankaya yatırılan'],
@@ -46,7 +50,7 @@ const ISLEM_GRUPLARI: { baslik: string; aciklama: string; icon: ComponentType<{ 
   },
   {
     baslik: 'Çek',
-    aciklama: 'Portföydeki çeklerle bağlantılı',
+    aciklama: 'Portföydeki çeklerle',
     icon: ChequeIcon,
     tone: 'from-fuchsia-500 to-pink-500',
     islemler: [
@@ -54,7 +58,31 @@ const ISLEM_GRUPLARI: { baslik: string; aciklama: string; icon: ComponentType<{ 
       ['cek-odeme', 'Çek ödemesi'],
     ],
   },
+  {
+    baslik: 'Kasa',
+    aciklama: 'Yalnızca bu kasaya yazılır',
+    icon: FileIcon,
+    tone: 'from-amber-400 to-orange-500',
+    islemler: [['acilis-fisi', 'Açılış fişi']],
+  },
 ];
+
+/**
+ * İşlem kısayolları (cari kartıyla aynı kural): harf işlemin baş harfi, Shift aynı harfle ters yönü açar
+ * (tahsilat/ödeme, bankadan/bankaya, çek tahsilatı/ödemesi). Açılış fişi cari kartındaki gibi D.
+ */
+const ISLEM_KISAYOL: Record<Islem, Kisayol> = {
+  'cari-tahsilat': { tus: 't' },
+  'cari-odeme': { tus: 't', shift: true },
+  'bankadan-cekilen': { tus: 'b' },
+  'bankaya-yatirilan': { tus: 'b', shift: true },
+  'cek-tahsilat': { tus: 'c' },
+  'cek-odeme': { tus: 'c', shift: true },
+  'acilis-fisi': { tus: 'd' },
+};
+const YENI_KASA_KISAYOL: Kisayol = { tus: 'y' };
+const ARA_KISAYOL: Kisayol = { tus: '/' };
+const YARDIM_KISAYOL: Kisayol = { tus: '?' };
 
 type Filtre = 'hepsi' | 'giris' | 'cikis' | 'cari' | 'banka' | 'cek' | 'perakende';
 const FILTRELER: [Filtre, string][] = [
@@ -90,6 +118,8 @@ export function KasaPage() {
   const [bitis, setBitis] = useState('');
   const [q, setQ] = useState('');
   const [bildirim, setBildirim] = useState<string | null>(null);
+  const [yardim, setYardim] = useState(false);
+  const araRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!bildirim) return;
@@ -128,6 +158,22 @@ export function KasaPage() {
     setBildirim(m);
   }, []);
 
+  useKisayollar(
+    (k) => {
+      if (ayniKisayol(k, YENI_KASA_KISAYOL)) return () => setYeniKasa(true);
+      if (!kasa) return undefined;
+      if (ayniKisayol(k, YARDIM_KISAYOL)) return () => setYardim(true);
+      if (ayniKisayol(k, ARA_KISAYOL)) return () => araRef.current?.focus();
+      // 1–9: kasalar arasında geçiş (birden fazla kasa varsa).
+      const sira = /^[1-9]$/.test(k.tus) ? Number(k.tus) - 1 : -1;
+      const hedefKasa = sira >= 0 && kasalar.length > 1 ? kasalar[sira] : undefined;
+      if (hedefKasa) return () => setKasaId(hedefKasa.id);
+      const islem = (Object.keys(ISLEM_KISAYOL) as Islem[]).find((t) => ayniKisayol(k, ISLEM_KISAYOL[t]));
+      return islem ? () => setAktif(islem) : undefined;
+    },
+    !aktif && !yeniKasa && !yardim,
+  );
+
   if (!kasa) {
     return (
       <div className="mx-auto max-w-7xl">
@@ -161,9 +207,10 @@ export function KasaPage() {
         title="Kasa"
         description="Nakit giriş-çıkışları ve kasa defteri"
         actions={
-          <Button variant="secondary" onClick={() => setYeniKasa(true)}>
+          <Button variant="secondary" onClick={() => setYeniKasa(true)} title={`Yeni kasa (${kisayolMetni(YENI_KASA_KISAYOL)})`} aria-keyshortcuts={kisayolMetni(YENI_KASA_KISAYOL)}>
             <PlusIcon className="size-4" />
             Yeni kasa
+            <Kbd kisayol={YENI_KASA_KISAYOL} className="hidden pointer-fine:inline-flex" />
           </Button>
         }
       />
@@ -226,41 +273,70 @@ export function KasaPage() {
       </section>
 
       {/* Yeni işlem */}
-      <section aria-label="Yeni kasa işlemi" className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {ISLEM_GRUPLARI.map((g) => (
-          <div key={g.baslik} className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm">
-            <div className="mb-3 flex items-center gap-3">
-              <span className={`grid size-9 place-items-center rounded-xl bg-gradient-to-br text-white shadow-sm ${g.tone}`}>
-                <g.icon className="size-[18px]" />
-              </span>
-              <div>
-                <h2 className="text-sm font-semibold text-slate-900">{g.baslik}</h2>
-                <p className="text-xs text-slate-500">{g.aciklama}</p>
-              </div>
-            </div>
-            <div className={`grid gap-2 ${g.islemler.length > 1 ? 'grid-cols-2' : 'grid-cols-1'}`}>
-              {g.islemler.map(([t, etiket]) => {
-                const giris = islemYonu(t) === 'giris';
-                return (
-                  <button
-                    key={t}
-                    type="button"
-                    onClick={() => setAktif(t)}
-                    className="flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-2 text-left text-xs font-medium text-slate-700 ring-1 ring-slate-200 transition ring-inset hover:bg-white hover:text-brand-700 hover:ring-brand-500/40"
-                  >
-                    <span className={`grid size-5 shrink-0 place-items-center rounded-full text-[13px] font-bold ${giris ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}`} aria-hidden>
-                      {giris ? '+' : '−'}
-                    </span>
-                    <span>
-                      {etiket}
-                      <span className="block text-[10px] font-normal text-slate-400">{t === 'acilis-fisi' ? 'Açılış bakiyesi · karşı hesap yok' : giris ? 'Kasaya giriş' : 'Kasadan çıkış'}</span>
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+      <section aria-labelledby="kasa-yeni-islem" className="mt-5 overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
+        <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-3">
+          <div className="min-w-0">
+            <h2 id="kasa-yeni-islem" className="text-sm font-semibold text-slate-900">
+              Yeni işlem
+            </h2>
+            <p className="text-xs text-slate-500">Bu kasaya cari, banka, çek veya açılış kaydı ekleyin</p>
           </div>
-        ))}
+          <div className="flex shrink-0 items-center gap-3">
+            <span className="hidden items-center gap-3 text-[11px] text-slate-500 sm:flex">
+              <span className="flex items-center gap-1.5">
+                <YonIsareti giris /> Kasaya giriş
+              </span>
+              <span className="flex items-center gap-1.5">
+                <YonIsareti giris={false} /> Kasadan çıkış
+              </span>
+            </span>
+            <button
+              type="button"
+              onClick={() => setYardim(true)}
+              className="hidden items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-500 ring-1 ring-slate-200 transition ring-inset hover:bg-slate-50 hover:text-slate-800 pointer-fine:inline-flex"
+            >
+              Klavye kısayolları
+              <Kbd kisayol={YARDIM_KISAYOL} />
+            </button>
+          </div>
+        </div>
+        <div className="grid gap-px bg-slate-100 sm:grid-cols-2 lg:grid-cols-4">
+          {ISLEM_GRUPLARI.map((g) => (
+            <div key={g.baslik} className="bg-white p-3 sm:p-4">
+              <div className="mb-2.5 flex items-center gap-2.5 px-1">
+                <span className={`grid size-8 shrink-0 place-items-center rounded-lg bg-gradient-to-br text-white shadow-sm ${g.tone}`}>
+                  <g.icon className="size-4" />
+                </span>
+                <div className="min-w-0">
+                  <h3 className="text-sm leading-tight font-semibold text-slate-900">{g.baslik}</h3>
+                  <p className="truncate text-xs text-slate-500">{g.aciklama}</p>
+                </div>
+              </div>
+              <ul className="grid grid-cols-2 gap-x-2 gap-y-0.5 sm:grid-cols-1">
+                {g.islemler.map(([t, etiket]) => {
+                  const k = ISLEM_KISAYOL[t];
+                  const giris = islemYonu(t) === 'giris';
+                  const ipucu = t === 'acilis-fisi' ? 'Açılış bakiyesi, karşı hesap yok' : giris ? 'Kasaya giriş' : 'Kasadan çıkış';
+                  return (
+                    <li key={t}>
+                      <button
+                        type="button"
+                        onClick={() => setAktif(t)}
+                        title={`${etiket} · ${ipucu} (${kisayolMetni(k)})`}
+                        aria-keyshortcuts={kisayolMetni(k)}
+                        className="group flex h-9 w-full items-center gap-2.5 rounded-lg px-2 text-left text-sm text-slate-700 transition outline-none hover:bg-slate-50 hover:text-slate-900 focus-visible:ring-2 focus-visible:ring-brand-500/40"
+                      >
+                        <YonIsareti giris={giris} acilis={t === 'acilis-fisi'} />
+                        <span className="min-w-0 flex-1 truncate">{etiket}</span>
+                        <Kbd kisayol={k} className="hidden opacity-70 group-hover:opacity-100 pointer-fine:inline-flex" />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
+        </div>
       </section>
 
       {/* Kasa hareketleri */}
@@ -286,7 +362,7 @@ export function KasaPage() {
             <label className="relative block min-w-40 flex-1">
               <span className="sr-only">Hareketlerde ara</span>
               <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400" />
-              <input type="search" className={`${inputClass} py-1.5 pl-9`} placeholder="Belge, açıklama, cari…" value={q} onChange={(e) => setQ(e.target.value)} />
+              <input ref={araRef} type="search" aria-keyshortcuts="/" className={`${inputClass} py-1.5 pl-9`} placeholder="Belge, açıklama, cari…" value={q} onChange={(e) => setQ(e.target.value)} />
             </label>
             <label className="flex items-center gap-1.5 text-xs text-slate-500">
               <span className="sr-only sm:not-sr-only">Başlangıç</span>
@@ -413,6 +489,33 @@ export function KasaPage() {
           onClose={kapat}
         />
       )}
+      <Modal open={yardim} onClose={() => setYardim(false)} title="Klavye kısayolları" subtitle="Kasa sayfasında, bir pencere açık değilken çalışır" size="lg">
+        <div className="grid gap-4 text-sm sm:grid-cols-2">
+          {ISLEM_GRUPLARI.map((g) => (
+            <KisayolGrubu
+              key={g.baslik}
+              baslik={g.baslik}
+              satirlar={g.islemler.map(([t, etiket]) => [etiket, <Kbd key={t} kisayol={ISLEM_KISAYOL[t]} />])}
+            />
+          ))}
+          <KisayolGrubu
+            baslik="Genel"
+            satirlar={[
+              ['Yeni kasa', <Kbd key="y" kisayol={YENI_KASA_KISAYOL} />],
+              ['Hareketlerde ara', <Kbd key="a" kisayol={ARA_KISAYOL} />],
+              ...(kasalar.length > 1
+                ? ([[`Kasa seç (1–${Math.min(kasalar.length, 9)})`, <Kbd key="s">1…{Math.min(kasalar.length, 9)}</Kbd>]] as [string, ReactNode][])
+                : []),
+              ['Bu listeyi aç', <Kbd key="?" kisayol={YARDIM_KISAYOL} />],
+              ['Açık pencereyi kapat', <Kbd key="esc">Esc</Kbd>],
+            ]}
+          />
+          <p className="text-xs text-slate-500 sm:col-span-2">
+            Kural: harf işlemin baş harfidir, <b>Shift</b> ile aynı harf ters yönü açar (tahsilat/ödeme, bankadan çekilen/bankaya yatırılan, çek
+            tahsilatı/ödemesi). Türkçe harfler de çalışır (Ç = C).
+          </p>
+        </div>
+      </Modal>
       {yeniKasa && (
         <KasaFormModal
           onClose={() => setYeniKasa(false)}
@@ -441,6 +544,32 @@ function Rakam({ label, value, vurgulu }: { label: string; value: ReactNode; vur
     <div className="min-w-0">
       <p className="truncate text-[11px] font-medium text-slate-500">{label}</p>
       <p className={`truncate font-semibold tabular-nums ${vurgulu ? 'text-base sm:text-lg' : 'text-sm text-slate-900 sm:text-base'}`}>{value}</p>
+    </div>
+  );
+}
+
+/** İşlem yönü: yeşil artı = kasaya giriş, kırmızı eksi = kasadan çıkış; açılış fişi turuncu. */
+function YonIsareti({ giris, acilis }: { giris: boolean; acilis?: boolean }) {
+  const renk = acilis ? 'bg-amber-100 text-amber-700' : giris ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700';
+  return (
+    <span aria-hidden className={`grid size-4 shrink-0 place-items-center rounded-full text-[11px] leading-none font-bold ${renk}`}>
+      {giris ? '+' : '−'}
+    </span>
+  );
+}
+
+function KisayolGrubu({ baslik, satirlar }: { baslik: string; satirlar: [string, ReactNode][] }) {
+  return (
+    <div>
+      <p className="mb-1 text-xs font-semibold tracking-wide text-slate-400 uppercase">{baslik}</p>
+      <ul className="divide-y divide-slate-100 rounded-xl ring-1 ring-slate-200">
+        {satirlar.map(([etiket, tus]) => (
+          <li key={etiket} className="flex items-center justify-between gap-3 px-3 py-2">
+            <span className="text-slate-700">{etiket}</span>
+            {tus}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
