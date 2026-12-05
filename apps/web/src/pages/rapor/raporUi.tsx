@@ -1,43 +1,9 @@
-/* Rapor görünümü ortak parçaları: filtre durumu (URL), KPI kutuları ve bölüm tablosu. */
+/* Rapor görünümü ortak parçaları: KPI kutuları ve bölüm tablosu. */
 import { Fragment } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
-import { CARI_TURLERI, STOK_TURLERI, formatMoney, type CariTur, type StokTur } from '@muhasebe/shared';
+import { useNavigate } from 'react-router-dom';
+import { formatMoney } from '@muhasebe/shared';
 import { hucreMetni } from './raporBicim';
-import type { Bolum, Kpi, KpiTon, RaporFiltre, Satir } from './raporModel';
-import { islemTarihi } from '@/data/calismaYili';
-
-/** Filtreler URL'de tutulur (`?bas=&bit=&cari=…`); rapor linkleri paylaşılabilir. */
-export function useRaporFiltre() {
-  const [params, setParams] = useSearchParams();
-  const bugun = islemTarihi();
-  const cariTur = params.get('cariTur') ?? '';
-  const stokTur = params.get('stokTur') ?? '';
-  const filtre: RaporFiltre = {
-    bas: params.get('bas') ?? `${bugun.slice(0, 4)}-01-01`,
-    bit: params.get('bit') ?? bugun,
-    cariId: params.get('cari') ?? '',
-    cariTur: (CARI_TURLERI as readonly string[]).includes(cariTur) ? (cariTur as CariTur) : '',
-    kasaId: params.get('kasa') ?? '',
-    bankaId: params.get('banka') ?? '',
-    stokId: params.get('stok') ?? '',
-    stokTur: (STOK_TURLERI as readonly string[]).includes(stokTur) ? (stokTur as StokTur) : '',
-    taraf: params.get('taraf') === 'borc' ? 'borc' : 'alacak',
-    sadeceBakiyeli: params.get('tumu') !== '1',
-  };
-  const ayarla = (degisim: Record<string, string | null>) =>
-    setParams(
-      (p) => {
-        const n = new URLSearchParams(p);
-        for (const [k, v] of Object.entries(degisim)) {
-          if (v) n.set(k, v);
-          else n.delete(k);
-        }
-        return n;
-      },
-      { replace: true },
-    );
-  return { filtre, ayarla, params };
-}
+import type { Bolum, Kpi, KpiTon, Satir } from './raporModel';
 
 const TON: Record<KpiTon, string> = {
   pozitif: 'text-emerald-700',
@@ -85,7 +51,7 @@ export function BolumTablosu({ bolum, id }: { bolum: Bolum; id?: string }) {
   const { kolonlar } = bolum;
   const hucreSinif = (i: number) => {
     const k = kolonlar[i];
-    return `${k && SAYISAL.has(k.tip ?? '') ? 'text-right tabular-nums whitespace-nowrap' : 'text-left'} ${k?.ikincil ? 'hidden md:table-cell print:table-cell' : ''} ${k?.tip === 'tarih' ? 'whitespace-nowrap' : ''} ${i === 0 && kolonlar.length > 6 && k?.tip !== 'tarih' ? 'min-w-44' : !k?.tip && !k?.ikincil && k?.baslik ? 'min-w-32' : ''}`;
+    return `${k && SAYISAL.has(k.tip ?? '') ? 'text-right tabular-nums whitespace-nowrap' : 'text-left'} ${k?.ikincil ? 'hidden md:table-cell print:table-cell' : ''} ${k?.tip === 'tarih' ? 'whitespace-nowrap' : ''} ${i === 0 && kolonlar.length > 6 && !k?.tip ? 'min-w-44' : !k?.tip && !k?.ikincil && k?.baslik ? 'min-w-32' : ''}`;
   };
   const negatifMi = (d: unknown, i: number) => typeof d === 'number' && d < 0 && kolonlar[i]?.tip === 'para';
   /** Gövde satırlarında sıfır tutarlar soluk gösterilir; dolu hücreler öne çıkar. */
@@ -99,10 +65,10 @@ export function BolumTablosu({ bolum, id }: { bolum: Bolum; id?: string }) {
         </div>
         <span className="text-xs text-slate-400 print:hidden">{bolum.satirlar.filter((s) => !s.stil || s.stil === 'uyari' || s.stil === 'soluk').length} satır</span>
       </header>
-      <div className="overflow-x-auto print:overflow-visible">
+      <div className={`${bolum.kaydir ? 'max-h-[26rem] overflow-auto overscroll-contain sm:max-h-[32rem]' : 'overflow-x-auto'} print:max-h-none print:overflow-visible`}>
         <table className="w-full text-[13px] print:text-[10px]">
-          <thead>
-            <tr className="border-b border-slate-200 bg-slate-50/60 text-[11px] font-medium text-slate-500 print:bg-transparent">
+          <thead className={bolum.kaydir ? 'sticky top-0 z-10 print:static' : undefined}>
+            <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-medium text-slate-500 print:bg-transparent">
               {kolonlar.map((k, i) => (
                 <th key={i} scope="col" className={`px-3 py-2 font-medium first:pl-4 last:pr-4 print:px-1.5 ${hucreSinif(i)}`}>
                   {k.baslik}
@@ -133,7 +99,7 @@ export function BolumTablosu({ bolum, id }: { bolum: Bolum; id?: string }) {
             ))}
           </tbody>
           {bolum.toplam && bolum.satirlar.length > 0 && (
-            <tfoot>
+            <tfoot className={bolum.kaydir ? 'sticky bottom-0 z-10 print:static' : undefined}>
               <tr className="border-t-2 border-slate-200 bg-slate-50 font-semibold text-slate-900 print:bg-transparent">
                 {bolum.toplam.map((d, i) => (
                   <td key={i} className={`px-3 py-2.5 first:pl-4 last:pr-4 print:px-1.5 ${hucreSinif(i)} ${negatifMi(d, i) ? 'text-rose-600' : ''}`}>
@@ -149,7 +115,7 @@ export function BolumTablosu({ bolum, id }: { bolum: Bolum; id?: string }) {
   );
 }
 
-/** Genel raporda bölümleri kısım başlıklarıyla çizer. */
+/** Bölümleri kısım başlıklarıyla çizer. */
 export function Bolumler({ bolumler }: { bolumler: Bolum[] }) {
   let onceki: string | undefined;
   return (

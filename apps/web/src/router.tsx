@@ -1,4 +1,4 @@
-import { createBrowserRouter } from 'react-router-dom';
+import { Navigate, createBrowserRouter } from 'react-router-dom';
 import { AppLayout } from './layouts/AppLayout';
 import { AuthLayout } from './layouts/AuthLayout';
 import { HomePage } from './pages/HomePage';
@@ -17,7 +17,6 @@ import { CekPage } from './pages/cek/CekPage';
 import { FaturaDetayPage } from './pages/fatura/FaturaDetayPage';
 import { FaturaListPage } from './pages/fatura/FaturaListPage';
 import { RaporlarPage } from './pages/rapor/RaporlarPage';
-import { RaporPage } from './pages/rapor/RaporPage';
 import { HesapPage } from './pages/hesap/HesapPage';
 import { KullanicilarPage } from './pages/hesap/KullanicilarPage';
 import { RequireAuth } from './auth/RequireAuth';
@@ -70,7 +69,7 @@ export const router = createBrowserRouter(
                 { path: 'faturalar', element: <FaturaListPage /> },
                 { path: 'faturalar/:id', element: <FaturaDetayPage /> },
                 { path: 'raporlar', element: <RaporlarPage /> },
-                { path: 'raporlar/:id', element: <RaporPage /> },
+                { path: 'raporlar/:id', element: <Navigate to="/raporlar" replace /> },
                 { path: 'hesap', element: <HesapPage /> },
                 { path: 'son-silinenler', element: <SonSilinenlerPage /> },
                 { path: 'ayarlar', element: <AyarlarPage /> },
