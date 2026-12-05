@@ -26,7 +26,10 @@ export type KasaIslemTuru =
   | 'cek-tahsilat'
   | 'cek-odeme'
   | 'perakende-satis'
-  | 'perakende-iade';
+  | 'perakende-iade'
+  /** Cariye bağlı olmayan diğer giriş/çıkış (örn. Zirve'den aktarılan gider/gelir kalemleri). */
+  | 'diger-giris'
+  | 'diger-cikis';
 
 export type KasaYon = 'giris' | 'cikis';
 
@@ -40,6 +43,8 @@ export const KASA_ISLEM_YON: Record<KasaIslemTuru, KasaYon> = {
   'cek-odeme': 'cikis',
   'perakende-satis': 'giris',
   'perakende-iade': 'cikis',
+  'diger-giris': 'giris',
+  'diger-cikis': 'cikis',
 };
 
 export const KASA_ISLEM_ETIKET: Record<KasaIslemTuru, string> = {
@@ -52,6 +57,8 @@ export const KASA_ISLEM_ETIKET: Record<KasaIslemTuru, string> = {
   'cek-odeme': 'Çek Ödemesi',
   'perakende-satis': 'Perakende Satış',
   'perakende-iade': 'Perakende Satış İadesi',
+  'diger-giris': 'Diğer Giriş',
+  'diger-cikis': 'Diğer Çıkış',
 };
 
 /** Yevmiye karşılığı (bilgi amaçlı gösterim). */
@@ -65,6 +72,8 @@ export const KASA_ISLEM_HESAP: Record<KasaIslemTuru, { borc: string; alacak: str
   'cek-odeme': { borc: '103 Verilen Çekler', alacak: '100 Kasa' },
   'perakende-satis': { borc: '100 Kasa', alacak: '600 Yurtiçi Satışlar + 391 Hesaplanan KDV' },
   'perakende-iade': { borc: '610 Satıştan İadeler + 191 İndirilecek KDV', alacak: '100 Kasa' },
+  'diger-giris': { borc: '100 Kasa', alacak: '649 Diğer Olağan Gelirler / ilgili hesap' },
+  'diger-cikis': { borc: '770 Genel Yönetim Giderleri / ilgili hesap', alacak: '100 Kasa' },
 };
 
 export interface Kasa {

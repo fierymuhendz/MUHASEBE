@@ -18,7 +18,7 @@ const SEKMELER: { key: Sekme; label: string; aciklama: string; filtre: (c: Cek) 
   { key: 'tahsil', label: 'Tahsil edilecekler', aciklama: 'Müşterilerden alınan, portföydeki çekler', filtre: (c) => !c.kendiCekimiz && c.durum === 'portfoy' },
   { key: 'odenecek', label: 'Ödenecek çekler', aciklama: 'Verdiğimiz, henüz ödenmemiş kendi çeklerimiz', filtre: (c) => c.kendiCekimiz && c.durum === 'verildi' },
   { key: 'ciro', label: 'Ciro edilenler', aciklama: 'Portföyden başka cariye ciro edilen çekler', filtre: (c) => c.durum === 'ciro' },
-  { key: 'kapanan', label: 'Tahsil / ödenmiş', aciklama: 'Tahsil edilmiş ya da ödenmiş, kapanmış çekler', filtre: (c) => c.durum === 'tahsil' || c.durum === 'odendi' },
+  { key: 'kapanan', label: 'Tahsil / ödenmiş', aciklama: 'Tahsil edilmiş, ödenmiş ya da iade alınmış, kapanmış çekler', filtre: (c) => c.durum === 'tahsil' || c.durum === 'odendi' || c.durum === 'iade' },
 ];
 const SEKME_KEYS = SEKMELER.map((s) => s.key);
 

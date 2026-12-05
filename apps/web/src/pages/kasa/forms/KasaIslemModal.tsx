@@ -13,7 +13,7 @@ import { KasaIslemSimge } from '../kasaUi';
 import { islemTarihi, yilAraligi } from '@/data/calismaYili';
 
 /** Kasadan başlatılabilen işlemler (perakende satırları faturadan gelir). */
-export type KasaIslem = Exclude<KasaIslemTuru, 'devir' | 'perakende-satis' | 'perakende-iade'>;
+export type KasaIslem = Exclude<KasaIslemTuru, 'devir' | 'perakende-satis' | 'perakende-iade' | 'diger-giris' | 'diger-cikis'>;
 
 interface Props {
   tur: KasaIslem;

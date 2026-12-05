@@ -15,6 +15,8 @@ export const KASA_ISLEM_STIL: Record<KasaIslemTuru, { icon: IconC; tone: string 
   'cek-odeme': { icon: ChequeIcon, tone: 'bg-pink-50 text-pink-600' },
   'perakende-satis': { icon: InvoiceIcon, tone: 'bg-cyan-50 text-cyan-700' },
   'perakende-iade': { icon: InvoiceIcon, tone: 'bg-orange-50 text-orange-600' },
+  'diger-giris': { icon: ArrowDownLeftIcon, tone: 'bg-slate-100 text-slate-600' },
+  'diger-cikis': { icon: ArrowUpRightIcon, tone: 'bg-slate-100 text-slate-600' },
 };
 
 export function KasaIslemSimge({ tur, className = 'size-9' }: { tur: KasaIslemTuru; className?: string }) {

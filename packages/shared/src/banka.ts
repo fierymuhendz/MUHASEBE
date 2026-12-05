@@ -43,7 +43,12 @@ export type BankaIslemTuru =
   | 'virman-giden'
   | 'gelen-havale'
   | 'giden-havale'
-  | 'masraf';
+  | 'masraf'
+  /** Kendi çekimizin bankadan ödenmesi (103 Verilen Çekler B / 102 A). */
+  | 'cek-odeme'
+  /** Cariye bağlı olmayan diğer giriş/çıkış (örn. Zirve'den aktarılan kalemler). */
+  | 'diger-giris'
+  | 'diger-cikis';
 
 export type BankaYon = 'giris' | 'cikis';
 
@@ -56,6 +61,9 @@ export const BANKA_ISLEM_YON: Record<BankaIslemTuru, BankaYon> = {
   'gelen-havale': 'giris',
   'giden-havale': 'cikis',
   masraf: 'cikis',
+  'cek-odeme': 'cikis',
+  'diger-giris': 'giris',
+  'diger-cikis': 'cikis',
 };
 
 export const BANKA_ISLEM_ETIKET: Record<BankaIslemTuru, string> = {
@@ -67,6 +75,9 @@ export const BANKA_ISLEM_ETIKET: Record<BankaIslemTuru, string> = {
   'gelen-havale': 'Gelen Havale/EFT',
   'giden-havale': 'Giden Havale/EFT',
   masraf: 'Masraf / Komisyon',
+  'cek-odeme': 'Çek Ödemesi',
+  'diger-giris': 'Diğer Giriş',
+  'diger-cikis': 'Diğer Çıkış',
 };
 
 export const BANKA_ISLEM_HESAP: Record<BankaIslemTuru, { borc: string; alacak: string }> = {
@@ -78,6 +89,9 @@ export const BANKA_ISLEM_HESAP: Record<BankaIslemTuru, { borc: string; alacak: s
   'gelen-havale': { borc: '102 Bankalar', alacak: '120 Alıcılar' },
   'giden-havale': { borc: '320 Satıcılar', alacak: '102 Bankalar' },
   masraf: { borc: '770 / 653 / 780 Gider', alacak: '102 Bankalar' },
+  'cek-odeme': { borc: '103 Verilen Çekler', alacak: '102 Bankalar' },
+  'diger-giris': { borc: '102 Bankalar', alacak: '649 Diğer Olağan Gelirler / ilgili hesap' },
+  'diger-cikis': { borc: '770 Genel Yönetim Giderleri / ilgili hesap', alacak: '102 Bankalar' },
 };
 
 /** Banka masraf ve komisyon türleri ve gider hesapları (TDHP). */
@@ -139,6 +153,8 @@ export interface BankaHareket {
   karsiBankaHesapId?: string;
   /** Masraf satırlarında masraf türü. */
   masrafTuru?: BankaMasrafTuru;
+  /** Çek ödemesinde çek. */
+  cekId?: string;
   /** Aynı işlemden doğan satırları bağlar (kasa/cari hareketi ve masraf satırlarıyla ortak). */
   islemId: string;
 }

@@ -352,7 +352,8 @@ export function faturaHesapla(f: Pick<FaturaGirisi, 'tur' | 'satirlar' | 'stopaj
 /* Çek                                                                 */
 /* ------------------------------------------------------------------ */
 
-export type CekDurum = 'portfoy' | 'ciro' | 'verildi' | 'tahsil' | 'odendi';
+/** `iade`: verilen kendi çekimiz geri alındı (kapalı). */
+export type CekDurum = 'portfoy' | 'ciro' | 'verildi' | 'tahsil' | 'odendi' | 'iade';
 
 export const CEK_DURUM_ETIKET: Record<CekDurum, string> = {
   portfoy: 'Portföyde',
@@ -360,6 +361,7 @@ export const CEK_DURUM_ETIKET: Record<CekDurum, string> = {
   verildi: 'Verildi (kendi çekimiz)',
   tahsil: 'Tahsil edildi',
   odendi: 'Ödendi',
+  iade: 'İade alındı',
 };
 
 export interface Cek {
