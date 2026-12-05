@@ -4,6 +4,7 @@ import { KASA_ISLEM_ETIKET, KASA_ISLEM_YON, formatMoney, kasaYuruyenBakiye, type
 import { PageHeader } from '@/components/PageHeader';
 import { Button, formatTarih, inputClass } from '@/components/form';
 import { AcilisFisiModal } from '@/components/AcilisFisiModal';
+import { KisayolGrubu, YonIsareti } from '@/components/IslemMenusu';
 import { Kbd } from '@/components/Kbd';
 import { Modal } from '@/components/Modal';
 import { ayniKisayol, kisayolMetni, useKisayollar, type Kisayol } from '@/lib/kisayol';
@@ -284,10 +285,10 @@ export function KasaPage() {
           <div className="flex shrink-0 items-center gap-3">
             <span className="hidden items-center gap-3 text-[11px] text-slate-500 sm:flex">
               <span className="flex items-center gap-1.5">
-                <YonIsareti giris /> Kasaya giriş
+                <YonIsareti yon="giris" /> Kasaya giriş
               </span>
               <span className="flex items-center gap-1.5">
-                <YonIsareti giris={false} /> Kasadan çıkış
+                <YonIsareti yon="cikis" /> Kasadan çıkış
               </span>
             </span>
             <button
@@ -326,7 +327,7 @@ export function KasaPage() {
                         aria-keyshortcuts={kisayolMetni(k)}
                         className="group flex h-9 w-full items-center gap-2.5 rounded-lg px-2 text-left text-sm text-slate-700 transition outline-none hover:bg-slate-50 hover:text-slate-900 focus-visible:ring-2 focus-visible:ring-brand-500/40"
                       >
-                        <YonIsareti giris={giris} acilis={t === 'acilis-fisi'} />
+                        <YonIsareti yon={t === 'acilis-fisi' ? 'acilis' : giris ? 'giris' : 'cikis'} />
                         <span className="min-w-0 flex-1 truncate">{etiket}</span>
                         <Kbd kisayol={k} className="hidden opacity-70 group-hover:opacity-100 pointer-fine:inline-flex" />
                       </button>
@@ -548,28 +549,3 @@ function Rakam({ label, value, vurgulu }: { label: string; value: ReactNode; vur
   );
 }
 
-/** İşlem yönü: yeşil artı = kasaya giriş, kırmızı eksi = kasadan çıkış; açılış fişi turuncu. */
-function YonIsareti({ giris, acilis }: { giris: boolean; acilis?: boolean }) {
-  const renk = acilis ? 'bg-amber-100 text-amber-700' : giris ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700';
-  return (
-    <span aria-hidden className={`grid size-4 shrink-0 place-items-center rounded-full text-[11px] leading-none font-bold ${renk}`}>
-      {giris ? '+' : '−'}
-    </span>
-  );
-}
-
-function KisayolGrubu({ baslik, satirlar }: { baslik: string; satirlar: [string, ReactNode][] }) {
-  return (
-    <div>
-      <p className="mb-1 text-xs font-semibold tracking-wide text-slate-400 uppercase">{baslik}</p>
-      <ul className="divide-y divide-slate-100 rounded-xl ring-1 ring-slate-200">
-        {satirlar.map(([etiket, tus]) => (
-          <li key={etiket} className="flex items-center justify-between gap-3 px-3 py-2">
-            <span className="text-slate-700">{etiket}</span>
-            {tus}
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
