@@ -1,12 +1,13 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { CARI_TURLERI, CARI_TUR_ETIKET, formatMoney, type CariKart, type CariTur } from '@muhasebe/shared';
+import { formatMoney, type CariKart, type CariTur } from '@muhasebe/shared';
 import { PageHeader } from '@/components/PageHeader';
 import { Button, inputClass } from '@/components/form';
 import { ArrowDownLeftIcon, ArrowUpRightIcon, ChevronDownIcon, PlusIcon, SearchIcon, SortIcon, UsersIcon } from '@/components/icons';
 import { useSilme } from '@/components/silme/SilmeProvider';
 import { useCariStore } from '@/data/cariStore';
-import { Bakiye, CariAvatar, TUR_STIL, TurBadge, trCompare, trLower } from './cariUi';
+import { gorunenTurler, useCariTurleri } from '@/data/cariTurleri';
+import { Bakiye, CariAvatar, TurBadge, turStili, trCompare, trLower } from './cariUi';
 import { CariFormModal } from './forms/CariFormModal';
 import { CariSekmeleri } from './CariSekmeleri';
 
@@ -55,6 +56,7 @@ function SearchBox({ label, value, onChange, placeholder }: { label: string; val
 
 export function CariListPage() {
   const store = useCariStore();
+  const cariTurleri = useCariTurleri();
   const silme = useSilme();
   const navigate = useNavigate();
   const [adQ, setAdQ] = useState('');
@@ -167,8 +169,8 @@ export function CariListPage() {
           </div>
           <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-0.5" role="tablist" aria-label="Kod türü">
             <TurChip aktif={tur === 'hepsi'} onClick={() => setTur('hepsi')} label="Tümü" sayi={store.cariler.length} />
-            {CARI_TURLERI.map((t) => (
-              <TurChip key={t} aktif={tur === t} onClick={() => setTur(t)} label={CARI_TUR_ETIKET[t]} sayi={turSayilari.get(t) ?? 0} dot={TUR_STIL[t].dot} />
+            {gorunenTurler(cariTurleri.hepsi, turSayilari.keys()).map((t) => (
+              <TurChip key={t.kod} aktif={tur === t.kod} onClick={() => setTur(t.kod)} label={t.ad} sayi={turSayilari.get(t.kod) ?? 0} dot={turStili(t.kod).dot} />
             ))}
           </div>
         </div>
@@ -265,6 +267,7 @@ export function CariListPage() {
 }
 
 function CariSatirMobil({ cari, bakiye, adQ, soyadQ }: { cari: CariKart; bakiye: number; adQ: string; soyadQ: string }) {
+  const { etiket } = useCariTurleri();
   return (
     <Link to={`/cari/${cari.id}`} className="flex items-center gap-3 px-4 py-3 active:bg-slate-50">
       <CariAvatar cari={cari} />
@@ -280,8 +283,8 @@ function CariSatirMobil({ cari, bakiye, adQ, soyadQ }: { cari: CariKart; bakiye:
         </p>
         <p className="mt-0.5 flex items-center gap-2 text-xs text-slate-500">
           <span className="font-mono">{cari.kod}</span>
-          <span className={`size-1 rounded-full ${TUR_STIL[cari.tur].dot}`} />
-          {CARI_TUR_ETIKET[cari.tur]}
+          <span className={`size-1 rounded-full ${turStili(cari.tur).dot}`} />
+          {etiket(cari.tur)}
         </p>
       </div>
       <Bakiye kurus={bakiye} className="text-sm font-medium" />

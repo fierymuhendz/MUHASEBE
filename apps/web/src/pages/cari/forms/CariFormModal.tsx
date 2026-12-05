@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { CARI_TURLERI, CARI_TUR_ETIKET, type CariKart, type CariTur } from '@muhasebe/shared';
+import { type CariKart, type CariTur } from '@muhasebe/shared';
+import { useCariTurleri } from '@/data/cariTurleri';
 import { Modal } from '@/components/Modal';
 import { MoneyInput } from '@/components/MoneyInput';
 import { Button, Field, bugunISO, inputClass } from '@/components/form';
 import { useCariStore } from '@/data/cariStore';
-import { TUR_STIL } from '../cariUi';
+import { turStili } from '../cariUi';
 
 interface Props {
   open: boolean;
@@ -25,8 +26,13 @@ export function CariFormModal(props: Props) {
 function CariFormInner({ open, onClose, cari, onSaved, incele = false }: Props) {
   const store = useCariStore();
   const [salt, setSalt] = useState(incele && !!cari);
-  const [tur, setTur] = useState<CariTur>(cari?.tur ?? 'musteri');
-  const [kod, setKod] = useState(cari?.kod ?? store.sonrakiCariKod('musteri'));
+  const cariTurleri = useCariTurleri();
+  const ilkTur = cariTurleri.aktifler[0]?.kod ?? 'musteri';
+  const [tur, setTur] = useState<CariTur>(cari?.tur ?? ilkTur);
+  const [kod, setKod] = useState(cari?.kod ?? store.sonrakiCariKod(ilkTur));
+  // Kaldırılmış (pasif) türdeki kart düzenlenirken kendi türü de listede kalır.
+  const secilebilir = cariTurleri.hepsi.filter((t) => !t.pasif || t.kod === cari?.tur);
+  if (cari && !secilebilir.some((t) => t.kod === cari.tur)) secilebilir.push({ kod: cari.tur, ad: cariTurleri.etiket(cari.tur), onek: '', pasif: true });
   const [kodElle, setKodElle] = useState(false);
   const [kisi, setKisi] = useState(cari ? Boolean(cari.soyad) : true);
   const [f, setF] = useState({
@@ -124,7 +130,7 @@ function CariFormInner({ open, onClose, cari, onSaved, incele = false }: Props) 
           <fieldset>
             <legend className="mb-2 text-xs font-medium text-slate-600">Kod türü</legend>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              {CARI_TURLERI.map((t) => (
+              {secilebilir.map(({ kod: t, ad }) => (
                 <button
                   key={t}
                   type="button"
@@ -134,8 +140,8 @@ function CariFormInner({ open, onClose, cari, onSaved, incele = false }: Props) 
                     tur === t ? 'border-brand-500 bg-brand-50 text-brand-700 ring-4 ring-brand-500/10' : 'border-slate-200 text-slate-600 hover:bg-slate-50'
                   }`}
                 >
-                  <span className={`size-2 rounded-full ${TUR_STIL[t].dot}`} />
-                  {CARI_TUR_ETIKET[t]}
+                  <span className={`size-2 shrink-0 rounded-full ${turStili(t).dot}`} />
+                  <span className="truncate">{ad}</span>
                 </button>
               ))}
             </div>

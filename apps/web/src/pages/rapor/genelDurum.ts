@@ -4,7 +4,7 @@
  *
  * Cari türü seçimi yalnızca Cari Durumu bölümünü ve özetteki "Açık cari hesap" tutarını etkiler.
  */
-import { CARI_TUR_ETIKET, stokYuruyen, type CariKart, type CariTur, type Cek } from '@muhasebe/shared';
+import { cariTurEtiketi, stokYuruyen, type CariKart, type CariTur, type Cek } from '@muhasebe/shared';
 import type { CariStore } from '@/data/cariStore';
 import { gunEkle } from '@/components/form';
 import { cariAdi } from '../cari/cariUi';
@@ -89,6 +89,7 @@ export function genelDurumRaporu(v: CariStore, f: GenelDurumFiltre): { sonuc: Ra
   }
 
   /* Cari durumu (seçilen türler, bakiyesi olanlar) */
+  const turAdi = (t: CariTur) => cariTurEtiketi(v.cariTurleri, t);
   const turSecili = (t: CariTur) => !f.cariTurleri.length || f.cariTurleri.includes(t);
   const bakiye = new Map<string, number>();
   for (const h of v.hareketler) if (h.tarih <= tarih) bakiye.set(h.cariId, (bakiye.get(h.cariId) ?? 0) + h.borc - h.alacak);
@@ -107,7 +108,7 @@ export function genelDurumRaporu(v: CariStore, f: GenelDurumFiltre): { sonuc: Ra
     else t.alacakli -= b;
     turToplam.set(c.tur, t);
     cariSatirlar.push({
-      hucreler: [cariSatirlar.length + 1, c.kod, cariAdi(c), CARI_TUR_ETIKET[c.tur], b, cariVade(v, c, tarih, b)],
+      hucreler: [cariSatirlar.length + 1, c.kod, cariAdi(c), turAdi(c.tur), b, cariVade(v, c, tarih, b)],
       link: `/cari/${c.id}`,
     });
   }
@@ -145,8 +146,8 @@ export function genelDurumRaporu(v: CariStore, f: GenelDurumFiltre): { sonuc: Ra
   };
 
   const turSatirlari: Satir[] = [...turToplam.entries()]
-    .sort(([a], [b]) => CARI_TUR_ETIKET[a].localeCompare(CARI_TUR_ETIKET[b], 'tr-TR'))
-    .map(([t, o]) => ({ hucreler: [CARI_TUR_ETIKET[t], o.adet, o.borclu, o.alacakli, o.borclu - o.alacakli] }));
+    .sort(([a], [b]) => turAdi(a).localeCompare(turAdi(b), 'tr-TR'))
+    .map(([t, o]) => ({ hucreler: [turAdi(t), o.adet, o.borclu, o.alacakli, o.borclu - o.alacakli] }));
 
   const bolumler: Bolum[] = [
     {
@@ -231,7 +232,7 @@ export function genelDurumRaporu(v: CariStore, f: GenelDurumFiltre): { sonuc: Ra
         { hucreler: ['   Ciro edilen çekler (bilgi, toplama girmez)', ozet.ciroCek], stil: 'soluk' },
         { hucreler: ['Verilen çekler', -ozet.verilenCek] },
         { hucreler: ['Mevcut stok değeri', stokDeger] },
-        { hucreler: [`Açık cari hesap${f.cariTurleri.length ? ` (${f.cariTurleri.map((t) => CARI_TUR_ETIKET[t]).join(', ')})` : ''}`, cariNet] },
+        { hucreler: [`Açık cari hesap${f.cariTurleri.length ? ` (${f.cariTurleri.map((t) => turAdi(t)).join(', ')})` : ''}`, cariNet] },
       ],
       toplam: ['GENEL TOPLAM', ozet.genelToplam],
     },

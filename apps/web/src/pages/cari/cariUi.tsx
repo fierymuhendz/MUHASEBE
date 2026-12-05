@@ -1,6 +1,6 @@
 /* Cari sayfalarında ortak küçük parçalar. */
 import type { ComponentType } from 'react';
-import { CARI_TUR_ETIKET, formatMoney, type CariIslemTuru, type CariKart, type CariTur } from '@muhasebe/shared';
+import { formatMoney, type CariIslemTuru, type CariKart, type CariTur } from '@muhasebe/shared';
 import {
   ArrowDownLeftIcon,
   ArrowUpRightIcon,
@@ -9,8 +9,11 @@ import {
   InvoiceIcon,
   SwapIcon,
 } from '@/components/icons';
+import { useCariTurleri } from '@/data/cariTurleri';
 
-export const TUR_STIL: Record<CariTur, { dot: string; chip: string; avatar: string }> = {
+type TurStil = { dot: string; chip: string; avatar: string };
+
+const VARSAYILAN_STIL: Record<string, TurStil> = {
   musteri: { dot: 'bg-brand-500', chip: 'bg-brand-50 text-brand-700 ring-brand-500/15', avatar: 'from-brand-500 to-indigo-500' },
   tedarikci: { dot: 'bg-violet-500', chip: 'bg-violet-50 text-violet-700 ring-violet-500/15', avatar: 'from-violet-500 to-fuchsia-500' },
   personel: { dot: 'bg-emerald-500', chip: 'bg-emerald-50 text-emerald-700 ring-emerald-500/15', avatar: 'from-emerald-400 to-teal-500' },
@@ -21,11 +24,33 @@ export const TUR_STIL: Record<CariTur, { dot: string; chip: string; avatar: stri
   sube: { dot: 'bg-slate-500', chip: 'bg-slate-100 text-slate-700 ring-slate-500/15', avatar: 'from-slate-500 to-slate-700' },
 };
 
+/** Ayarlar'da eklenen türler için renkler (koddan sabit seçilir). */
+const EK_STILLER: TurStil[] = [
+  { dot: 'bg-teal-500', chip: 'bg-teal-50 text-teal-700 ring-teal-500/15', avatar: 'from-teal-400 to-emerald-600' },
+  { dot: 'bg-orange-500', chip: 'bg-orange-50 text-orange-700 ring-orange-500/20', avatar: 'from-orange-400 to-red-500' },
+  { dot: 'bg-indigo-500', chip: 'bg-indigo-50 text-indigo-700 ring-indigo-500/15', avatar: 'from-indigo-400 to-blue-600' },
+  { dot: 'bg-pink-500', chip: 'bg-pink-50 text-pink-700 ring-pink-500/15', avatar: 'from-pink-400 to-rose-600' },
+  { dot: 'bg-cyan-500', chip: 'bg-cyan-50 text-cyan-700 ring-cyan-500/15', avatar: 'from-cyan-400 to-sky-600' },
+  { dot: 'bg-yellow-500', chip: 'bg-yellow-50 text-yellow-800 ring-yellow-500/20', avatar: 'from-yellow-400 to-amber-500' },
+  { dot: 'bg-fuchsia-500', chip: 'bg-fuchsia-50 text-fuchsia-700 ring-fuchsia-500/15', avatar: 'from-fuchsia-400 to-purple-600' },
+  { dot: 'bg-green-500', chip: 'bg-green-50 text-green-700 ring-green-500/15', avatar: 'from-green-400 to-emerald-600' },
+];
+
+export function turStili(tur: CariTur): TurStil {
+  const v = VARSAYILAN_STIL[tur];
+  if (v) return v;
+  let h = 0;
+  for (const ch of tur) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return EK_STILLER[h % EK_STILLER.length]!;
+}
+
 export function TurBadge({ tur }: { tur: CariTur }) {
+  const { etiket } = useCariTurleri();
+  const st = turStili(tur);
   return (
-    <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${TUR_STIL[tur].chip}`}>
-      <span className={`size-1.5 rounded-full ${TUR_STIL[tur].dot}`} />
-      {CARI_TUR_ETIKET[tur]}
+    <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${st.chip}`}>
+      <span className={`size-1.5 rounded-full ${st.dot}`} />
+      {etiket(tur)}
     </span>
   );
 }
@@ -40,7 +65,7 @@ export function basHarfler(c: Pick<CariKart, 'ad' | 'soyad'>) {
 export function CariAvatar({ cari, size = 'md' }: { cari: CariKart; size?: 'md' | 'lg' }) {
   const cls = size === 'lg' ? 'size-14 rounded-2xl text-lg' : 'size-9 rounded-xl text-xs';
   return (
-    <span className={`grid shrink-0 place-items-center bg-gradient-to-br font-semibold text-white shadow-sm ${TUR_STIL[cari.tur].avatar} ${cls}`}>
+    <span className={`grid shrink-0 place-items-center bg-gradient-to-br font-semibold text-white shadow-sm ${turStili(cari.tur).avatar} ${cls}`}>
       {basHarfler(cari)}
     </span>
   );

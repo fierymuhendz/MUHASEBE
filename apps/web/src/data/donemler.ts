@@ -93,6 +93,7 @@ export function yeniYilDurumu(bos: State, onceki?: State): State {
     kasalar: kartBirlestir([...onceki.kasalar], bos.kasalar),
     bankaHesaplari: [...onceki.bankaHesaplari],
     stoklar: [...onceki.stoklar],
+    cariTurleri: onceki.cariTurleri ?? bos.cariTurleri,
   };
 }
 
