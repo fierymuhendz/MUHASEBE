@@ -59,7 +59,9 @@ Her adım ayrı bir PR olarak ilerler.
 13. Zirve'den içe aktarma ✅ (ilk adım): `/zirve-aktar` (yönetici). Zirve "Detaylı Cari Durum Raporu" ve "Cari Hesap Listesi" PDF'lerinden
     cari kartları, önceki yıldan devir (açılış fişi), faturalar (stok satırları, KDV/indirim), tahsilat/ödeme fişleri, havaleler, dekontlar ve çekler;
     önizlemede her carinin bakiyesi Zirve ile karşılaştırılır, tekrar aktarım çift kayıt oluşturmaz, vade takibi FIFO eşleştirmeyle kapatılır.
-    Sırada: Zirve kasa, banka ve çek raporları (kasa/banka hareketleri, çek durumları) ve stok devir miktarları.
+    Tam aktarım ✅: Kasa Defteri, Banka Hesap Ekstresi, Stok Ekstresi ve Çek ve Senet Listesi de okunur; kasa/banka/stok hareketleri,
+    perakende faturalar, transfer/virman ve çek durumları cari fişleriyle aynı `islemId` ile bağlanır, kapanmış cariler yeniden kurulur,
+    önizlemede kasa/banka/stok bakiyeleri Zirve toplamlarıyla karşılaştırılır.
 
 ## Aşama 2 · Arka plan (backend)
 1. Veritabanı: PostgreSQL + ORM (Prisma veya Drizzle), migration ve seed (tekdüzen hesap planı)

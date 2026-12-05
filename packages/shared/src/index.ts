@@ -9,3 +9,4 @@ export * from './silme.js';
 export * from './belge.js';
 export * from './vade.js';
 export * from './zirve.js';
+export * from './zirveRaporlar.js';

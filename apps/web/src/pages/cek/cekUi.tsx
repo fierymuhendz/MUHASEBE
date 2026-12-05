@@ -8,6 +8,7 @@ export const DURUM_STIL: Record<CekDurum, string> = {
   verildi: 'bg-amber-50 text-amber-700 ring-amber-500/20',
   tahsil: 'bg-slate-100 text-slate-600 ring-slate-500/15',
   odendi: 'bg-slate-100 text-slate-600 ring-slate-500/15',
+  iade: 'bg-slate-100 text-slate-600 ring-slate-500/15',
 };
 
 /** Kısa durum etiketi (tablo için). */

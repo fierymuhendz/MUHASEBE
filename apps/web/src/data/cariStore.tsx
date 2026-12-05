@@ -256,6 +256,8 @@ export const KASA_BELGE_ONEK: Record<Exclude<KasaIslemTuru, 'cari-tahsilat' | 'c
   'bankadan-cekilen': 'BC',
   'cek-tahsilat': 'CT',
   'cek-odeme': 'CO',
+  'diger-giris': 'DG',
+  'diger-cikis': 'DC',
 };
 
 /** Banka işlemi belge serileri. Para yatırma/çekme kasa ile ortak (BY/BC), havaleler cari fiş serisini (TF/OF) kullanır. */
@@ -311,7 +313,13 @@ function aksiyonTarihleri(a: Action): string[] {
     case 'odeme-isaretle':
       return [a.isaret.tarih];
     case 'zirve-aktar':
-      return [...a.paket.hareketler.map((x) => x.tarih), ...a.paket.faturalar.map((x) => x.tarih)];
+      return [
+        ...a.paket.hareketler.map((x) => x.tarih),
+        ...a.paket.faturalar.map((x) => x.tarih),
+        ...(a.paket.kasaHareketleri ?? []).map((x) => x.tarih),
+        ...(a.paket.bankaHareketleri ?? []).map((x) => x.tarih),
+        ...(a.paket.stokHareketleri ?? []).map((x) => x.tarih),
+      ];
     case 'duzenle':
       return a.aksiyonlar.flatMap(aksiyonTarihleri);
     default:
