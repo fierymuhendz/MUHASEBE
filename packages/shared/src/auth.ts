@@ -1,4 +1,5 @@
 /** Kimlik doğrulama ve kullanıcı yönetimi için ortak tipler. */
+import type { FirmaKimlik } from './firma.js';
 
 export type KullaniciRol = 'admin' | 'kullanici';
 
@@ -21,6 +22,11 @@ export interface Kullanici {
   olusturma: string;
   /** Bulut modunda: hesap açılmış ama yönetici henüz onaylamamış (veri göremez). */
   onayBekliyor?: boolean;
+  /**
+   * Girebileceği firmalar (yönetici tüm firmalara girer; bu alan yalnızca kullanıcılar için anlamlıdır).
+   * Yalnızca yönetici kullanıcı listesinde ve oturumdaki kullanıcının kendi kaydında dolu gelir.
+   */
+  firmalar?: FirmaKimlik[];
 }
 
 export interface GirisIstek {
@@ -45,6 +51,8 @@ export interface KullaniciOlusturIstek {
   adSoyad: string;
   sifre: string;
   rol: KullaniciRol;
+  /** Kullanıcı rolündeyse girebileceği firmalar. */
+  firmalar?: FirmaKimlik[];
 }
 
 /** E-postayı karşılaştırma için normalleştirir (baştaki/sondaki boşluk, büyük harf). */

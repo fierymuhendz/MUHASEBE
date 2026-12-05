@@ -9,6 +9,8 @@
 --  * İlk kayıtlı kullanıcı otomatik olarak onaylı yöneticidir.
 --  * Veriler çalışma yılı başına tek satır (jsonb) olarak tutulur; her yazışta `revizyon` artar,
 --    eski revizyona dayanan yazış reddedilir (iki cihazın birbirinin değişikliğini ezmemesi için).
+--  * Firmalar tamamen ayrıdır: her veri satırı ve belge dosyası bir firmaya aittir; kullanıcı yalnızca
+--    yetkili olduğu firmaları görür (yönetici hepsini). Firmalardan önceki veriler Mahmutoğulları Merkez'dedir.
 -- ============================================================================
 
 -- ---------------------------------------------------------------- Kullanıcılar
@@ -96,6 +98,52 @@ $$;
 -- (veri görmek için yine yönetici onayı gerekir).
 update auth.users set email_confirmed_at = now() where email_confirmed_at is null;
 
+-- ---------------------------------------------------------------- Firmalar (şirketler)
+-- Her firmanın verisi tamamen ayrıdır: veri satırları `firma_id` taşır ve RLS kuralları kullanıcının yalnızca
+-- yetkili olduğu firmaların satırlarını görmesine/yazmasına izin verir (uygulama hatası olsa bile veritabanı
+-- başka firmanın verisini vermez). Yönetici tüm firmalara girer ve kullanıcı yetkilerini belirler.
+create table if not exists public.firmalar (
+  id text primary key,
+  ad text not null,
+  sira integer not null default 0
+);
+alter table public.firmalar enable row level security;
+insert into public.firmalar (id, ad, sira) values
+  ('merkez', 'Mahmutoğulları Merkez', 1),
+  ('ulas', 'Mahmutoğulları Ulaş', 2),
+  ('bedirli', 'Mahmutoğulları Bedirli', 3),
+  ('yeniyapan', 'Mahmutoğulları Yeniyapan', 4)
+on conflict (id) do update set ad = excluded.ad, sira = excluded.sira;
+
+-- Kullanıcı → girebileceği firmalar (yöneticiler için kayıt gerekmez, hepsine girer)
+create table if not exists public.firma_yetkileri (
+  user_id uuid not null references public.uyeler (user_id) on delete cascade,
+  firma_id text not null references public.firmalar (id) on delete cascade,
+  primary key (user_id, firma_id)
+);
+alter table public.firma_yetkileri enable row level security;
+
+-- Oturumdaki kullanıcı bu firmaya girebilir mi? (onaylı yönetici ya da yetkisi olan onaylı kullanıcı)
+create or replace function public.firma_erisimi(f text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from public.uyeler u
+    where u.user_id = auth.uid() and u.onayli
+      and (u.rol = 'admin' or exists (select 1 from public.firma_yetkileri y where y.user_id = u.user_id and y.firma_id = f))
+  );
+$$;
+
+drop policy if exists firmalar_oku on public.firmalar;
+create policy firmalar_oku on public.firmalar for select to authenticated using (public.firma_erisimi(id));
+
+drop policy if exists firma_yetkileri_oku on public.firma_yetkileri;
+create policy firma_yetkileri_oku on public.firma_yetkileri for select to authenticated
+  using (user_id = auth.uid() or public.yonetici_mi());
+drop policy if exists firma_yetkileri_ekle on public.firma_yetkileri;
+create policy firma_yetkileri_ekle on public.firma_yetkileri for insert to authenticated with check (public.yonetici_mi());
+drop policy if exists firma_yetkileri_sil on public.firma_yetkileri;
+create policy firma_yetkileri_sil on public.firma_yetkileri for delete to authenticated using (public.yonetici_mi());
+
 -- ---------------------------------------------------------------- Veriler (çalışma yılları)
 create table if not exists public.donemler (
   yil integer primary key,
@@ -107,18 +155,63 @@ create table if not exists public.donemler (
 );
 alter table public.donemler enable row level security;
 
+-- Firma ayrımı (bir kez çalışır): satırlara `firma_id` eklenir. Firmalardan ÖNCE girilmiş tüm veriler
+-- Mahmutoğulları Merkez'e aittir; hiçbir satır silinmez. Birincil anahtar (firma, yıl) olur: her firmanın
+-- her yılı ayrı satırdır. O ana kadar veriyi gören onaylı kullanıcılara Merkez yetkisi verilir (erişimleri
+-- kesilmesin); diğer firmalara yetkiyi yönetici Kullanıcılar sayfasından verir.
+do $$
+declare
+  pk text;
+begin
+  if not exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'donemler' and column_name = 'firma_id'
+  ) then
+    alter table public.donemler add column firma_id text not null default 'merkez' references public.firmalar (id);
+    select conname into pk from pg_constraint where conrelid = 'public.donemler'::regclass and contype = 'p';
+    if pk is not null then
+      execute format('alter table public.donemler drop constraint %I', pk);
+    end if;
+    alter table public.donemler add primary key (firma_id, yil);
+    alter table public.donemler alter column firma_id drop default;
+    insert into public.firma_yetkileri (user_id, firma_id)
+      select user_id, 'merkez' from public.uyeler where onayli and rol <> 'admin'
+      on conflict do nothing;
+  end if;
+end $$;
+
 drop policy if exists donemler_oku on public.donemler;
-create policy donemler_oku on public.donemler for select to authenticated using (public.onayli_uye());
+create policy donemler_oku on public.donemler for select to authenticated using (public.firma_erisimi(firma_id));
 drop policy if exists donemler_ekle on public.donemler;
-create policy donemler_ekle on public.donemler for insert to authenticated with check (public.onayli_uye());
+create policy donemler_ekle on public.donemler for insert to authenticated with check (public.firma_erisimi(firma_id));
 drop policy if exists donemler_guncelle on public.donemler;
 create policy donemler_guncelle on public.donemler for update to authenticated
-  using (public.onayli_uye()) with check (public.onayli_uye());
+  using (public.firma_erisimi(firma_id)) with check (public.firma_erisimi(firma_id));
 -- Silme politikası yok: çalışma yılı verisi uygulamadan silinemez.
+
+-- Uygulamanın firma ayrımından önceki sürümü (veri sürümü < 5) firma bilmeden yazar; açık kalmış eski bir
+-- sekmenin başka firmanın satırını ezmemesi için bu yazışlar reddedilir (sayfa yenilenince yeni sürüm yazar).
+-- Satırın firması sonradan değiştirilemez.
+create or replace function public.donem_yazis_kontrol() returns trigger
+language plpgsql as $$
+begin
+  if new.surum < 5 then
+    raise exception 'Uygulamanın eski bir sürümü açık. Kaydetmek için sayfayı yenileyin.';
+  end if;
+  if tg_op = 'UPDATE' and new.firma_id is distinct from old.firma_id then
+    raise exception 'Kaydın firması değiştirilemez.';
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists donem_yazis_kontrol_tetik on public.donemler;
+create trigger donem_yazis_kontrol_tetik before insert or update on public.donemler
+  for each row execute function public.donem_yazis_kontrol();
 
 -- Her değişiklikten önceki hali saklanır (yanlışlıkla ezilen veri geri alınabilsin)
 create table if not exists public.donem_gecmisi (
   id bigint generated always as identity primary key,
+  firma_id text not null default 'merkez',
   yil integer not null,
   revizyon bigint not null,
   veri jsonb not null,
@@ -126,6 +219,8 @@ create table if not exists public.donem_gecmisi (
   kaydedilme timestamptz not null default now(),
   guncelleyen uuid
 );
+-- Firma ayrımından önceki geçmiş kayıtları Merkez'e aittir.
+alter table public.donem_gecmisi add column if not exists firma_id text not null default 'merkez';
 alter table public.donem_gecmisi enable row level security;
 drop policy if exists gecmis_oku on public.donem_gecmisi;
 create policy gecmis_oku on public.donem_gecmisi for select to authenticated using (public.yonetici_mi());
@@ -136,10 +231,10 @@ begin
   -- Her yazışı değil, en fazla 10 dakikada bir önceki hali saklar (yer kaplamasın).
   if not exists (
     select 1 from public.donem_gecmisi
-    where yil = old.yil and kaydedilme > now() - interval '10 minutes'
+    where firma_id = old.firma_id and yil = old.yil and kaydedilme > now() - interval '10 minutes'
   ) then
-    insert into public.donem_gecmisi (yil, revizyon, veri, surum, guncelleyen)
-    values (old.yil, old.revizyon, old.veri, old.surum, old.guncelleyen);
+    insert into public.donem_gecmisi (firma_id, yil, revizyon, veri, surum, guncelleyen)
+    values (old.firma_id, old.yil, old.revizyon, old.veri, old.surum, old.guncelleyen);
   end if;
   new.guncelleme := now();
   new.guncelleyen := auth.uid();
@@ -149,6 +244,10 @@ $$;
 drop trigger if exists donem_gecmis_tetik on public.donemler;
 create trigger donem_gecmis_tetik before update on public.donemler
   for each row execute function public.donem_gecmise_yaz();
+
+-- Firma ayrımından önceki satırlar yeni veri sürümüne (5) yükseltilir: veri biçimi aynıdır; revizyon artışı
+-- açık kalmış eski sekmelerin değişikliği görüp "sayfayı yenileyin" demesini sağlar.
+update public.donemler set surum = 5, revizyon = revizyon + 1 where surum < 5;
 
 -- Anlık senkron (bir cihazdaki değişiklik diğerlerine hemen gelsin)
 do $$
@@ -166,18 +265,26 @@ insert into storage.buckets (id, name, public, file_size_limit)
 values ('belgeler', 'belgeler', false, 10485760)
 on conflict (id) do nothing;
 
+-- Belge dosyaları firma klasöründe tutulur (`<firma>/<belge kimliği>`). Firma ayrımından önce yüklenmiş,
+-- klasörsüz dosyalar Merkez'e aittir.
+create or replace function public.belge_firmasi(ad text) returns text
+language sql immutable as $$
+  select case when position('/' in ad) > 0 then split_part(ad, '/', 1) else 'merkez' end;
+$$;
+
 drop policy if exists belgeler_oku on storage.objects;
 create policy belgeler_oku on storage.objects for select to authenticated
-  using (bucket_id = 'belgeler' and public.onayli_uye());
+  using (bucket_id = 'belgeler' and public.firma_erisimi(public.belge_firmasi(name)));
 drop policy if exists belgeler_yukle on storage.objects;
 create policy belgeler_yukle on storage.objects for insert to authenticated
-  with check (bucket_id = 'belgeler' and public.onayli_uye());
+  with check (bucket_id = 'belgeler' and public.firma_erisimi(public.belge_firmasi(name)));
 drop policy if exists belgeler_guncelle on storage.objects;
 create policy belgeler_guncelle on storage.objects for update to authenticated
-  using (bucket_id = 'belgeler' and public.onayli_uye());
+  using (bucket_id = 'belgeler' and public.firma_erisimi(public.belge_firmasi(name)))
+  with check (bucket_id = 'belgeler' and public.firma_erisimi(public.belge_firmasi(name)));
 drop policy if exists belgeler_sil on storage.objects;
 create policy belgeler_sil on storage.objects for delete to authenticated
-  using (bucket_id = 'belgeler' and public.onayli_uye());
+  using (bucket_id = 'belgeler' and public.firma_erisimi(public.belge_firmasi(name)));
 
 -- ---------------------------------------------------------------- Yetkiler
 -- Yeni Supabase projelerinde tablolar Data API'ye kendiliğinden açılmaz; yalnızca giriş yapmış
@@ -185,7 +292,9 @@ create policy belgeler_sil on storage.objects for delete to authenticated
 grant usage on schema public to authenticated;
 grant select, update, delete on public.uyeler to authenticated;
 grant select, insert, update on public.donemler to authenticated;
+grant select on public.firmalar to authenticated;
+grant select, insert, delete on public.firma_yetkileri to authenticated;
 grant select on public.donem_gecmisi to authenticated;
-grant execute on function public.onayli_uye(), public.yonetici_mi(), public.sifre_degistirildi() to authenticated;
+grant execute on function public.onayli_uye(), public.yonetici_mi(), public.sifre_degistirildi(), public.firma_erisimi(text), public.belge_firmasi(text) to authenticated;
 grant execute on function public.giris_epostasi(text) to anon, authenticated;
-revoke all on public.uyeler, public.donemler, public.donem_gecmisi from anon;
+revoke all on public.uyeler, public.donemler, public.donem_gecmisi, public.firmalar, public.firma_yetkileri from anon;
