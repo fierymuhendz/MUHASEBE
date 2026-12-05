@@ -71,6 +71,8 @@ export type CariIslemTuru =
   | 'satis-iade-faturasi'
   | 'alis-iade-faturasi'
   | 'mustahsil-makbuzu'
+  | 'perakende-satis-faturasi'
+  | 'perakende-satis-iade-faturasi'
   | 'cek-giris'
   | 'cek-cikis';
 
@@ -88,12 +90,14 @@ export const CARI_ISLEM_YON: Record<CariIslemTuru, CariYon> = {
   'satis-iade-faturasi': 'alacak',
   'alis-iade-faturasi': 'borc',
   'mustahsil-makbuzu': 'alacak',
+  'perakende-satis-faturasi': 'borc',
+  'perakende-satis-iade-faturasi': 'alacak',
   'cek-giris': 'alacak',
   'cek-cikis': 'borc',
 };
 
 export const CARI_ISLEM_ETIKET: Record<CariIslemTuru, string> = {
-  devir: 'Devir',
+  devir: 'Açılış Fişi / Devir',
   tahsilat: 'Tahsilat Fişi',
   odeme: 'Ödeme Fişi',
   'borc-dekontu': 'Borç Dekontu',
@@ -103,6 +107,8 @@ export const CARI_ISLEM_ETIKET: Record<CariIslemTuru, string> = {
   'satis-iade-faturasi': 'Satış İade Faturası',
   'alis-iade-faturasi': 'Alış İade Faturası',
   'mustahsil-makbuzu': 'Müstahsil Makbuzu',
+  'perakende-satis-faturasi': 'Perakende Satış Faturası',
+  'perakende-satis-iade-faturasi': 'Perakende Satış İade Faturası',
   'cek-giris': 'Çek Girişi',
   'cek-cikis': 'Çek Çıkışı',
 };
@@ -161,6 +167,23 @@ export interface DekontGirisi {
   tarih: string;
   belgeNo: string;
   tutar: number;
+  /** Bu kartın (dekontu başlatan kartın) satırına yazılacak açıklama. */
+  aciklama: string;
+  /** Karşı kartın satırına yazılacak açıklama; boşsa `aciklama` kullanılır. */
+  karsiAciklama?: string;
+}
+
+/**
+ * Cari açılış fişi: yalnızca bu cari kartına seçilen yönde "devir" satırı yazar
+ * (borç → cari bize borçlu, alacak → biz cariye borçluyuz). Karşı kart, kasa veya
+ * bankaya yansımaz; gelir-gider ve nakit akışına girmez. Raporlarda devir olarak görünür.
+ */
+export interface CariAcilisFisiGirisi {
+  cariId: string;
+  yon: CariYon;
+  tarih: string;
+  belgeNo: string;
+  tutar: number;
   aciklama: string;
 }
 
@@ -169,6 +192,8 @@ export type FaturaTuru =
   | 'alis-faturasi'
   | 'satis-iade-faturasi'
   | 'alis-iade-faturasi'
+  | 'perakende-satis-faturasi'
+  | 'perakende-satis-iade-faturasi'
   | 'mustahsil-makbuzu';
 
 export const FATURA_TURLERI: FaturaTuru[] = [
@@ -176,12 +201,42 @@ export const FATURA_TURLERI: FaturaTuru[] = [
   'alis-faturasi',
   'satis-iade-faturasi',
   'alis-iade-faturasi',
+  'perakende-satis-faturasi',
+  'perakende-satis-iade-faturasi',
   'mustahsil-makbuzu',
 ];
+
+/**
+ * Fatura türünün tarafı: satış tarafı (hesaplanan KDV) / alış tarafı (indirilecek KDV)
+ * ve iade olup olmadığı. Listelerde net satış/alış toplamı bu tabloyla hesaplanır.
+ */
+export const FATURA_TARAF: Record<FaturaTuru, { taraf: 'satis' | 'alis'; iade: boolean; perakende: boolean }> = {
+  'satis-faturasi': { taraf: 'satis', iade: false, perakende: false },
+  'alis-faturasi': { taraf: 'alis', iade: false, perakende: false },
+  'satis-iade-faturasi': { taraf: 'satis', iade: true, perakende: false },
+  'alis-iade-faturasi': { taraf: 'alis', iade: true, perakende: false },
+  'perakende-satis-faturasi': { taraf: 'satis', iade: false, perakende: true },
+  'perakende-satis-iade-faturasi': { taraf: 'satis', iade: true, perakende: true },
+  'mustahsil-makbuzu': { taraf: 'alis', iade: false, perakende: false },
+};
+
+export const faturaIadeMi = (t: FaturaTuru) => FATURA_TARAF[t].iade;
+export const faturaPerakendeMi = (t: FaturaTuru) => FATURA_TARAF[t].perakende;
+
+/** Faturanın ödeme şekli (vade takibi için). */
+export type FaturaOdemeTipi = 'pesin' | 'vadeli' | 'acik-hesap';
+
+export const FATURA_ODEME_TIPI_ETIKET: Record<FaturaOdemeTipi, string> = {
+  pesin: 'Peşin',
+  vadeli: 'Vadeli',
+  'acik-hesap': 'Açık hesap',
+};
 
 export const KDV_ORANLARI = [0, 1, 10, 20] as const;
 
 export interface FaturaSatiri {
+  /** Stok kartı seçildiyse kimliği; satır stok hareketi oluşturur (hizmet kartları hariç). */
+  stokId?: string;
   aciklama: string;
   /** Miktar (ondalıklı olabilir, örn. 2,5 kg). */
   miktar: number;
@@ -196,8 +251,28 @@ export interface FaturaSatiri {
 
 export interface FaturaGirisi {
   tur: FaturaTuru;
-  cariId: string;
+  /**
+   * Cari kart. Perakende faturalarda isteğe bağlıdır (perakende müşteri);
+   * diğer türlerde ve açık hesap (veresiye) perakende satışta zorunludur.
+   */
+  cariId?: string;
+  /** Perakende: cari seçilmediyse alıcının adı (boşsa "Perakende müşteri"). */
+  musteriAdi?: string;
+  /** Perakende: alıcının TCKN / VKN'si (isteğe bağlı). */
+  musteriVergiNo?: string;
+  /**
+   * Perakende: peşin tahsilatın (iadede peşin ödemenin) yazılacağı kasa.
+   * Boşsa açık hesap: tutar yalnızca cari karta yazılır.
+   */
+  kasaId?: string;
   tarih: string;
+  /**
+   * Ödeme şekli (vade takibi): peşin, vadeli (vade tarihi zorunlu) ya da açık hesap (vadesiz).
+   * İade faturalarında yoktur. Eski kayıtlarda boşsa `faturaOdemeTipi()` açık hesap sayar.
+   * Perakendede peşin = `kasaId` dolu.
+   */
+  odemeTipi?: FaturaOdemeTipi;
+  /** Yalnızca vadeli faturalarda anlamlıdır. */
   vadeTarihi?: string;
   belgeNo: string;
   /** İade faturalarında iade edilen faturanın numarası. */
@@ -208,6 +283,20 @@ export interface FaturaGirisi {
   /** Müstahsil makbuzu: SGK (Bağ-Kur) prim kesintisi oranı (%). */
   sgkKesintiOrani?: number;
   aciklama: string;
+}
+
+/** Kaydedilmiş fatura belgesi (satırlar + hesaplanmış toplamlar). */
+export interface Fatura extends FaturaGirisi {
+  id: string;
+  /** Cari, kasa ve stok hareketleriyle ortak işlem kimliği. */
+  islemId: string;
+  toplam: FaturaToplam;
+  /**
+   * Yalnızca önceki çalışma yılından devredilen (vadeli / açık hesap, kalanı olan) faturalarda dolu:
+   * faturanın kesildiği yıl. Bu kopyalar yeni yılda sadece vade takibinde görünür; hareket, rapor ve
+   * fatura listesine girmez.
+   */
+  devirYili?: number;
 }
 
 export interface FaturaSatirToplam {
@@ -263,7 +352,8 @@ export function faturaHesapla(f: Pick<FaturaGirisi, 'tur' | 'satirlar' | 'stopaj
 /* Çek                                                                 */
 /* ------------------------------------------------------------------ */
 
-export type CekDurum = 'portfoy' | 'ciro' | 'verildi' | 'tahsil' | 'odendi';
+/** `iade`: verilen kendi çekimiz geri alındı (kapalı). */
+export type CekDurum = 'portfoy' | 'ciro' | 'verildi' | 'tahsil' | 'odendi' | 'iade';
 
 export const CEK_DURUM_ETIKET: Record<CekDurum, string> = {
   portfoy: 'Portföyde',
@@ -271,6 +361,7 @@ export const CEK_DURUM_ETIKET: Record<CekDurum, string> = {
   verildi: 'Verildi (kendi çekimiz)',
   tahsil: 'Tahsil edildi',
   odendi: 'Ödendi',
+  iade: 'İade alındı',
 };
 
 export interface Cek {
@@ -290,6 +381,10 @@ export interface Cek {
   verilenCariId?: string;
   /** true: firmamızın kendi çeki. */
   kendiCekimiz: boolean;
+  /** Çek girişi (alınan çek) işleminin islemId'si; silme/geri yükleme bağlantısı için. */
+  girisIslemId?: string;
+  /** Çek çıkışı (ciro / kendi çekimiz) işleminin islemId'si. */
+  cikisIslemId?: string;
 }
 
 /** Çek girişi: cariden çek alınır, portföye girer (cari alacaklanır). */

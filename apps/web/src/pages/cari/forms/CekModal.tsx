@@ -2,29 +2,46 @@ import { useState } from 'react';
 import { formatMoney } from '@muhasebe/shared';
 import { Modal } from '@/components/Modal';
 import { MoneyInput } from '@/components/MoneyInput';
-import { Button, Field, bugunISO, formatTarih, gunEkle, inputClass } from '@/components/form';
+import { Button, Field, formatTarih, gunEkle, inputClass } from '@/components/form';
 import { CheckIcon } from '@/components/icons';
-import { KASA_BANKA_HESAPLARI } from '@/data/cariData';
 import { useCariStore } from '@/data/cariStore';
 import { IslemSimge, cariAdi } from '../cariUi';
 import { BakiyeEtkisi, Segment, type IslemFormProps } from './ortak';
+import { islemTarihi, yilAraligi } from '@/data/calismaYili';
 
 const BANKALAR = ['Akbank', 'Denizbank', 'Garanti BBVA', 'Halkbank', 'ING', 'İş Bankası', 'QNB', 'TEB', 'Vakıfbank', 'Yapı Kredi', 'Ziraat Bankası'];
 
 /** Cari çek girişi: cariden alınan çek portföye girer, cari alacaklanır. */
-export function CekGirisModal({ cari, onClose, onSaved }: IslemFormProps) {
+/** Düzenlemede çek fişinin mevcut değerleri. */
+export interface CekDuzenle {
+  tarih: string;
+  belgeNo: string;
+  aciklama: string;
+  cekNo: string;
+  banka: string;
+  sube?: string;
+  hesapNo?: string;
+  kesideci: string;
+  vadeTarihi: string;
+  tutar: number;
+  /** Çıkışta: ciro edilen çek (yoksa kendi çekimiz). */
+  ciroCekId?: string;
+}
+
+export function CekGirisModal({ cari, duzenle, onClose, onSaved }: IslemFormProps & { duzenle?: CekDuzenle }) {
   const store = useCariStore();
-  const [tarih, setTarih] = useState(bugunISO());
-  const [belgeNo, setBelgeNo] = useState(() => store.sonrakiBelgeNo('cek-giris'));
-  const [cekNo, setCekNo] = useState('');
-  const [banka, setBanka] = useState('');
-  const [sube, setSube] = useState('');
-  const [hesapNo, setHesapNo] = useState('');
-  const [kesideci, setKesideci] = useState(cariAdi(cari));
-  const [vade, setVade] = useState(gunEkle(bugunISO(), 30));
-  const [tutar, setTutar] = useState<number | null>(null);
-  const [aciklama, setAciklama] = useState('');
+  const [tarih, setTarih] = useState(duzenle?.tarih ?? islemTarihi());
+  const [belgeNo, setBelgeNo] = useState(() => duzenle?.belgeNo ?? store.sonrakiBelgeNo('cek-giris'));
+  const [cekNo, setCekNo] = useState(duzenle?.cekNo ?? '');
+  const [banka, setBanka] = useState(duzenle?.banka ?? '');
+  const [sube, setSube] = useState(duzenle?.sube ?? '');
+  const [hesapNo, setHesapNo] = useState(duzenle?.hesapNo ?? '');
+  const [kesideci, setKesideci] = useState(duzenle?.kesideci ?? cariAdi(cari));
+  const [vade, setVade] = useState(duzenle?.vadeTarihi ?? gunEkle(islemTarihi(), 30));
+  const [tutar, setTutar] = useState<number | null>(duzenle?.tutar ?? null);
+  const [aciklama, setAciklama] = useState(duzenle?.aciklama ?? '');
   const [denendi, setDenendi] = useState(false);
+  const [kayitHatasi, setKayitHatasi] = useState('');
 
   const hatalar = {
     cekNo: !cekNo.trim() && 'Çek no zorunlu.',
@@ -38,7 +55,8 @@ export function CekGirisModal({ cari, onClose, onSaved }: IslemFormProps) {
   function kaydet() {
     setDenendi(true);
     if (!gecerli || !tutar) return;
-    store.cekGirisKaydet({
+    try {
+      store.cekGirisKaydet({
       cariId: cari.id,
       tarih,
       belgeNo: belgeNo.trim(),
@@ -50,8 +68,12 @@ export function CekGirisModal({ cari, onClose, onSaved }: IslemFormProps) {
       vadeTarihi: vade,
       tutar,
       aciklama: aciklama.trim(),
-    });
-    onSaved(`Çek girişi kaydedildi · ${formatMoney(tutar)} portföye alındı`);
+      });
+    } catch (e) {
+      setKayitHatasi(e instanceof Error ? e.message : String(e));
+      return;
+    }
+    onSaved(duzenle ? `Çek girişi güncellendi · ${formatMoney(tutar)}` : `Çek girişi kaydedildi · ${formatMoney(tutar)} portföye alındı`);
   }
 
   return (
@@ -59,22 +81,23 @@ export function CekGirisModal({ cari, onClose, onSaved }: IslemFormProps) {
       open
       onClose={onClose}
       size="lg"
-      title="Cari Çek Girişi"
+      title={duzenle ? 'Cari Çek Girişi · düzenle' : 'Cari Çek Girişi'}
       subtitle={`${cariAdi(cari)} · ${cari.kod} — alınan çek portföye girer`}
       icon={<IslemSimge tur="cek-giris" className="size-10" />}
       footer={
         <>
+          {kayitHatasi && <p className="mr-auto text-xs text-rose-600">{kayitHatasi}</p>}
           <Button variant="secondary" onClick={onClose}>
             Vazgeç
           </Button>
-          <Button onClick={kaydet}>Çeki portföye al</Button>
+          <Button onClick={kaydet}>{duzenle ? 'Değişiklikleri kaydet' : 'Çeki portföye al'}</Button>
         </>
       }
     >
       <div className="space-y-4">
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           <Field label="Tarih" required>
-            {(id) => <input id={id} type="date" className={inputClass} value={tarih} onChange={(e) => setTarih(e.target.value)} />}
+            {(id) => <input id={id} type="date" className={inputClass} {...yilAraligi()} value={tarih} onChange={(e) => setTarih(e.target.value)} />}
           </Field>
           <Field label="Bordro no" required>
             {(id) => <input id={id} className={`${inputClass} font-mono`} value={belgeNo} onChange={(e) => setBelgeNo(e.target.value)} />}
@@ -120,20 +143,23 @@ export function CekGirisModal({ cari, onClose, onSaved }: IslemFormProps) {
 }
 
 /** Cari çek çıkışı: kendi çekimizi veririz veya portföydeki çeki ciro ederiz; cari borçlanır. */
-export function CekCikisModal({ cari, onClose, onSaved }: IslemFormProps) {
+export function CekCikisModal({ cari, cekId: ilkCek, duzenle, onClose, onSaved }: IslemFormProps & { cekId?: string; duzenle?: CekDuzenle }) {
   const store = useCariStore();
   const portfoy = store.cekler.filter((c) => c.durum === 'portfoy');
-  const [sekil, setSekil] = useState<'ciro' | 'kendi-cekimiz'>(portfoy.length ? 'ciro' : 'kendi-cekimiz');
-  const [tarih, setTarih] = useState(bugunISO());
-  const [belgeNo, setBelgeNo] = useState(() => store.sonrakiBelgeNo('cek-cikis'));
-  const [cekId, setCekId] = useState<string | null>(null);
-  const bankaHesaplari = KASA_BANKA_HESAPLARI.filter((h) => h.tur === 'banka' && !h.id.startsWith('pos'));
-  const [hesap, setHesap] = useState(bankaHesaplari[0]?.ad ?? '');
-  const [cekNo, setCekNo] = useState('');
-  const [vade, setVade] = useState(gunEkle(bugunISO(), 30));
-  const [tutar, setTutar] = useState<number | null>(null);
-  const [aciklama, setAciklama] = useState('');
+  const [sekil, setSekil] = useState<'ciro' | 'kendi-cekimiz'>(duzenle ? (duzenle.ciroCekId ? 'ciro' : 'kendi-cekimiz') : portfoy.length ? 'ciro' : 'kendi-cekimiz');
+  const [tarih, setTarih] = useState(duzenle?.tarih ?? islemTarihi());
+  const [belgeNo, setBelgeNo] = useState(() => duzenle?.belgeNo ?? store.sonrakiBelgeNo('cek-cikis'));
+  const [cekId, setCekId] = useState<string | null>(duzenle?.ciroCekId ?? ilkCek ?? null);
+  const bankaHesaplari = store.bankaHesaplari.filter((h) => h.aktif);
+  const [hesap, setHesap] = useState(
+    () => (duzenle && !duzenle.ciroCekId ? (bankaHesaplari.find((h) => h.ad.split(' · ')[0] === duzenle.banka)?.ad ?? duzenle.banka) : (bankaHesaplari[0]?.ad ?? '')),
+  );
+  const [cekNo, setCekNo] = useState(duzenle && !duzenle.ciroCekId ? duzenle.cekNo : '');
+  const [vade, setVade] = useState(duzenle && !duzenle.ciroCekId ? duzenle.vadeTarihi : gunEkle(islemTarihi(), 30));
+  const [tutar, setTutar] = useState<number | null>(duzenle && !duzenle.ciroCekId ? duzenle.tutar : null);
+  const [aciklama, setAciklama] = useState(duzenle?.aciklama ?? '');
   const [denendi, setDenendi] = useState(false);
+  const [kayitHatasi, setKayitHatasi] = useState('');
 
   const seciliCek = portfoy.find((c) => c.id === cekId);
   const etkiTutar = sekil === 'ciro' ? (seciliCek?.tutar ?? null) : tutar;
@@ -145,13 +171,17 @@ export function CekCikisModal({ cari, onClose, onSaved }: IslemFormProps) {
   function kaydet() {
     setDenendi(true);
     if (hata) return;
-    if (sekil === 'ciro' && seciliCek) {
-      store.cekCikisKaydet({ sekil, cariId: cari.id, tarih, belgeNo: belgeNo.trim(), cekId: seciliCek.id, aciklama: aciklama.trim() });
-      onSaved(`Çek ciro edildi · ${formatMoney(seciliCek.tutar)}`);
-    } else if (sekil === 'kendi-cekimiz' && tutar) {
-      const banka = hesap.split(' · ')[0] ?? hesap;
-      store.cekCikisKaydet({ sekil, cariId: cari.id, tarih, belgeNo: belgeNo.trim(), cekNo: cekNo.trim(), banka, vadeTarihi: vade, tutar, aciklama: aciklama.trim() });
-      onSaved(`Çek çıkışı kaydedildi · ${formatMoney(tutar)}`);
+    try {
+      if (sekil === 'ciro' && seciliCek) {
+        store.cekCikisKaydet({ sekil, cariId: cari.id, tarih, belgeNo: belgeNo.trim(), cekId: seciliCek.id, aciklama: aciklama.trim() });
+        onSaved(`Çek ${duzenle ? 'çıkışı güncellendi' : 'ciro edildi'} · ${formatMoney(seciliCek.tutar)}`);
+      } else if (sekil === 'kendi-cekimiz' && tutar) {
+        const banka = hesap.split(' · ')[0] ?? hesap;
+        store.cekCikisKaydet({ sekil, cariId: cari.id, tarih, belgeNo: belgeNo.trim(), cekNo: cekNo.trim(), banka, vadeTarihi: vade, tutar, aciklama: aciklama.trim() });
+        onSaved(`Çek çıkışı ${duzenle ? 'güncellendi' : 'kaydedildi'} · ${formatMoney(tutar)}`);
+      }
+    } catch (e) {
+      setKayitHatasi(e instanceof Error ? e.message : String(e));
     }
   }
 
@@ -160,16 +190,16 @@ export function CekCikisModal({ cari, onClose, onSaved }: IslemFormProps) {
       open
       onClose={onClose}
       size="lg"
-      title="Cari Çek Çıkışı"
+      title={duzenle ? 'Cari Çek Çıkışı · düzenle' : 'Cari Çek Çıkışı'}
       subtitle={`${cariAdi(cari)} · ${cari.kod}`}
       icon={<IslemSimge tur="cek-cikis" className="size-10" />}
       footer={
         <>
-          {denendi && hata && <p className="mr-auto text-xs text-rose-600">{hata}</p>}
+          {((denendi && hata) || kayitHatasi) && <p className="mr-auto text-xs text-rose-600">{(denendi && hata) || kayitHatasi}</p>}
           <Button variant="secondary" onClick={onClose}>
             Vazgeç
           </Button>
-          <Button onClick={kaydet}>{sekil === 'ciro' ? 'Çeki ciro et' : 'Çeki ver'}</Button>
+          <Button onClick={kaydet}>{duzenle ? 'Değişiklikleri kaydet' : sekil === 'ciro' ? 'Çeki ciro et' : 'Çeki ver'}</Button>
         </>
       }
     >
@@ -185,7 +215,7 @@ export function CekCikisModal({ cari, onClose, onSaved }: IslemFormProps) {
         />
         <div className="grid grid-cols-2 gap-3">
           <Field label="Tarih" required>
-            {(id) => <input id={id} type="date" className={inputClass} value={tarih} onChange={(e) => setTarih(e.target.value)} />}
+            {(id) => <input id={id} type="date" className={inputClass} {...yilAraligi()} value={tarih} onChange={(e) => setTarih(e.target.value)} />}
           </Field>
           <Field label="Bordro no" required>
             {(id) => <input id={id} className={`${inputClass} font-mono`} value={belgeNo} onChange={(e) => setBelgeNo(e.target.value)} />}

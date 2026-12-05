@@ -25,5 +25,6 @@ export const MODULE_STATS: Record<string, string> = {
   '/banka': '4 hesap · 3 bekleyen EFT',
   '/cek': 'Portföyde 14 çek · 3 bu hafta',
   '/faturalar': 'Bu ay 64 fatura',
-  '/raporlar': 'Mizan, bilanço, KDV',
+  '/stok': '312 ürün · 8 kritik stokta',
+  '/raporlar': 'Genel durum raporu',
 };

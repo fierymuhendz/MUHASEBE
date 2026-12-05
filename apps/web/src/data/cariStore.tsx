@@ -1,17 +1,35 @@
 /**
- * Cari ve kasa modülleri için ortak istemci tarafı veri deposu (backend gelene kadar).
+ * Cari, kasa ve banka modülleri için ortak istemci tarafı veri deposu (backend gelene kadar).
  * Cari işlemleri `CariHareket`, kasa işlemleri `KasaHareket` satırlarına dönüştürülür.
  * Kasadan yapılan cari tahsilat/ödeme ile carideki nakit tahsilat/ödeme aynı `islemId`
  * ile iki tarafa birden yazılır; böylece kasa ve cari ekstresi her zaman tutarlıdır.
+ * Banka için de aynı kural geçerlidir: para yatırma/çekme kasa satırıyla, gelen/giden
+ * havale cari tahsilat/ödeme fişiyle aynı `islemId`'yi taşır.
  * API bağlandığında
  * aynı giriş tipleri (`@muhasebe/shared`) istek gövdesi olarak gönderilecek.
  */
-import { createContext, useContext, useMemo, useReducer, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
+  BANKA_ISLEM_ETIKET,
+  BANKA_ISLEM_YON,
+  BANKA_MASRAF_ETIKET,
+  BSMV_ORANI,
+  bsmvHesapla,
+  ibanBicimle,
+  ibanBos,
+  ibanGecerli,
+  type BankaHareket,
+  type BankaHesabi,
+  type BankaAcilisFisiGirisi,
+  type BankaHesabiGirisi,
+  type BankaIslemGirisi,
+  type BankaIslemTuru,
+  type BankaMasrafTuru,
   CARI_ISLEM_ETIKET,
   CARI_ISLEM_YON,
   CARI_KOD_ONEK,
   faturaHesapla,
+  type CariAcilisFisiGirisi,
   type CariHareket,
   type CariIslemTuru,
   type CariKart,
@@ -20,8 +38,16 @@ import {
   type CekCikisGirisi,
   type CekGirisi,
   type DekontGirisi,
+  type Fatura,
   type FaturaGirisi,
+  faturaPerakendeMi,
+  faturaIadeMi,
+  faturaOdemeTipi,
+  faturaTakipListesi,
+  type FaturaOdemeIsareti,
+  type FaturaOdemeTipi,
   type Kasa,
+  type KasaAcilisFisiGirisi,
   type KasaBankaIslemGirisi,
   type KasaCariIslemGirisi,
   type KasaCekIslemGirisi,
@@ -29,30 +55,117 @@ import {
   type KasaHareket,
   type KasaIslemTuru,
   type TahsilatOdemeGirisi,
+  type BelgeKaydi,
+  type SilinenKayit,
+  type SilinenVeri,
+  type SilmeHedefi,
   KASA_ISLEM_ETIKET,
   KASA_ISLEM_YON,
+  FATURA_STOK_HAREKET,
+  STOK_KOD_ONEK,
+  faturaSatirHesapla,
+  formatMiktar,
   formatMoney,
+  miktarYuvarla,
+  stokYuruyen,
+  type StokDuzeltmeGirisi,
+  type StokHareket,
+  type StokKart,
+  type StokKartGirisi,
+  type StokTur,
 } from '@muhasebe/shared';
-import { KASA_BANKA_HESAPLARI, ORNEK_CARILER, ORNEK_CEKLER, ORNEK_HAREKETLER } from './cariData';
-import { BANKA_HESAPLARI, ORNEK_KASALAR, ORNEK_KASA_HAREKETLERI } from './kasaData';
+import { ORNEK_BANKA_HAREKETLERI, ORNEK_BANKA_HESAPLARI } from './bankaData';
+import { ORNEK_CARILER, ORNEK_CEKLER, ORNEK_HAREKETLER, POS_HESAPLARI } from './cariData';
+import { ORNEK_FATURALAR, PERAKENDE_CARI_HAREKETLERI, PERAKENDE_KASA_HAREKETLERI, PERAKENDE_STOK_HAREKETLERI } from './faturaData';
+import { ORNEK_KASALAR, ORNEK_KASA_HAREKETLERI } from './kasaData';
+import { ORNEK_STOKLAR, ORNEK_STOK_HAREKETLERI } from './stokData';
+import { durumTamamla, veriOku, veriYaz } from './kalicilik';
+import { BulutSenkron, type SenkronDurumu, type YilIslemi } from './bulutSenkron';
+import { BULUT_MODU } from '@/lib/supabase';
+import { useAuth } from '@/auth/AuthContext';
+import { aktifYil, aktifYilAyarla, yilDisiHatasi } from './calismaYili';
+import { devirUygula, donemlereAyir, yeniYilDurumu, type DevirKaydi, type DevirSecimi, type Donemler } from './donemler';
+import { zirvePaketiUygula, type ZirvePaket } from './zirveAktarim';
+import { belgeSilmePlani, geriYuklemeEngeli, hedefIslemId, silmePlaniOlustur, sonBakiyeEngeli } from './silme';
 
-interface State {
+export interface State {
   cariler: CariKart[];
   hareketler: CariHareket[];
   cekler: Cek[];
   kasalar: Kasa[];
   kasaHareketleri: KasaHareket[];
+  bankaHesaplari: BankaHesabi[];
+  bankaHareketleri: BankaHareket[];
+  stoklar: StokKart[];
+  stokHareketleri: StokHareket[];
+  /** Fatura belgeleri (satırlar ve toplamlar); cari/kasa/stok satırlarıyla aynı islemId. */
+  faturalar: Fatura[];
+  /** Son Silinenler: silinen kayıtların tam kopyası, açıklama ve kim/ne zaman (en yeni başta). */
+  silinenler: SilinenKayit[];
+  /** İşlemlere eklenen belgelerin bilgisi (dosyalar `lib/belgeDeposu.ts` deposunda); aynı islemId. */
+  belgeler: BelgeKaydi[];
+  /** Vade takibi: faturalara düşülen ödeme işaretleri (kısmi/tam). Hareket oluşturmaz; `faturaId` ile bağlı. */
+  faturaOdemeleri: FaturaOdemeIsareti[];
+  /** Önceki çalışma yılından devredilen vadeli / açık hesap faturalar (yalnızca vade takibi; hareket yok). */
+  devredenFaturalar: Fatura[];
+  /** Bu yıla yapılan devirlerin özeti (tekrar devirde önceki devir bulunur). */
+  devirler: DevirKaydi[];
 }
 
-type Action =
+export type Action =
   | { type: 'cari-kaydet'; cari: CariKart }
   | { type: 'hareket-ekle'; hareketler: CariHareket[] }
   | { type: 'cek-kaydet'; cek: Cek }
   | { type: 'kasa-kaydet'; kasa: Kasa }
-  /** Tek işlemin tüm satırlarını (cari + kasa + çek durumu) birlikte yazar. */
-  | { type: 'toplu'; hareketler?: CariHareket[]; kasaHareketleri?: KasaHareket[]; cek?: Cek };
+  | { type: 'banka-kaydet'; hesap: BankaHesabi }
+  | { type: 'stok-kaydet'; stok: StokKart }
+  | { type: 'sil'; kayit: SilinenKayit }
+  /** Düzenleme: eski işlemin kayıtları çıkarılır, yeni işlemin aksiyonları aynı anda uygulanır. */
+  | { type: 'duzenle'; veri: SilinenVeri; aksiyonlar: Action[] }
+  | { type: 'geri-yukle'; id: string; kullanici: string; zaman: string }
+  /** İşleme belge ekler (dosyalar önceden dosya deposuna yazılmış olmalı). */
+  | { type: 'belge-ekle'; belgeler: BelgeKaydi[] }
+  /** Vade takibi: faturaya ödeme işareti ekler / işareti geri alır (yalnızca takip, hareket yok). */
+  | { type: 'odeme-isaretle'; isaret: FaturaOdemeIsareti }
+  | { type: 'odeme-isareti-geri-al'; id: string }
+  /** Tek işlemin tüm satırlarını (cari + kasa + banka + stok + çek durumu) birlikte yazar. */
+  /** Zirve'den içe aktarma: aynı carilerin önceki Zirve kayıtlarını yenileriyle değiştirir (bkz. zirveAktarim.ts). */
+  | { type: 'zirve-aktar'; paket: ZirvePaket }
+  | { type: 'toplu'; hareketler?: CariHareket[]; kasaHareketleri?: KasaHareket[]; bankaHareketleri?: BankaHareket[]; stokHareketleri?: StokHareket[]; cek?: Cek; fatura?: Fatura };
 
 const upsert = <T extends { id: string }>(list: T[], x: T) => (list.some((y) => y.id === x.id) ? list.map((y) => (y.id === x.id ? x : y)) : [...list, x]);
+const cikar = <T extends { id: string }>(list: T[], sil: T[] | undefined) => {
+  if (!sil?.length) return list;
+  const ids = new Set(sil.map((x) => x.id));
+  return list.filter((x) => !ids.has(x.id));
+};
+const ekle = <T extends { id: string }>(list: T[], geri: T[] | undefined) => (geri?.length ? [...cikar(list, geri), ...geri] : list);
+/** Varsayılan kalmadıysa ilk aktif kaydı varsayılan yapar. */
+const varsayilanTamamla = <T extends { varsayilan: boolean; aktif: boolean }>(list: T[]) => {
+  if (!list.length || list.some((x) => x.varsayilan)) return list;
+  const i = Math.max(0, list.findIndex((x) => x.aktif));
+  return list.map((x, j) => (j === i ? { ...x, varsayilan: true } : x));
+};
+
+/** Silinen/düzenlenen kayıtları depodan çıkarır (çek durumlarını `sonra` haline getirir). */
+function kayitlariCikar(state: State, v: SilinenVeri): State {
+  let cekler = state.cekler;
+  for (const d of v.cekler ?? []) cekler = d.sonra ? upsert(cekler, d.sonra) : cekler.filter((c) => c.id !== d.once.id);
+  return {
+    ...state,
+    hareketler: cikar(state.hareketler, v.hareketler),
+    kasaHareketleri: cikar(state.kasaHareketleri, v.kasaHareketleri),
+    bankaHareketleri: cikar(state.bankaHareketleri, v.bankaHareketleri),
+    stokHareketleri: cikar(state.stokHareketleri, v.stokHareketleri),
+    faturalar: cikar(state.faturalar, v.faturalar),
+    cekler,
+    cariler: cikar(state.cariler, v.cariler),
+    kasalar: varsayilanTamamla(cikar(state.kasalar, v.kasalar)),
+    bankaHesaplari: varsayilanTamamla(cikar(state.bankaHesaplari, v.bankaHesaplari)),
+    stoklar: cikar(state.stoklar, v.stoklar),
+    belgeler: cikar(state.belgeler, v.belgeler),
+  };
+}
 
 function reducer(state: State, action: Action): State {
   switch (action.type) {
@@ -63,8 +176,10 @@ function reducer(state: State, action: Action): State {
         cariler: exists ? state.cariler.map((c) => (c.id === action.cari.id ? action.cari : c)) : [...state.cariler, action.cari],
       };
     }
+    // Ekleyen aksiyonlar kimliğe göre tekrarsızdır: bulutta kaydedilemeden kalan aksiyon sayfa yenilenince
+    // güncel verinin üzerine yeniden uygulanabilir (zaten yazılmışsa ikinci kez eklenmez).
     case 'hareket-ekle':
-      return { ...state, hareketler: [...state.hareketler, ...action.hareketler] };
+      return { ...state, hareketler: ekle(state.hareketler, action.hareketler) };
     case 'cek-kaydet': {
       const exists = state.cekler.some((c) => c.id === action.cek.id);
       return {
@@ -77,24 +192,84 @@ function reducer(state: State, action: Action): State {
       const digerleri = action.kasa.varsayilan ? state.kasalar.map((k) => ({ ...k, varsayilan: false })) : state.kasalar;
       return { ...state, kasalar: upsert(digerleri, action.kasa) };
     }
+    case 'banka-kaydet': {
+      const digerleri = action.hesap.varsayilan ? state.bankaHesaplari.map((b) => ({ ...b, varsayilan: false })) : state.bankaHesaplari;
+      return { ...state, bankaHesaplari: upsert(digerleri, action.hesap) };
+    }
+    case 'stok-kaydet':
+      return { ...state, stoklar: upsert(state.stoklar, action.stok) };
+    case 'sil':
+      return { ...kayitlariCikar(state, action.kayit.veri), silinenler: [action.kayit, ...state.silinenler.filter((x) => x.id !== action.kayit.id)] };
+    case 'duzenle':
+      // Belgeler işleme (islemId korunur) bağlı kalır; düzenleme onları silmez.
+      return action.aksiyonlar.reduce(reducer, kayitlariCikar(state, { ...action.veri, belgeler: undefined }));
+    case 'odeme-isaretle':
+      return { ...state, faturaOdemeleri: ekle(state.faturaOdemeleri, [action.isaret]) };
+    case 'odeme-isareti-geri-al':
+      return { ...state, faturaOdemeleri: state.faturaOdemeleri.filter((x) => x.id !== action.id) };
+    case 'belge-ekle':
+      return { ...state, belgeler: [...cikar(state.belgeler, action.belgeler), ...action.belgeler] };
+    case 'geri-yukle': {
+      const k = state.silinenler.find((x) => x.id === action.id);
+      if (!k || k.geriYukleme) return state;
+      const v = k.veri;
+      let cekler = state.cekler;
+      for (const d of v.cekler ?? []) cekler = upsert(cekler, d.once);
+      // Geri gelen kasa/banka kartı varsayılan olarak dönmez (mevcut varsayılan korunur).
+      const varsayilansiz = <T extends { varsayilan: boolean }>(xs: T[] | undefined) => xs?.map((x) => ({ ...x, varsayilan: false }));
+      return {
+        ...state,
+        hareketler: ekle(state.hareketler, v.hareketler),
+        kasaHareketleri: ekle(state.kasaHareketleri, v.kasaHareketleri),
+        bankaHareketleri: ekle(state.bankaHareketleri, v.bankaHareketleri),
+        stokHareketleri: ekle(state.stokHareketleri, v.stokHareketleri),
+        faturalar: ekle(state.faturalar, v.faturalar),
+        cekler,
+        cariler: ekle(state.cariler, v.cariler),
+        kasalar: varsayilanTamamla(ekle(state.kasalar, varsayilansiz(v.kasalar))),
+        bankaHesaplari: varsayilanTamamla(ekle(state.bankaHesaplari, varsayilansiz(v.bankaHesaplari))),
+        stoklar: ekle(state.stoklar, v.stoklar),
+        belgeler: ekle(state.belgeler, v.belgeler),
+        silinenler: state.silinenler.map((x) => (x.id === k.id ? { ...x, geriYukleme: { kullanici: action.kullanici, zaman: action.zaman } } : x)),
+      };
+    }
+    case 'zirve-aktar':
+      return zirvePaketiUygula(state, action.paket);
     case 'toplu':
       return {
         ...state,
-        hareketler: action.hareketler ? [...state.hareketler, ...action.hareketler] : state.hareketler,
-        kasaHareketleri: action.kasaHareketleri ? [...state.kasaHareketleri, ...action.kasaHareketleri] : state.kasaHareketleri,
+        hareketler: ekle(state.hareketler, action.hareketler),
+        kasaHareketleri: ekle(state.kasaHareketleri, action.kasaHareketleri),
+        bankaHareketleri: ekle(state.bankaHareketleri, action.bankaHareketleri),
+        stokHareketleri: ekle(state.stokHareketleri, action.stokHareketleri),
         cekler: action.cek ? upsert(state.cekler, action.cek) : state.cekler,
+        faturalar: action.fatura ? upsert(state.faturalar, action.fatura) : state.faturalar,
       };
   }
 }
 
 /** Yalnızca kasada doğan işlemlerin belge önekleri (cari tahsilat/ödeme TF/OF kullanır). */
-export const KASA_BELGE_ONEK: Record<Exclude<KasaIslemTuru, 'cari-tahsilat' | 'cari-odeme'>, string> = {
+/** Perakende kasa satırları fatura numarasını (PSF/PSIF) taşır. */
+export const KASA_BELGE_ONEK: Record<Exclude<KasaIslemTuru, 'cari-tahsilat' | 'cari-odeme' | 'perakende-satis' | 'perakende-iade'>, string> = {
   devir: 'DVR',
   'bankaya-yatirilan': 'BY',
   'bankadan-cekilen': 'BC',
   'cek-tahsilat': 'CT',
   'cek-odeme': 'CO',
+  'diger-giris': 'DG',
+  'diger-cikis': 'DC',
 };
+
+/** Banka işlemi belge serileri. Para yatırma/çekme kasa ile ortak (BY/BC), havaleler cari fiş serisini (TF/OF) kullanır. */
+export type BankaBelgeTuru = 'para-yatirma' | 'para-cekme' | 'virman' | 'gelen-havale' | 'giden-havale' | 'masraf';
+const BANKA_BELGE_ONEK: Record<'virman' | 'masraf', string> = { virman: 'VR', masraf: 'BM' };
+
+/** Aynı önekteki en büyük sıra + 1 (örn. BY-2026-0002). */
+function sonrakiSeri(onek: string, ...listeler: { belgeNo: string }[][]) {
+  let max = 0;
+  for (const liste of listeler) for (const h of liste) if (h.belgeNo.startsWith(onek)) max = Math.max(max, Number(h.belgeNo.slice(onek.length)) || 0);
+  return `${onek}${String(max + 1).padStart(4, '0')}`;
+}
 
 export const BELGE_ONEK: Record<CariIslemTuru, string> = {
   devir: 'DVR',
@@ -107,11 +282,51 @@ export const BELGE_ONEK: Record<CariIslemTuru, string> = {
   'satis-iade-faturasi': 'SIF',
   'alis-iade-faturasi': 'AIF',
   'mustahsil-makbuzu': 'MM',
+  'perakende-satis-faturasi': 'PSF',
+  'perakende-satis-iade-faturasi': 'PSIF',
   'cek-giris': 'CG',
   'cek-cikis': 'CC',
 };
 
+const cariAdiKisa = (c: Pick<CariKart, 'ad' | 'soyad'>) => (c.soyad ? `${c.ad} ${c.soyad}` : c.ad);
+
 let seq = 0;
+/** İşlem tarihi seçili çalışma yılının dışındaysa hata fırlatır (vade tarihleri kontrol edilmez). */
+function yilKontrol(tarih: string | undefined) {
+  const h = yilDisiHatasi(tarih);
+  if (h) throw new Error(h);
+}
+
+/** Bir aksiyonun yazdığı işlem tarihleri (çek ve fatura vadeleri hariç). */
+function aksiyonTarihleri(a: Action): string[] {
+  switch (a.type) {
+    case 'toplu':
+      return [
+        ...(a.hareketler ?? []).map((x) => x.tarih),
+        ...(a.kasaHareketleri ?? []).map((x) => x.tarih),
+        ...(a.bankaHareketleri ?? []).map((x) => x.tarih),
+        ...(a.stokHareketleri ?? []).map((x) => x.tarih),
+        ...(a.fatura ? [a.fatura.tarih] : []),
+      ];
+    case 'hareket-ekle':
+      return a.hareketler.map((x) => x.tarih);
+    case 'odeme-isaretle':
+      return [a.isaret.tarih];
+    case 'zirve-aktar':
+      return [
+        ...a.paket.hareketler.map((x) => x.tarih),
+        ...a.paket.faturalar.map((x) => x.tarih),
+        ...(a.paket.kasaHareketleri ?? []).map((x) => x.tarih),
+        ...(a.paket.bankaHareketleri ?? []).map((x) => x.tarih),
+        ...(a.paket.stokHareketleri ?? []).map((x) => x.tarih),
+      ];
+    case 'duzenle':
+      return a.aksiyonlar.flatMap(aksiyonTarihleri);
+    default:
+      return [];
+  }
+}
+
 const yeniId = (p: string) => `${p}-${Date.now().toString(36)}-${(seq++).toString(36)}`;
 
 /** Tek ayaklı hareket (yönü işlem türünden gelir). */
@@ -137,16 +352,55 @@ function tekAyak(
   };
 }
 
-function useCariStoreValue() {
-  const [state, dispatch] = useReducer(reducer, {
-    cariler: ORNEK_CARILER,
-    hareketler: ORNEK_HAREKETLER,
-    cekler: ORNEK_CEKLER,
-    kasalar: ORNEK_KASALAR,
-    kasaHareketleri: ORNEK_KASA_HAREKETLERI,
-  });
+/**
+ * VITE_BOS_VERI=true ise (test/demo yayını) uygulama örnek veriler olmadan açılır ve girilen veriler tarayıcıda
+ * kalıcı saklanır (her çalışma yılı ayrı). İlk açılışta yalnızca varsayılan "Merkez Kasa" (bakiyesiz) vardır.
+ */
+export const BOS_VERI = import.meta.env.VITE_BOS_VERI === 'true' || BULUT_MODU;
 
-  return useMemo(() => {
+const ORNEK_DURUM: State = {
+  cariler: ORNEK_CARILER,
+  hareketler: [...ORNEK_HAREKETLER, ...PERAKENDE_CARI_HAREKETLERI],
+  cekler: ORNEK_CEKLER,
+  kasalar: ORNEK_KASALAR,
+  kasaHareketleri: [...ORNEK_KASA_HAREKETLERI, ...PERAKENDE_KASA_HAREKETLERI],
+  bankaHesaplari: ORNEK_BANKA_HESAPLARI,
+  bankaHareketleri: ORNEK_BANKA_HAREKETLERI,
+  stoklar: ORNEK_STOKLAR,
+  stokHareketleri: [...ORNEK_STOK_HAREKETLERI, ...PERAKENDE_STOK_HAREKETLERI],
+  // Örnek veride ileri vadeli faturalar "vadeli", diğerleri açık hesap sayılır (perakende peşin = kasalı).
+  faturalar: ORNEK_FATURALAR.map((f) => ({
+    ...f,
+    odemeTipi: faturaIadeMi(f.tur) ? undefined : faturaPerakendeMi(f.tur) && f.kasaId ? 'pesin' : f.vadeTarihi && f.vadeTarihi > f.tarih ? 'vadeli' : 'acik-hesap',
+  })),
+  silinenler: [],
+  belgeler: [],
+  faturaOdemeleri: [],
+  devredenFaturalar: [],
+  devirler: [],
+};
+
+const BOS_DURUM: State = {
+  cariler: [],
+  hareketler: [],
+  cekler: [],
+  kasalar: ORNEK_KASALAR.filter((k) => k.varsayilan),
+  kasaHareketleri: [],
+  bankaHesaplari: [],
+  bankaHareketleri: [],
+  stoklar: [],
+  stokHareketleri: [],
+  faturalar: [],
+  silinenler: [],
+  belgeler: [],
+  faturaOdemeleri: [],
+  devredenFaturalar: [],
+  devirler: [],
+};
+
+/** Depo arayüzü: verilen duruma göre okuma yardımcıları ve kayıt fonksiyonları (yazmalar `dispatch` ile). */
+function apiOlustur(state: State, dispatch: (a: Action) => void) {
+  {
     const cariById = (id: string | undefined) => state.cariler.find((c) => c.id === id);
 
     /** Örn. TF-2026-0189: aynı önek ve yıldaki en büyük sıra + 1. */
@@ -154,7 +408,8 @@ function useCariStoreValue() {
       const yil = tarih.slice(0, 4);
       const onek = `${BELGE_ONEK[tur]}-${yil}-`;
       let max = 0;
-      for (const h of state.hareketler) {
+      // Carisiz perakende faturalar cari hareketi oluşturmadığından fatura belgeleri de taranır.
+      for (const h of [...state.hareketler, ...state.faturalar]) {
         if (h.belgeNo.startsWith(onek)) max = Math.max(max, Number(h.belgeNo.slice(onek.length)) || 0);
       }
       return `${onek}${String(max + 1).padStart(4, '0')}`;
@@ -165,6 +420,14 @@ function useCariStoreValue() {
       let max = 0;
       for (const c of state.cariler) if (c.kod.startsWith(onek)) max = Math.max(max, Number(c.kod.slice(onek.length)) || 0);
       return `${onek}${String(max + 1).padStart(4, '0')}`;
+    };
+
+    /** Açılış fişlerinde ortak doğrulama. */
+    const acilisKontrol = (g: { tarih: string; belgeNo: string; tutar: number }) => {
+      if (!(g.tutar > 0)) throw new Error('Tutar sıfırdan büyük olmalı.');
+      if (!g.belgeNo.trim()) throw new Error('Fiş no zorunlu.');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(g.tarih)) throw new Error('Geçerli bir tarih girin.');
+      yilKontrol(g.tarih);
     };
 
     const kasaById = (id: string | undefined) => state.kasalar.find((k) => k.id === id);
@@ -200,22 +463,142 @@ function useCariStoreValue() {
       };
     };
 
+    const bankaById = (id: string | undefined) => state.bankaHesaplari.find((b) => b.id === id);
+    const bankaBakiyesi = (id: string) => state.bankaHareketleri.reduce((t, h) => (h.bankaHesapId === id ? t + h.giris - h.cikis : t), 0);
+
+    /** IBAN isteğe bağlıdır: boşsa undefined döner; doluysa geçerli ve başka hesapta kullanılmamış olmalıdır. */
+    const ibanKontrol = (girilen: string | undefined, haricId?: string) => {
+      if (ibanBos(girilen)) return undefined;
+      if (!ibanGecerli(girilen!)) throw new Error('Geçerli bir TR IBAN girin (TR + 24 hane) ya da alanı boş bırakın.');
+      const iban = ibanBicimle(girilen!);
+      if (state.bankaHesaplari.some((b) => b.id !== haricId && !ibanBos(b.iban) && ibanBicimle(b.iban!) === iban)) throw new Error('Bu IBAN ile kayıtlı bir hesap zaten var.');
+      return iban;
+    };
+
+    /** Banka satırı oluşturur (bakiye kontrolü `bankaBakiyeKontrol` ile işlem bazında yapılır). */
+    const bankaSatiri = (
+      base: { bankaHesapId: string; tarih: string; belgeNo: string; aciklama: string; kasaId?: string; cariId?: string; karsiBankaHesapId?: string; masrafTuru?: BankaMasrafTuru },
+      islemTuru: BankaIslemTuru,
+      tutar: number,
+      islemId: string,
+    ): BankaHareket => {
+      const hesap = bankaById(base.bankaHesapId);
+      if (!hesap) throw new Error('Banka hesabı seçilmelidir.');
+      if (!(tutar > 0)) throw new Error('Tutar sıfırdan büyük olmalı.');
+      const yon = BANKA_ISLEM_YON[islemTuru];
+      return {
+        id: yeniId('bh'),
+        islemId,
+        islemTuru,
+        bankaHesapId: hesap.id,
+        tarih: base.tarih,
+        belgeNo: base.belgeNo,
+        aciklama: base.aciklama || BANKA_ISLEM_ETIKET[islemTuru],
+        kasaId: base.kasaId,
+        cariId: base.cariId,
+        karsiBankaHesapId: base.karsiBankaHesapId,
+        masrafTuru: base.masrafTuru,
+        giris: yon === 'giris' ? tutar : 0,
+        cikis: yon === 'cikis' ? tutar : 0,
+      };
+    };
+
+    /** Bir işlemin tüm banka satırları yazıldıktan sonra hiçbir hesap eksiye düşemez. */
+    const bankaBakiyeKontrol = (satirlar: BankaHareket[]) => {
+      const fark = new Map<string, number>();
+      for (const s of satirlar) fark.set(s.bankaHesapId, (fark.get(s.bankaHesapId) ?? 0) + s.giris - s.cikis);
+      for (const [id, f] of fark) {
+        const mevcut = bankaBakiyesi(id);
+        if (mevcut + f < 0) throw new Error(`${bankaById(id)?.ad ?? 'Banka'} bakiyesi yetersiz (mevcut ${formatMoney(mevcut)}). Vadesiz hesap eksi bakiye veremez.`);
+      }
+    };
+
+    /** Masraf + isteğe bağlı BSMV satırları (aynı işleme bağlı). */
+    const masrafSatirlari = (
+      base: { bankaHesapId: string; tarih: string; belgeNo: string },
+      masrafTuru: BankaMasrafTuru,
+      tutar: number,
+      bsmv: boolean | undefined,
+      islemId: string,
+      aciklama = BANKA_MASRAF_ETIKET[masrafTuru],
+    ) => {
+      const satirlar = [bankaSatiri({ ...base, aciklama, masrafTuru }, 'masraf', tutar, islemId)];
+      const vergi = bsmv ? bsmvHesapla(tutar) : 0;
+      if (vergi > 0) satirlar.push(bankaSatiri({ ...base, aciklama: `BSMV (%${BSMV_ORANI})`, masrafTuru: 'bsmv' }, 'masraf', vergi, islemId));
+      return satirlar;
+    };
+
+    /** Kasa ↔ banka: aynı belge ve islemId ile kasa ve banka satırı birlikte yazılır. */
+    const kasaBankaTransfer = (g: { kasaId: string; bankaHesapId: string; tarih: string; belgeNo: string; tutar: number; aciklama: string }, yatirma: boolean) => {
+      const banka = bankaById(g.bankaHesapId);
+      if (!banka) throw new Error('Banka hesabı seçilmelidir.');
+      const kasa = kasaById(g.kasaId);
+      if (!kasa) throw new Error('Kasa seçilmelidir.');
+      const islemId = yeniId('i');
+      const kasaTur: KasaIslemTuru = yatirma ? 'bankaya-yatirilan' : 'bankadan-cekilen';
+      const kasaAciklama = g.aciklama || `${KASA_ISLEM_ETIKET[kasaTur]} · ${banka.banka}`;
+      const bankaAciklama = g.aciklama || `${yatirma ? 'Kasadan yatırılan' : 'Kasaya çekilen'} · ${kasa.ad}`;
+      const kasaSatir = kasaSatiri({ ...g, aciklama: kasaAciklama }, kasaTur, g.tutar, islemId);
+      const bankaSatir = bankaSatiri({ ...g, aciklama: bankaAciklama }, yatirma ? 'para-yatirma' : 'para-cekme', g.tutar, islemId);
+      bankaBakiyeKontrol([bankaSatir]);
+      dispatch({ type: 'toplu', kasaHareketleri: [kasaSatir], bankaHareketleri: [bankaSatir] });
+    };
+
+    /* ----------------------------- Stok ----------------------------- */
+    const stokById = (id: string | undefined) => state.stoklar.find((x) => x.id === id);
+    /** Her stok kartı için yürüyen kalan / ortalama maliyet / değer (hareketli ağırlıklı ortalama). */
+    const stokHesaplari = new Map<string, ReturnType<typeof stokYuruyen>>();
+    {
+      const grup = new Map<string, StokHareket[]>();
+      for (const h of state.stokHareketleri) grup.set(h.stokId, [...(grup.get(h.stokId) ?? []), h]);
+      for (const st of state.stoklar) stokHesaplari.set(st.id, stokYuruyen(grup.get(st.id) ?? []));
+    }
+    const stokHesabi = (id: string) => stokHesaplari.get(id) ?? stokYuruyen([]);
+
+    /** Fatura satırlarından stok hareketleri (hizmet kartları ve stoksuz satırlar hariç). */
+    const faturaStokSatirlari = (g: FaturaGirisi, islemId: string): StokHareket[] =>
+      g.satirlar.flatMap((s) => {
+        const stok = stokById(s.stokId);
+        if (!stok || stok.tur === 'hizmet' || !(s.miktar > 0)) return [];
+        const net = faturaSatirHesapla(s).net;
+        return [
+          {
+            id: yeniId('sh'),
+            stokId: stok.id,
+            tarih: g.tarih,
+            belgeNo: g.belgeNo,
+            hareketTuru: FATURA_STOK_HAREKET[g.tur],
+            miktar: miktarYuvarla(s.miktar),
+            birimFiyat: Math.round(net / s.miktar),
+            tutar: net,
+            cariId: g.cariId,
+            islemId,
+            aciklama: g.aciklama || (g.iadeFaturaNo ? `${CARI_ISLEM_ETIKET[g.tur]} (${g.iadeFaturaNo})` : CARI_ISLEM_ETIKET[g.tur]),
+          },
+        ];
+      });
+
     return {
       ...state,
-      bankaHesaplari: BANKA_HESAPLARI,
+      posHesaplari: POS_HESAPLARI,
       kasaById,
       kasaBakiyesi,
       varsayilanKasa: state.kasalar.find((k) => k.varsayilan && k.aktif) ?? state.kasalar[0],
       kasaHareketleriOf: (kasaId: string) => state.kasaHareketleri.filter((h) => h.kasaId === kasaId),
 
+      /** Açılış fişi no (örn. DVR-2026-0001); seri modül bazındadır. */
+      sonrakiAcilisBelgeNo(modul: 'cari' | 'kasa' | 'banka', tarih = new Date().toISOString().slice(0, 10)) {
+        const onek = `DVR-${tarih.slice(0, 4)}-`;
+        return sonrakiSeri(onek, modul === 'cari' ? state.hareketler : modul === 'kasa' ? state.kasaHareketleri : state.bankaHareketleri);
+      },
+
       /** Kasa işlemi belge no: cari tahsilat/ödemede TF/OF serisi, diğerlerinde kasa serisi. */
       sonrakiKasaBelgeNo(tur: KasaIslemTuru, tarih = new Date().toISOString().slice(0, 10)) {
         if (tur === 'cari-tahsilat') return sonrakiBelgeNo('tahsilat', tarih);
         if (tur === 'cari-odeme') return sonrakiBelgeNo('odeme', tarih);
-        const onek = `${KASA_BELGE_ONEK[tur]}-${tarih.slice(0, 4)}-`;
-        let max = 0;
-        for (const h of state.kasaHareketleri) if (h.belgeNo.startsWith(onek)) max = Math.max(max, Number(h.belgeNo.slice(onek.length)) || 0);
-        return `${onek}${String(max + 1).padStart(4, '0')}`;
+        if (tur === 'perakende-satis') return sonrakiBelgeNo('perakende-satis-faturasi', tarih);
+        if (tur === 'perakende-iade') return sonrakiBelgeNo('perakende-satis-iade-faturasi', tarih);
+        return sonrakiSeri(`${KASA_BELGE_ONEK[tur]}-${tarih.slice(0, 4)}-`, state.kasaHareketleri, state.bankaHareketleri);
       },
 
       sonrakiKasaKod() {
@@ -225,6 +608,7 @@ function useCariStoreValue() {
       },
 
       kasaKaydet(g: KasaGirisi) {
+        if (g.acilisBakiyesi && g.acilisBakiyesi > 0) yilKontrol(g.acilisTarihi);
         if (!g.ad.trim()) throw new Error('Kasa adı zorunlu.');
         if (state.kasalar.some((k) => k.kod === g.kod)) throw new Error('Bu kasa kodu zaten kullanılıyor.');
         const kasa: Kasa = {
@@ -250,6 +634,26 @@ function useCariStoreValue() {
         return kasa;
       },
 
+      /** Kasa kartını günceller (kod, ad, açıklama, varsayılan). Hareketler değişmez. */
+      kasaGuncelle(id: string, g: { kod: string; ad: string; aciklama?: string; varsayilan?: boolean }) {
+        const eski = kasaById(id);
+        if (!eski) throw new Error('Kasa bulunamadı.');
+        if (!g.ad.trim()) throw new Error('Kasa adı zorunlu.');
+        if (state.kasalar.some((k) => k.kod === g.kod && k.id !== id)) throw new Error('Bu kasa kodu zaten kullanılıyor.');
+        const kasa: Kasa = { ...eski, kod: g.kod, ad: g.ad.trim(), aciklama: g.aciklama, varsayilan: !!g.varsayilan || (eski.varsayilan && !g.varsayilan && !state.kasalar.some((k) => k.id !== id && k.varsayilan)) };
+        dispatch({ type: 'kasa-kaydet', kasa });
+        return kasa;
+      },
+
+      /**
+       * Kasa açılış fişi: yalnızca bu kasaya "devir" girişi yazar. Karşı hesap (cari/banka) yoktur;
+       * kasa defterinde ve raporlarda açılış/devir olarak görünür, nakit akışına ve gelir-gidere girmez.
+       */
+      kasaAcilisFisiKaydet(g: KasaAcilisFisiGirisi) {
+        acilisKontrol(g);
+        dispatch({ type: 'toplu', kasaHareketleri: [kasaSatiri({ ...g, aciklama: g.aciklama || 'Açılış fişi' }, 'devir', g.tutar, yeniId('i'))] });
+      },
+
       /** Kasadan cari tahsilat/ödeme: kasa satırı + cari ekstresine tahsilat/ödeme fişi. */
       kasaCariIslemKaydet(g: KasaCariIslemGirisi) {
         const cari = cariById(g.cariId);
@@ -266,11 +670,142 @@ function useCariStoreValue() {
         });
       },
 
+      /** Kasadan bankaya yatırma / bankadan çekme: banka hesabına da aynı kayıt yazılır. */
       kasaBankaIslemKaydet(g: KasaBankaIslemGirisi) {
-        const banka = BANKA_HESAPLARI.find((b) => b.id === g.bankaHesapId);
+        kasaBankaTransfer(g, g.tur === 'bankaya-yatirilan');
+      },
+
+      /* ---------------------------- Banka ---------------------------- */
+      bankaById,
+      bankaBakiyesi,
+      varsayilanBanka: state.bankaHesaplari.find((b) => b.varsayilan && b.aktif) ?? state.bankaHesaplari.find((b) => b.aktif),
+      bankaHareketleriOf: (id: string) => state.bankaHareketleri.filter((h) => h.bankaHesapId === id),
+
+      sonrakiBankaBelgeNo(tur: BankaBelgeTuru, tarih = new Date().toISOString().slice(0, 10)) {
+        const yil = tarih.slice(0, 4);
+        if (tur === 'gelen-havale') return sonrakiBelgeNo('tahsilat', tarih);
+        if (tur === 'giden-havale') return sonrakiBelgeNo('odeme', tarih);
+        if (tur === 'para-yatirma' || tur === 'para-cekme') return sonrakiSeri(`${tur === 'para-yatirma' ? 'BY' : 'BC'}-${yil}-`, state.kasaHareketleri, state.bankaHareketleri);
+        return sonrakiSeri(`${BANKA_BELGE_ONEK[tur]}-${yil}-`, state.bankaHareketleri);
+      },
+
+      sonrakiBankaKod() {
+        let max = 0;
+        for (const b of state.bankaHesaplari) if (b.kod.startsWith('BNK-')) max = Math.max(max, Number(b.kod.slice(4)) || 0);
+        return `BNK-${String(max + 1).padStart(2, '0')}`;
+      },
+
+      bankaHesabiKaydet(g: BankaHesabiGirisi) {
+        if (g.acilisBakiyesi && g.acilisBakiyesi > 0) yilKontrol(g.acilisTarihi);
+        if (!g.banka.trim()) throw new Error('Banka adı zorunlu.');
+        if (state.bankaHesaplari.some((b) => b.kod === g.kod)) throw new Error('Bu hesap kodu zaten kullanılıyor.');
+        const iban = ibanKontrol(g.iban);
+        const hesap: BankaHesabi = {
+          id: yeniId('banka'),
+          kod: g.kod,
+          banka: g.banka.trim(),
+          sube: g.sube?.trim() || undefined,
+          hesapNo: g.hesapNo?.trim() || undefined,
+          iban,
+          ad: g.sube?.trim() ? `${g.banka.trim()} · ${g.sube.trim()}` : g.banka.trim(),
+          aciklama: g.aciklama,
+          paraBirimi: 'TRY',
+          varsayilan: !!g.varsayilan || !state.bankaHesaplari.some((b) => b.aktif),
+          aktif: true,
+          olusturma: g.acilisTarihi ?? new Date().toISOString().slice(0, 10),
+        };
+        dispatch({ type: 'banka-kaydet', hesap });
+        if (g.acilisBakiyesi && g.acilisBakiyesi > 0) {
+          const tarih = g.acilisTarihi ?? hesap.olusturma;
+          dispatch({
+            type: 'toplu',
+            bankaHareketleri: [
+              { id: yeniId('bh'), islemId: yeniId('i'), islemTuru: 'devir', bankaHesapId: hesap.id, tarih, belgeNo: sonrakiSeri(`DVR-${tarih.slice(0, 4)}-`, state.bankaHareketleri), aciklama: 'Açılış bakiyesi', giris: g.acilisBakiyesi, cikis: 0 },
+            ],
+          });
+        }
+        return hesap;
+      },
+
+      /** Banka hesap kartını günceller. Hareketler değişmez. */
+      bankaHesabiGuncelle(id: string, g: Omit<BankaHesabiGirisi, 'acilisBakiyesi' | 'acilisTarihi'>) {
+        const eski = bankaById(id);
+        if (!eski) throw new Error('Banka hesabı bulunamadı.');
+        if (!g.banka.trim()) throw new Error('Banka adı zorunlu.');
+        if (state.bankaHesaplari.some((b) => b.kod === g.kod && b.id !== id)) throw new Error('Bu hesap kodu zaten kullanılıyor.');
+        const iban = ibanKontrol(g.iban, id);
+        const hesap: BankaHesabi = {
+          ...eski,
+          kod: g.kod,
+          banka: g.banka.trim(),
+          sube: g.sube?.trim() || undefined,
+          hesapNo: g.hesapNo?.trim() || undefined,
+          iban,
+          ad: g.sube?.trim() ? `${g.banka.trim()} · ${g.sube.trim()}` : g.banka.trim(),
+          aciklama: g.aciklama,
+          varsayilan: !!g.varsayilan || (eski.varsayilan && !state.bankaHesaplari.some((b) => b.id !== id && b.varsayilan)),
+        };
+        dispatch({ type: 'banka-kaydet', hesap });
+        return hesap;
+      },
+
+      /**
+       * Banka hesabı açılış fişi: yalnızca bu hesaba "devir" girişi yazar. Kasaya, cariye veya başka hesaba
+       * yansımaz; hesap hareketlerinde ve raporlarda açılış/devir olarak görünür.
+       */
+      bankaAcilisFisiKaydet(g: BankaAcilisFisiGirisi) {
+        acilisKontrol(g);
+        dispatch({ type: 'toplu', bankaHareketleri: [bankaSatiri({ ...g, aciklama: g.aciklama || 'Açılış fişi' }, 'devir', g.tutar, yeniId('i'))] });
+      },
+
+      /** Banka modülündeki tüm işlemler tek giriş noktasından. */
+      bankaIslemKaydet(g: BankaIslemGirisi) {
+        const banka = bankaById(g.bankaHesapId);
         if (!banka) throw new Error('Banka hesabı seçilmelidir.');
-        const aciklama = g.aciklama || `${KASA_ISLEM_ETIKET[g.tur]} · ${banka.banka}`;
-        dispatch({ type: 'toplu', kasaHareketleri: [kasaSatiri({ ...g, aciklama }, g.tur, g.tutar, yeniId('i'))] });
+        const ortak = { bankaHesapId: banka.id, tarih: g.tarih, belgeNo: g.belgeNo };
+        const islemId = yeniId('i');
+        switch (g.tur) {
+          case 'para-yatirma':
+          case 'para-cekme':
+            kasaBankaTransfer(g, g.tur === 'para-yatirma');
+            return;
+          case 'virman': {
+            const hedef = bankaById(g.hedefBankaHesapId);
+            if (!hedef || hedef.id === banka.id) throw new Error('Farklı bir hedef hesap seçilmelidir.');
+            const satirlar = [
+              bankaSatiri({ ...ortak, aciklama: g.aciklama || `${hedef.ad} hesabına virman`, karsiBankaHesapId: hedef.id }, 'virman-giden', g.tutar, islemId),
+              bankaSatiri({ ...ortak, bankaHesapId: hedef.id, aciklama: g.aciklama || `${banka.ad} hesabından virman`, karsiBankaHesapId: banka.id }, 'virman-gelen', g.tutar, islemId),
+              ...(g.masraf ? masrafSatirlari(ortak, 'havale-eft', g.masraf, g.bsmv, islemId, 'Virman ücreti') : []),
+            ];
+            bankaBakiyeKontrol(satirlar);
+            dispatch({ type: 'toplu', bankaHareketleri: satirlar });
+            return;
+          }
+          case 'gelen-havale':
+          case 'giden-havale': {
+            const cari = cariById(g.cariId);
+            if (!cari) throw new Error('Cari kart seçilmelidir.');
+            const gelen = g.tur === 'gelen-havale';
+            const aciklama = g.aciklama || `${gelen ? 'Gelen havale/EFT' : 'Giden havale/EFT'} · ${banka.banka}`;
+            const satirlar = [
+              bankaSatiri({ ...ortak, aciklama, cariId: cari.id }, g.tur, g.tutar, islemId),
+              ...(g.masraf ? masrafSatirlari(ortak, 'havale-eft', g.masraf, g.bsmv, islemId) : []),
+            ];
+            bankaBakiyeKontrol(satirlar);
+            dispatch({
+              type: 'toplu',
+              bankaHareketleri: satirlar,
+              hareketler: [tekAyak({ cariId: cari.id, tarih: g.tarih, belgeNo: g.belgeNo, aciklama }, gelen ? 'tahsilat' : 'odeme', g.tutar, islemId)],
+            });
+            return;
+          }
+          case 'masraf': {
+            const satirlar = masrafSatirlari(ortak, g.masrafTuru, g.tutar, g.bsmv && g.masrafTuru !== 'bsmv' && g.masrafTuru !== 'faiz', islemId, g.aciklama || undefined);
+            bankaBakiyeKontrol(satirlar);
+            dispatch({ type: 'toplu', bankaHareketleri: satirlar });
+            return;
+          }
+        }
       },
 
       /** Çek tahsilatı: portföydeki alınan çek nakit tahsil edilir. Çek ödemesi: verdiğimiz kendi çekimiz kasadan ödenir. */
@@ -312,9 +847,29 @@ function useCariStoreValue() {
           });
           return;
         }
-        const hesap = KASA_BANKA_HESAPLARI.find((x) => x.id === g.hesapId);
+        if (g.odemeSekli === 'banka') {
+          // Banka hesabına da gelen/giden havale olarak yazılır.
+          const banka = bankaById(g.hesapId);
+          if (!banka) throw new Error('Banka hesabı seçilmelidir.');
+          const aciklama = g.aciklama || `${g.tur === 'tahsilat' ? 'Gelen havale/EFT' : 'Giden havale/EFT'} · ${banka.banka}`;
+          const satir = bankaSatiri({ bankaHesapId: banka.id, tarih: g.tarih, belgeNo: g.belgeNo, aciklama, cariId: g.cariId }, g.tur === 'tahsilat' ? 'gelen-havale' : 'giden-havale', g.tutar, islemId);
+          bankaBakiyeKontrol([satir]);
+          dispatch({ type: 'toplu', bankaHareketleri: [satir], hareketler: [tekAyak({ ...g, aciklama }, g.tur, g.tutar, islemId)] });
+          return;
+        }
+        const hesap = POS_HESAPLARI.find((x) => x.id === g.hesapId);
         const aciklama = g.aciklama || `${g.tur === 'tahsilat' ? 'Tahsilat' : 'Ödeme'} · ${hesap?.ad ?? ''}`;
         dispatch({ type: 'hareket-ekle', hareketler: [tekAyak({ ...g, aciklama }, g.tur, g.tutar, islemId)] });
+      },
+
+      /**
+       * Cari açılış fişi: yalnızca bu cari kartına seçilen yönde (borç/alacak) "devir" satırı yazar.
+       * Karşı kart, kasa veya banka satırı oluşmaz.
+       */
+      cariAcilisFisiKaydet(g: CariAcilisFisiGirisi) {
+        if (!cariById(g.cariId)) throw new Error('Cari kart seçilmelidir.');
+        acilisKontrol(g);
+        dispatch({ type: 'hareket-ekle', hareketler: [tekAyak({ ...g, aciklama: g.aciklama || 'Açılış fişi' }, 'devir', g.tutar, yeniId('i'), g.yon)] });
       },
 
       /** Dekontun iki ayağı aynı anda yazılır: Σborç = Σalacak. */
@@ -327,15 +882,248 @@ function useCariStoreValue() {
           type: 'hareket-ekle',
           hareketler: [
             tekAyak({ ...g, karsiCariId: g.karsiCariId }, g.tur, g.tutar, islemId, yon),
-            tekAyak({ ...g, cariId: g.karsiCariId, karsiCariId: g.cariId }, g.tur, g.tutar, islemId, ters),
+            tekAyak({ ...g, aciklama: g.karsiAciklama?.trim() || g.aciklama, cariId: g.karsiCariId, karsiCariId: g.cariId }, g.tur, g.tutar, islemId, ters),
           ],
         });
       },
 
-      faturaKaydet(g: FaturaGirisi) {
+      /**
+       * Fatura belgesi + cari hareketi + stok seçili satırların stok hareketleri aynı islemId ile yazılır.
+       * Perakende faturada:
+       * - Peşin (kasaId dolu): tutar kasaya giriş (iadede çıkış) olarak yazılır. Cari seçildiyse
+       *   ekstrede fatura ve aynı belge no'lu tahsilat/ödeme satırı birlikte görünür (bakiye değişmez).
+       * - Açık hesap (kasaId boş): cari zorunludur; tutar yalnızca cari karta yazılır.
+       */
+      faturaKaydet(giris: FaturaGirisi): Fatura {
+        // Ödeme şekli: iadede yok; perakendede kasa doluysa peşin. Vade tarihi yalnızca vadeli faturada tutulur.
+        let odemeTipi: FaturaOdemeTipi | undefined;
+        if (!faturaIadeMi(giris.tur)) {
+          if (faturaPerakendeMi(giris.tur)) odemeTipi = giris.kasaId ? 'pesin' : giris.odemeTipi === 'vadeli' ? 'vadeli' : 'acik-hesap';
+          else odemeTipi = giris.odemeTipi ?? 'acik-hesap';
+        }
+        if (odemeTipi === 'vadeli' && !giris.vadeTarihi) throw new Error('Vadeli faturada vade tarihi zorunludur.');
+        const g: FaturaGirisi = { ...giris, odemeTipi, vadeTarihi: odemeTipi === 'vadeli' ? giris.vadeTarihi : undefined };
         const t = faturaHesapla(g);
         const aciklama = g.aciklama || (g.iadeFaturaNo ? `${CARI_ISLEM_ETIKET[g.tur]} (${g.iadeFaturaNo})` : CARI_ISLEM_ETIKET[g.tur]);
-        dispatch({ type: 'hareket-ekle', hareketler: [tekAyak({ ...g, aciklama }, g.tur, t.cariTutar, yeniId('i'))] });
+        const perakende = faturaPerakendeMi(g.tur);
+        const kasaId = perakende ? g.kasaId || undefined : undefined;
+        const cari = cariById(g.cariId);
+        if (g.cariId && !cari) throw new Error('Cari kart bulunamadı.');
+        if (!cari && !kasaId) throw new Error(perakende ? 'Açık hesap (veresiye) perakende faturada cari kart seçilmelidir.' : 'Cari kart seçilmelidir.');
+        if (state.faturalar.some((f) => f.belgeNo === g.belgeNo)) throw new Error(`${g.belgeNo} numaralı fatura zaten var.`);
+        const islemId = yeniId('i');
+        const fatura: Fatura = { ...g, cariId: cari?.id, kasaId, aciklama, id: yeniId('f'), islemId, toplam: t };
+        const hareketler: CariHareket[] = [];
+        const kasaHareketleri: KasaHareket[] = [];
+        if (cari) {
+          const base = { ...g, cariId: cari.id, aciklama };
+          hareketler.push(tekAyak(base, g.tur, t.cariTutar, islemId));
+          // Peşin perakende: tahsilat (iadede ödeme) satırı faturayı kapatır.
+          if (kasaId) hareketler.push(tekAyak({ ...base, vadeTarihi: undefined, aciklama: `${aciklama} · peşin` }, g.tur === 'perakende-satis-iade-faturasi' ? 'odeme' : 'tahsilat', t.cariTutar, islemId));
+        }
+        if (kasaId) {
+          const kasaAciklama = `${aciklama} · ${cari ? cariAdiKisa(cari) : g.musteriAdi || 'Perakende müşteri'}`;
+          kasaHareketleri.push(
+            kasaSatiri({ kasaId, tarih: g.tarih, belgeNo: g.belgeNo, aciklama: kasaAciklama, cariId: cari?.id }, g.tur === 'perakende-satis-iade-faturasi' ? 'perakende-iade' : 'perakende-satis', t.cariTutar, islemId),
+          );
+        }
+        dispatch({
+          type: 'toplu',
+          hareketler,
+          kasaHareketleri,
+          stokHareketleri: faturaStokSatirlari({ ...g, cariId: cari?.id, aciklama }, islemId),
+          fatura,
+        });
+        return fatura;
+      },
+      /** Fatura (bu yılın faturası ya da önceki yıldan devreden vade takibi kopyası — `devirYili` dolu). */
+      faturaById: (id: string | undefined) => state.faturalar.find((f) => f.id === id) ?? state.devredenFaturalar.find((f) => f.id === id),
+
+      /* ------------------------- Vade takibi -------------------------- */
+      faturaOdemeleri: state.faturaOdemeleri,
+      /** Takipteki (vadeli / açık hesap, kalanı olan) faturalar; `hepsi` ödenmişleri de getirir. */
+      faturaTakip: (bugun: string, hepsi = false) => faturaTakipListesi([...state.faturalar, ...state.devredenFaturalar], state.faturaOdemeleri, bugun, hepsi),
+      /** Tek faturanın takip bilgisi (peşin / iade faturada undefined). */
+      faturaTakibi(faturaId: string, bugun: string) {
+        const f = state.faturalar.find((x) => x.id === faturaId) ?? state.devredenFaturalar.find((x) => x.id === faturaId);
+        return f ? faturaTakipListesi([f, ...state.faturalar.filter((x) => faturaIadeMi(x.tur))], state.faturaOdemeleri, bugun, true).find((x) => x.fatura.id === f.id) : undefined;
+      },
+      /**
+       * "Ödendi işaretle": YALNIZCA takip işaretidir; kasa, banka ya da cari hareketi oluşturmaz.
+       * Tutar kalan tutarı aşamaz; kalan sıfırlanınca fatura listelerden düşer.
+       */
+      faturaOdemeIsaretle(g: { faturaId: string; tarih: string; tutar: number; aciklama?: string; kullanici: string }) {
+        const f = state.faturalar.find((x) => x.id === g.faturaId) ?? state.devredenFaturalar.find((x) => x.id === g.faturaId);
+        if (!f) throw new Error('Fatura bulunamadı.');
+        const tip = faturaOdemeTipi(f);
+        if (!tip || tip === 'pesin') throw new Error('Bu fatura vade takibinde değil (peşin ya da iade).');
+        if (!Number.isInteger(g.tutar) || g.tutar <= 0) throw new Error('Ödenen tutar sıfırdan büyük olmalı.');
+        const takip = faturaTakipListesi([f, ...state.faturalar.filter((x) => faturaIadeMi(x.tur))], state.faturaOdemeleri, g.tarih, true)[0];
+        if (!takip || g.tutar > takip.kalan) throw new Error(`Ödenen tutar kalan tutarı (${formatMoney(takip?.kalan ?? 0)}) aşamaz.`);
+        const isaret: FaturaOdemeIsareti = {
+          id: yeniId('fo'),
+          faturaId: f.id,
+          tarih: g.tarih,
+          tutar: g.tutar,
+          aciklama: g.aciklama?.trim() || undefined,
+          kullanici: g.kullanici,
+          zaman: new Date().toISOString(),
+        };
+        dispatch({ type: 'odeme-isaretle', isaret });
+        return { isaret, kalan: takip.kalan - g.tutar };
+      },
+      /** Ödeme işaretini geri alır; fatura (kalanı varsa) listeye döner. */
+      odemeIsaretiGeriAl(id: string) {
+        dispatch({ type: 'odeme-isareti-geri-al', id });
+      },
+      /** Bir cari/kasa/stok hareketinin bağlı olduğu fatura. */
+      faturaOfIslem: (islemId: string) => state.faturalar.find((f) => f.islemId === islemId) ?? state.devredenFaturalar.find((f) => f.islemId === islemId),
+      faturaByBelgeNo: (belgeNo: string | undefined) => (belgeNo ? state.faturalar.find((f) => f.belgeNo === belgeNo) : undefined),
+
+      /* ---------------------------- Stok ----------------------------- */
+      stokById,
+      stokHesabi,
+      /** Kalan miktar kritik seviyenin altında mı (hizmetler hariç). */
+      stokKritik(id: string) {
+        const st = stokById(id);
+        return !!st && st.tur !== 'hizmet' && st.kritikSeviye != null && stokHesabi(id).ozet.kalan < st.kritikSeviye;
+      },
+      /** Bir faturaya (islemId) bağlı stok hareketleri. */
+      stokHareketleriOfIslem: (islemId: string) => state.stokHareketleri.filter((h) => h.islemId === islemId),
+
+      sonrakiStokKod(tur: StokTur) {
+        const onek = `${STOK_KOD_ONEK[tur]}-`;
+        let max = 0;
+        for (const x of state.stoklar) if (x.kod.startsWith(onek)) max = Math.max(max, Number(x.kod.slice(onek.length)) || 0);
+        return `${onek}${String(max + 1).padStart(4, '0')}`;
+      },
+
+      sonrakiStokBelgeNo(tarih = new Date().toISOString().slice(0, 10)) {
+        return sonrakiSeri(`SYM-${tarih.slice(0, 4)}-`, state.stokHareketleri);
+      },
+
+      /** Yeni kart veya düzenleme (id verilirse). Kod benzersizdir. */
+      stokKaydet(g: StokKartGirisi, id?: string) {
+        const kod = g.kod.trim().toLocaleUpperCase('tr-TR');
+        if (!kod) throw new Error('Stok kodu zorunlu.');
+        if (!g.ad.trim()) throw new Error('Stok adı zorunlu.');
+        if (!id && g.acilisMiktari && g.acilisMiktari > 0) yilKontrol(g.acilisTarihi);
+        if (state.stoklar.some((x) => x.kod.toLocaleUpperCase('tr-TR') === kod && x.id !== id)) throw new Error('Bu stok kodu zaten kullanılıyor.');
+        if (g.barkod && state.stoklar.some((x) => x.barkod === g.barkod && x.id !== id)) throw new Error('Bu barkod başka bir stok kartında kayıtlı.');
+        const eski = stokById(id);
+        if (eski && eski.tur !== g.tur && (eski.tur === 'hizmet' || g.tur === 'hizmet') && state.stokHareketleri.some((h) => h.stokId === eski.id)) {
+          throw new Error('Hareket görmüş kartın hizmet / stoklu türü değiştirilemez.');
+        }
+        const stok: StokKart = {
+          id: eski?.id ?? yeniId('s'),
+          kod,
+          ad: g.ad.trim(),
+          tur: g.tur,
+          birim: g.birim,
+          kdvOrani: g.kdvOrani,
+          alisFiyati: g.alisFiyati,
+          satisFiyati: g.satisFiyati,
+          barkod: g.barkod?.trim() || undefined,
+          grup: g.grup?.trim() || undefined,
+          kritikSeviye: g.tur === 'hizmet' ? undefined : g.kritikSeviye,
+          aciklama: g.aciklama?.trim() || undefined,
+          aktif: eski?.aktif ?? true,
+          olusturma: eski?.olusturma ?? g.acilisTarihi ?? new Date().toISOString().slice(0, 10),
+        };
+        dispatch({ type: 'stok-kaydet', stok });
+        if (!eski && g.tur !== 'hizmet' && g.acilisMiktari && g.acilisMiktari > 0) {
+          const tarih = g.acilisTarihi ?? stok.olusturma;
+          const maliyet = g.acilisMaliyeti ?? g.alisFiyati;
+          dispatch({
+            type: 'toplu',
+            stokHareketleri: [
+              { id: yeniId('sh'), stokId: stok.id, tarih, belgeNo: `DVR-${tarih.slice(0, 4)}`, hareketTuru: 'devir', miktar: miktarYuvarla(g.acilisMiktari), birimFiyat: maliyet, tutar: Math.round(g.acilisMiktari * maliyet), islemId: yeniId('i'), aciklama: 'Açılış stoku' },
+            ],
+          });
+        }
+        return stok;
+      },
+
+      /** Sayım fazlası / fire (sayım eksiği) / açılış. Fire kalan miktarı aşamaz. */
+      stokDuzeltmeKaydet(g: StokDuzeltmeGirisi) {
+        const stok = stokById(g.stokId);
+        if (!stok) throw new Error('Stok kartı seçilmelidir.');
+        if (stok.tur === 'hizmet') throw new Error('Hizmet kartlarında miktar takibi yapılmaz.');
+        if (!(g.miktar > 0)) throw new Error('Miktar sıfırdan büyük olmalı.');
+        const kalan = stokHesabi(stok.id).ozet.kalan;
+        if (g.tur === 'fire' && g.miktar > kalan) throw new Error(`Kalan miktar yetersiz (mevcut ${formatMiktar(kalan)} ${stok.birim}).`);
+        const birimFiyat = g.tur === 'devir' ? (g.birimMaliyet ?? stok.alisFiyati) : 0;
+        dispatch({
+          type: 'toplu',
+          stokHareketleri: [
+            { id: yeniId('sh'), stokId: stok.id, tarih: g.tarih, belgeNo: g.belgeNo, hareketTuru: g.tur, miktar: miktarYuvarla(g.miktar), birimFiyat, tutar: Math.round(g.miktar * birimFiyat), islemId: yeniId('i'), aciklama: g.aciklama },
+          ],
+        });
+      },
+
+      /* --------------------- Silme / Son Silinenler --------------------- */
+      /** Silinecek kayıtların önizlemesi; `engel` doluysa silinemez. */
+      silmePlani: (hedef: SilmeHedefi) => silmePlaniOlustur(state, hedef),
+
+      /** Açıklama zorunlu. Bağlı tüm satırlar birlikte silinir ve Son Silinenler'e yazılır. */
+      sil(hedef: SilmeHedefi, aciklama: string, kullanici: string): SilinenKayit {
+        if (aciklama.trim().length < 3) throw new Error('Silme açıklaması zorunlu (en az 3 karakter).');
+        const p = silmePlaniOlustur(state, hedef);
+        if (p.engel) throw new Error(p.engel);
+        const kayit: SilinenKayit = {
+          id: yeniId('sil'),
+          tur: p.tur,
+          modul: p.modul,
+          baslik: p.baslik,
+          ozet: p.ozet,
+          tutar: p.tutar,
+          etkiler: p.etkiler,
+          aciklama: aciklama.trim(),
+          silen: kullanici,
+          silmeZamani: new Date().toISOString(),
+          veri: p.veri,
+        };
+        dispatch({ type: 'sil', kayit });
+        return kayit;
+      },
+
+      /* ---------------------------- Belgeler ----------------------------- */
+      /** Bir işleme eklenmiş belgeler (eklenme sırasıyla). */
+      belgelerOf: (islemId: string) => state.belgeler.filter((b) => b.islemId === islemId),
+      /** Sağ tık hedefinin işlemi (belge eklenebilir mi?). */
+      hedefIslemId: (hedef: SilmeHedefi) => hedefIslemId(state, hedef),
+      /** Tek belgeyi siler; Son Silinenler'e yazılır ve oradan geri yüklenebilir (dosya depoda kalır). */
+      belgeSil(belgeId: string, aciklama: string, kullanici: string): SilinenKayit {
+        const p = belgeSilmePlani(state, belgeId);
+        if (p.engel) throw new Error(p.engel);
+        const kayit: SilinenKayit = {
+          id: yeniId('sil'),
+          tur: 'belge',
+          modul: p.modul,
+          baslik: p.baslik,
+          ozet: p.ozet,
+          etkiler: [],
+          aciklama: aciklama.trim() || 'Belge silindi',
+          silen: kullanici,
+          silmeZamani: new Date().toISOString(),
+          veri: p.veri,
+        };
+        dispatch({ type: 'sil', kayit });
+        return kayit;
+      },
+
+      geriYuklemeEngeli: (id: string) => {
+        const k = state.silinenler.find((x) => x.id === id);
+        return k ? geriYuklemeEngeli(state, k) : 'Kayıt bulunamadı.';
+      },
+
+      /** Silinen kaydı bağlı satırlarıyla birlikte aynen geri yazar. */
+      geriYukle(id: string, kullanici: string) {
+        const k = state.silinenler.find((x) => x.id === id);
+        if (!k) throw new Error('Kayıt bulunamadı.');
+        const engel = geriYuklemeEngeli(state, k);
+        if (engel) throw new Error(engel);
+        dispatch({ type: 'geri-yukle', id, kullanici, zaman: new Date().toISOString() });
       },
 
       cekGirisKaydet(g: CekGirisi) {
@@ -354,6 +1142,7 @@ function useCariStoreValue() {
             durum: 'portfoy',
             alinanCariId: g.cariId,
             kendiCekimiz: false,
+            girisIslemId: islemId,
           },
         });
         const aciklama = g.aciklama || `Çek girişi · ${g.banka} · No ${g.cekNo}`;
@@ -365,7 +1154,7 @@ function useCariStoreValue() {
         if (g.sekil === 'ciro') {
           const cek = state.cekler.find((c) => c.id === g.cekId);
           if (!cek || cek.durum !== 'portfoy') throw new Error('Portföyde olmayan çek ciro edilemez.');
-          dispatch({ type: 'cek-kaydet', cek: { ...cek, durum: 'ciro', verilenCariId: g.cariId } });
+          dispatch({ type: 'cek-kaydet', cek: { ...cek, durum: 'ciro', verilenCariId: g.cariId, cikisIslemId: islemId } });
           const aciklama = g.aciklama || `Çek çıkışı (ciro) · ${cek.banka} · No ${cek.cekNo}`;
           dispatch({
             type: 'hareket-ekle',
@@ -385,6 +1174,7 @@ function useCariStoreValue() {
             durum: 'verildi',
             verilenCariId: g.cariId,
             kendiCekimiz: true,
+            cikisIslemId: islemId,
           },
         });
         const aciklama = g.aciklama || `Çek çıkışı (kendi çekimiz) · ${g.banka} · No ${g.cekNo}`;
@@ -394,20 +1184,362 @@ function useCariStoreValue() {
         });
       },
     };
-  }, [state]);
+  }
 }
 
-export type CariStore = ReturnType<typeof useCariStoreValue>;
+export type CariStore = ReturnType<typeof apiOlustur>;
 
 const Ctx = createContext<CariStore | null>(null);
+interface HamDepo {
+  state: State;
+  dispatch: (a: Action) => void;
+  /** Düzenleme kapsamından bağımsız, her zaman güncel depo. */
+  store: CariStore;
+  /** `fn` sırasında yazılan işlemin kimliğini yakalar (yeni kayda belge bağlamak için). */
+  islemYakala(fn: () => void): string | undefined;
+}
+const HamCtx = createContext<HamDepo | null>(null);
+/** Düzenleme kipinde düzenlenen işlemin kimliği (formdaki belge alanı mevcut belgeleri gösterir). */
+const DuzenlenenIslemCtx = createContext<string | undefined>(undefined);
+
+/** Bir aksiyonun yazdığı işlem kimlikleri. */
+function aksiyonIslemleri(a: Action): string[] {
+  const ids: string[] = [];
+  const topla = (xs?: { islemId?: string }[]) => xs?.forEach((x) => x.islemId && ids.push(x.islemId));
+  if (a.type === 'toplu') {
+    topla(a.hareketler);
+    topla(a.kasaHareketleri);
+    topla(a.bankaHareketleri);
+    topla(a.stokHareketleri);
+    if (a.fatura) ids.push(a.fatura.islemId);
+  } else if (a.type === 'hareket-ekle') topla(a.hareketler);
+  return ids;
+}
+
+/** Çalışma yılı bağlamı: seçili yıl, mevcut yıllar, yıl seçimi ve devir. */
+export interface CalismaYiliDurumu {
+  /** Seçili çalışma yılı; null ise seçim ekranı gösterilir. */
+  yil: number | null;
+  /** Verisi olan yıllar (küçükten büyüğe). */
+  yillar: number[];
+  /** Yılı seçer; yıl yoksa kartlar önceki yıldan kopyalanarak boş açılır. null: seçimi temizler. */
+  yilSec(yil: number | null): void;
+  /** Bir yılın deposu (devir önizlemesi için). */
+  yilVerisi(yil: number): State | undefined;
+  /** Seçili yıldan sonraki yıla devir yapar (seçilenler açılış fişi olur). */
+  devirYap(secim: DevirSecimi, kullanici: string): void;
+  /**
+   * Siteyi sıfırlar (Ayarlar, yalnızca yönetici): her çalışma yılının deposu boş hale getirilir.
+   * Kullanıcılar/giriş etkilenmez. Bulutta normal (revizyonlu) yazışla yapılır; önceki hal `donem_gecmisi`nde kalır.
+   */
+  siteyiSifirla(): void;
+}
+const YilCtx = createContext<CalismaYiliDurumu | null>(null);
+
+function ilkDonemler(): Donemler {
+  const buYil = new Date().getFullYear();
+  if (BULUT_MODU) return { yillar: {} };
+  if (!BOS_VERI) return { yillar: donemlereAyir(ORNEK_DURUM, buYil) };
+  return yerelDonemler() ?? { yillar: { [String(buYil)]: BOS_DURUM } };
+}
+
+/** Bu tarayıcıda saklı (bulut öncesi) veriler; hiç yıl yoksa null. Saklı veriye dokunmaz. */
+export function yerelDonemler(): Donemler | null {
+  const okunan = veriOku<Donemler>({ yillar: {} });
+  const yillar: Record<string, State> = {};
+  for (const [y, v] of Object.entries(okunan.yillar ?? {})) yillar[y] = durumTamamla(BOS_DURUM, v as unknown as Record<string, unknown>);
+  return Object.keys(yillar).length ? { yillar } : null;
+}
+
+/** Bulut bağlamı: senkron durumu ve tarayıcıdaki verilerin aktarımı. */
+export interface BulutBaglami {
+  durum: SenkronDurumu;
+  /** Bulutta hiç çalışma yılı yok (ilk kurulum). */
+  bulutBos: boolean;
+  /** Yılların verisini olduğu gibi buluta yazar (aktarma). */
+  yilYaz(yil: string, veri: State): void;
+  /** Bulut boşken boş bir çalışma yılıyla başlar. */
+  bosBasla(): void;
+}
+const BulutCtx = createContext<BulutBaglami | null>(null);
+export const useBulut = () => useContext(BulutCtx);
 
 export function CariStoreProvider({ children }: { children: ReactNode }) {
-  const value = useCariStoreValue();
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+  // Bulut modunda veri Supabase'tedir (bkz. bulutSenkron.ts); her cihaz aynı veriyi görür.
+  // Test/demo yayınında (VITE_BOS_VERI) veri tarayıcıda kalıcıdır: yenilemede ve yeni sürümde SIFIRLANMAZ (bkz. kalicilik.ts).
+  // Her çalışma yılının deposu ayrıdır; ekran seçili yılın deposuyla çalışır.
+  const [donemler, setDonemlerYerel] = useState<Donemler>(ilkDonemler);
+  const [yil, setYil] = useState<number | null>(() => {
+    const y = aktifYil();
+    if (BULUT_MODU) return y;
+    if (y && donemler.yillar[String(y)]) return y;
+    aktifYilAyarla(null);
+    return null;
+  });
+  const { kullanici } = useAuth();
+  const oturumId = BULUT_MODU ? kullanici?.id : undefined;
+  const [senkron, setSenkron] = useState<BulutSenkron | null>(null);
+  const [senkronDurumu, setSenkronDurumu] = useState<SenkronDurumu | null>(null);
+  useEffect(() => {
+    if (!oturumId) return;
+    const s = new BulutSenkron(
+      BOS_DURUM,
+      (v) => durumTamamla(BOS_DURUM, v as Record<string, unknown>),
+      (d, durum) => {
+        setDonemlerYerel(d);
+        setSenkronDurumu(durum);
+      },
+      (a) => (st) => reducer(st ?? BOS_DURUM, a as Action),
+    );
+    setSenkron(s);
+    void s.baslat();
+    return () => {
+      s.durdur();
+      setSenkron(null);
+      setSenkronDurumu(null);
+      setDonemlerYerel({ yillar: {} });
+    };
+  }, [oturumId]);
+  // Bulutta seçili yıl yoksa (silinmiş/başka hesap) seçim ekranına dön.
+  useEffect(() => {
+    if (BULUT_MODU && senkronDurumu?.asama === 'hazir' && yil && !donemler.yillar[String(yil)]) {
+      aktifYilAyarla(null);
+      setYil(null);
+    }
+  }, [donemler, yil, senkronDurumu?.asama]);
+  // Bir yıla değişiklik: bulutta senkron üzerinden (sunucuya yazılır), değilse yerel durum.
+  const yilDegistir = useCallback(
+    (hedefYil: number | string, islem: YilIslemi, aksiyon?: Action) => {
+      if (BULUT_MODU) {
+        if (!senkron) throw new Error('Bulut bağlantısı hazır değil.');
+        senkron.uygula(hedefYil, islem, aksiyon);
+        return;
+      }
+      const k = String(hedefYil);
+      setDonemlerYerel((d) => ({ yillar: { ...d.yillar, [k]: islem(d.yillar[k], d) } }));
+    },
+    [senkron],
+  );
+  useEffect(() => {
+    if (BOS_VERI && !BULUT_MODU) veriYaz(donemler);
+  }, [donemler]);
+  const yilListesi = useMemo(() => Object.keys(donemler.yillar).map(Number).sort((a, b) => a - b), [donemler]);
+  const gosterilenYil = yil ?? yilListesi[yilListesi.length - 1] ?? new Date().getFullYear();
+  const state = donemler.yillar[String(gosterilenYil)] ?? BOS_DURUM;
+  const hamDispatch = useCallback((a: Action) => yilDegistir(gosterilenYil, (s) => reducer(s ?? BOS_DURUM, a), a), [gosterilenYil, yilDegistir]);
+  const yilDurumu = useMemo<CalismaYiliDurumu>(
+    () => ({
+      yil,
+      yillar: yilListesi,
+      yilSec(y) {
+        aktifYilAyarla(y);
+        setYil(y);
+        if (y == null || donemler.yillar[String(y)]) return;
+        yilDegistir(y, (mevcut, d) => {
+          if (mevcut) return mevcut;
+          const onceki = Object.keys(d.yillar).map(Number).filter((x) => x < y).sort((a, b) => b - a)[0];
+          const sonraki = Object.keys(d.yillar).map(Number).filter((x) => x > y).sort((a, b) => a - b)[0];
+          const kaynak = d.yillar[String(onceki ?? sonraki)];
+          return yeniYilDurumu(BOS_DURUM, kaynak);
+        });
+      },
+      yilVerisi: (y) => donemler.yillar[String(y)],
+      devirYap(secim, kullanici) {
+        if (!yil) throw new Error('Önce çalışma yılını seçin.');
+        if (!donemler.yillar[String(yil)]) return;
+        yilDegistir(yil + 1, (hedefMevcut, d) => {
+          const kaynak = d.yillar[String(yil)];
+          if (!kaynak) return hedefMevcut ?? BOS_DURUM;
+          const hedef = hedefMevcut ?? yeniYilDurumu(BOS_DURUM, kaynak);
+          return devirUygula(kaynak, yil, hedef, secim, kullanici);
+        });
+      },
+      siteyiSifirla() {
+        for (const y of yilListesi) yilDegistir(y, () => BOS_DURUM);
+      },
+    }),
+    [yil, yilListesi, donemler, yilDegistir],
+  );
+  const bulut = useMemo<BulutBaglami | null>(
+    () =>
+      senkron && senkronDurumu
+        ? {
+            durum: senkronDurumu,
+            bulutBos: senkron.bulutBos && !Object.keys(donemler.yillar).length,
+            yilYaz: (y, veri) => senkron.uygula(y, () => veri),
+            bosBasla: () => senkron.bosYil(new Date().getFullYear()),
+          }
+        : null,
+    [senkron, senkronDurumu, donemler],
+  );
+  const dinleyici = useRef<((a: Action) => void) | null>(null);
+  const dispatch = useCallback(
+    (a: Action) => {
+      // Çalışma yılı kuralı: işlem tarihleri seçili yılın içinde olmalı (çek / fatura vadeleri hariç).
+      for (const t of aksiyonTarihleri(a)) yilKontrol(t);
+      dinleyici.current?.(a);
+      hamDispatch(a);
+    },
+    [hamDispatch],
+  );
+  const islemYakala = useCallback((fn: () => void) => {
+    let bulunan: string | undefined;
+    const onceki = dinleyici.current;
+    dinleyici.current = (a) => {
+      bulunan ??= aksiyonIslemleri(a)[0];
+    };
+    try {
+      fn();
+    } finally {
+      dinleyici.current = onceki;
+    }
+    return bulunan;
+  }, []);
+  const value = useMemo(() => apiOlustur(state, dispatch), [state, dispatch]);
+  const ham = useMemo(() => ({ state, dispatch, store: value, islemYakala }), [state, dispatch, value, islemYakala]);
+  return (
+    <BulutCtx.Provider value={bulut}>
+      <YilCtx.Provider value={yilDurumu}>
+        <HamCtx.Provider value={ham}>
+          <Ctx.Provider value={value}>{children}</Ctx.Provider>
+        </HamCtx.Provider>
+      </YilCtx.Provider>
+    </BulutCtx.Provider>
+  );
+}
+
+/** Yeni oluşturulan kimlikleri eski işleminkilerle değiştirir (fatura/çek adresi ve bağlantılar korunur). */
+function kimlikleriKoru(aksiyonlar: Action[], eski: SilinenVeri, islemId: string): Action[] {
+  const yeniIslemler = new Set(aksiyonlar.flatMap(aksiyonIslemleri));
+  if (yeniIslemler.size !== 1) return aksiyonlar;
+  const yeni = [...yeniIslemler][0]!;
+  const eskiFatura = eski.faturalar?.length === 1 ? eski.faturalar[0] : undefined;
+  const eskiCek = eski.cekler?.length === 1 && eski.cekler[0]!.sonra === null ? eski.cekler[0]!.once : undefined;
+  const isl = <T extends { islemId: string }>(x: T): T => (x.islemId === yeni ? { ...x, islemId } : x);
+  const cek = (c: Cek): Cek => ({
+    ...c,
+    id: eskiCek && (c.girisIslemId === yeni || c.cikisIslemId === yeni) ? eskiCek.id : c.id,
+    girisIslemId: c.girisIslemId === yeni ? islemId : c.girisIslemId,
+    cikisIslemId: c.cikisIslemId === yeni ? islemId : c.cikisIslemId,
+  });
+  return aksiyonlar.map((a): Action => {
+    switch (a.type) {
+      case 'toplu':
+        return {
+          ...a,
+          hareketler: a.hareketler?.map(isl),
+          kasaHareketleri: a.kasaHareketleri?.map(isl),
+          bankaHareketleri: a.bankaHareketleri?.map(isl),
+          stokHareketleri: a.stokHareketleri?.map(isl),
+          cek: a.cek && cek(a.cek),
+          fatura: a.fatura && { ...isl(a.fatura), id: eskiFatura?.id ?? a.fatura.id },
+        };
+      case 'hareket-ekle':
+        return { ...a, hareketler: a.hareketler.map(isl) };
+      case 'cek-kaydet':
+        return { ...a, cek: cek(a.cek) };
+      default:
+        return a;
+    }
+  });
+}
+
+/**
+ * Düzenleme kipi: içindeki formlar `useCariStore()` ile eski işlem yokmuş gibi çalışan bir depo alır
+ * (bakiye, belge no ve kontroller buna göre). Form kaydettiğinde eski işlemin tüm bağlı kayıtları
+ * çıkarılır ve yenileri tek seferde yazılır; işlem/fatura/çek kimlikleri korunur. Sonuçta kasa/banka
+ * eksiye ya da stok sıfırın altına düşüyorsa kayıt yapılmaz ve hata formda gösterilir.
+ */
+export function DuzenlemeKapsami({ islemId, children, engelde }: { islemId: string; children: ReactNode; engelde: (engel: string) => ReactNode }) {
+  const ham = useContext(HamCtx);
+  if (!ham) throw new Error('DuzenlemeKapsami, CariStoreProvider içinde kullanılmalı.');
+  const { state, dispatch } = ham;
+  // Kapsam açıldığı andaki durumla sabitlenir; kayıttan sonra yeniden hesaplanmaz.
+  const [kapsam] = useState(() => {
+    const plan = silmePlaniOlustur(state, { tur: 'islem', islemId });
+    if (plan.durumEngeli || !plan.etkiler.length) return { engel: plan.durumEngeli ?? plan.engel ?? 'Kayıt bulunamadı.', plan: null, haric: null };
+    return { engel: null, plan, haric: kayitlariCikar(state, plan.veri) };
+  });
+  const store = useMemo(() => {
+    const { plan, haric } = kapsam;
+    if (!plan || !haric) return null;
+    let tamam = false;
+    const tampon: Action[] = [];
+    const api = apiOlustur(haric, (a) => (tamam ? dispatch(a) : tampon.push(a)));
+    const kaydet = () => {
+      const aksiyon: Action = { type: 'duzenle', veri: plan.veri, aksiyonlar: kimlikleriKoru(tampon.splice(0), plan.veri, islemId) };
+      const son = reducer(state, aksiyon);
+      const ids = { kasa: new Set<string>(), banka: new Set<string>(), stok: new Set<string>() };
+      const eski = plan.veri;
+      eski.kasaHareketleri?.forEach((h) => ids.kasa.add(h.kasaId));
+      eski.bankaHareketleri?.forEach((h) => ids.banka.add(h.bankaHesapId));
+      eski.stokHareketleri?.forEach((h) => ids.stok.add(h.stokId));
+      son.kasaHareketleri.filter((h) => h.islemId === islemId).forEach((h) => ids.kasa.add(h.kasaId));
+      son.bankaHareketleri.filter((h) => h.islemId === islemId).forEach((h) => ids.banka.add(h.bankaHesapId));
+      son.stokHareketleri.filter((h) => h.islemId === islemId).forEach((h) => ids.stok.add(h.stokId));
+      const engel = sonBakiyeEngeli(son, ids);
+      if (engel) throw new Error(engel);
+      tamam = true;
+      dispatch(aksiyon);
+    };
+    const sarili: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(api)) {
+      sarili[k] =
+        typeof v === 'function'
+          ? (...args: unknown[]) => {
+              if (tamam) return (v as (...a: unknown[]) => unknown)(...args);
+              const once = tampon.length;
+              try {
+                const r = (v as (...a: unknown[]) => unknown)(...args);
+                if (tampon.length > once) kaydet();
+                return r;
+              } catch (e) {
+                tampon.length = once;
+                throw e;
+              }
+            }
+          : v;
+    }
+    return sarili as CariStore;
+    // Kapsam sabittir; durum değişse de düzenlenen kopya korunur.
+  }, [kapsam]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (kapsam.engel !== null || !store) return <>{engelde(kapsam.engel ?? 'Kayıt bulunamadı.')}</>;
+  return (
+    <DuzenlenenIslemCtx.Provider value={islemId}>
+      <Ctx.Provider value={store}>{children}</Ctx.Provider>
+    </DuzenlenenIslemCtx.Provider>
+  );
+}
+
+/** Ham depo (durum + dispatch); belge işlemleri gibi düzenleme kapsamından bağımsız yazmalar için. */
+export function useHamDepo(): HamDepo {
+  const v = useContext(HamCtx);
+  if (!v) throw new Error('useHamDepo, CariStoreProvider içinde kullanılmalı.');
+  return v;
+}
+
+/** Düzenleme kipindeyse düzenlenen işlemin kimliği. */
+export const useDuzenlenenIslem = () => useContext(DuzenlenenIslemCtx);
+
+/** Bir işlemin düzenlenip düzenlenemeyeceği (engel varsa nedeni). */
+export function useDuzenlemeEngeli() {
+  const ham = useContext(HamCtx);
+  return (islemId: string) => {
+    if (!ham) return 'Depo bulunamadı.';
+    const p = silmePlaniOlustur(ham.state, { tur: 'islem', islemId });
+    return p.durumEngeli ?? (p.etkiler.length ? undefined : 'Kayıt bulunamadı.');
+  };
 }
 
 export function useCariStore(): CariStore {
   const v = useContext(Ctx);
   if (!v) throw new Error('useCariStore, CariStoreProvider içinde kullanılmalı.');
+  return v;
+}
+
+/** Çalışma yılı: seçili yıl, yıl listesi, yıl seçimi ve devir. */
+export function useCalismaYili(): CalismaYiliDurumu {
+  const v = useContext(YilCtx);
+  if (!v) throw new Error('useCalismaYili, CariStoreProvider içinde kullanılmalı.');
   return v;
 }

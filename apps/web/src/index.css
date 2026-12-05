@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@import './karanlik.css';
 
 @theme {
   --color-brand-50: #eef6ff;
@@ -81,5 +82,34 @@ body {
   .login-bar,
   .login-enter {
     animation: none;
+  }
+}
+
+/* ---- Yazdırma (raporlar, fatura) ---- */
+@media print {
+  @page {
+    margin: 10mm;
+  }
+  /* Geniş rapor tabloları yatay sayfaya basılır. */
+  @page rapor {
+    size: A4 landscape;
+  }
+  .rapor-sayfa {
+    page: rapor;
+  }
+  html,
+  body,
+  #root {
+    height: auto;
+    background: #fff;
+  }
+}
+
+/* Sağ tık / uzun basma ile silinebilen satırlar: dokunmatik cihazlarda uzun basınca metin seçimi ve sistem menüsü açılmasın. */
+@media (hover: none) {
+  [data-silinebilir] {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
   }
 }

@@ -2,27 +2,40 @@ import { useState } from 'react';
 import { CARI_ISLEM_ETIKET, formatMoney } from '@muhasebe/shared';
 import { Modal } from '@/components/Modal';
 import { MoneyInput } from '@/components/MoneyInput';
-import { Button, Field, bugunISO, inputClass } from '@/components/form';
+import { Button, Field, inputClass } from '@/components/form';
 import { useCariStore } from '@/data/cariStore';
+import { useBelgeAlani } from '@/components/belge/belgeAlani';
 import { CariAvatar, IslemSimge, cariAdi } from '../cariUi';
 import { CariSecici } from './CariSecici';
 import { type IslemFormProps } from './ortak';
+import { islemTarihi, yilAraligi } from '@/data/calismaYili';
 
 /**
  * Borç / alacak dekontu.
  * Kural: borç dekontunda bu kart BORÇ, seçilen karşı kart ALACAK yazılır;
  * alacak dekontunda tersi. Karşı kart seçilmeden ekran kapatılıp kaydedilemez.
  */
-export function DekontModal({ tur, cari, onClose, onSaved }: IslemFormProps & { tur: 'borc-dekontu' | 'alacak-dekontu' }) {
+export function DekontModal({
+  tur,
+  cari,
+  duzenle,
+  onClose,
+  onSaved,
+}: IslemFormProps & { tur: 'borc-dekontu' | 'alacak-dekontu'; duzenle?: { tarih: string; belgeNo: string; tutar: number; aciklama: string; karsiAciklama?: string; karsiCariId: string } }) {
   const store = useCariStore();
   const [adim, setAdim] = useState<1 | 2>(1);
-  const [tarih, setTarih] = useState(bugunISO());
-  const [belgeNo, setBelgeNo] = useState(() => store.sonrakiBelgeNo(tur));
-  const [tutar, setTutar] = useState<number | null>(null);
-  const [aciklama, setAciklama] = useState('');
-  const [karsiId, setKarsiId] = useState<string | null>(null);
+  const [tarih, setTarih] = useState(duzenle?.tarih ?? islemTarihi());
+  const [belgeNo, setBelgeNo] = useState(() => duzenle?.belgeNo ?? store.sonrakiBelgeNo(tur));
+  const [tutar, setTutar] = useState<number | null>(duzenle?.tutar ?? null);
+  const [aciklama, setAciklama] = useState(duzenle?.aciklama ?? '');
+  // Karşı kartın satırına ayrı açıklama yazılabilir; elle değiştirilmedikçe bu kartın açıklamasıyla doldurulur.
+  const [karsiAciklama, setKarsiAciklama] = useState(duzenle?.karsiAciklama ?? duzenle?.aciklama ?? '');
+  const [karsiAciklamaElle, setKarsiAciklamaElle] = useState(!!duzenle && (duzenle.karsiAciklama ?? duzenle.aciklama) !== duzenle.aciklama);
+  const [karsiId, setKarsiId] = useState<string | null>(duzenle?.karsiCariId ?? null);
   const [denendi, setDenendi] = useState(false);
   const [cikisUyarisi, setCikisUyarisi] = useState(false);
+  const [kayitHatasi, setKayitHatasi] = useState('');
+  const belge = useBelgeAlani([{ tur: 'dekont', etiket: 'Dekont görüntüsü / dosyası' }]);
 
   const borcDekontu = tur === 'borc-dekontu';
   const karsiTaraf = borcDekontu ? 'alacak' : 'borç';
@@ -31,13 +44,21 @@ export function DekontModal({ tur, cari, onClose, onSaved }: IslemFormProps & { 
 
   function devam() {
     setDenendi(true);
-    if (!hata1) setAdim(2);
+    if (hata1) return;
+    if (!karsiAciklamaElle) setKarsiAciklama(aciklama);
+    setAdim(2);
   }
 
-  function kaydet() {
+  async function kaydet() {
     if (!karsiId || !tutar) return;
-    store.dekontKaydet({ tur, cariId: cari.id, karsiCariId: karsiId, tarih, belgeNo: belgeNo.trim(), tutar, aciklama: aciklama.trim() });
-    onSaved(`${CARI_ISLEM_ETIKET[tur]} kaydedildi · karşı kart: ${karsi ? cariAdi(karsi) : ''}`);
+    setKayitHatasi('');
+    try {
+      await belge.kaydet(() => store.dekontKaydet({ tur, cariId: cari.id, karsiCariId: karsiId, tarih, belgeNo: belgeNo.trim(), tutar, aciklama: aciklama.trim(), karsiAciklama: karsiAciklama.trim() }));
+    } catch (e) {
+      setKayitHatasi(e instanceof Error ? e.message : 'Dekont kaydedilemedi.');
+      return;
+    }
+    onSaved(`${CARI_ISLEM_ETIKET[tur]} ${duzenle ? 'güncellendi' : 'kaydedildi'} · karşı kart: ${karsi ? cariAdi(karsi) : ''}`);
   }
 
   /** Karşı kart seçilmeden çıkılmak istenirse uyar. */
@@ -47,8 +68,8 @@ export function DekontModal({ tur, cari, onClose, onSaved }: IslemFormProps & { 
   }
 
   const satirlar = [
-    { kart: cari, borc: borcDekontu ? tutar : null, alacak: borcDekontu ? null : tutar, rol: 'Bu kart' },
-    { kart: karsi, borc: borcDekontu ? null : tutar, alacak: borcDekontu ? tutar : null, rol: 'Karşı kart' },
+    { kart: cari, borc: borcDekontu ? tutar : null, alacak: borcDekontu ? null : tutar, rol: 'Bu kart', aciklama: aciklama.trim() },
+    { kart: karsi, borc: borcDekontu ? null : tutar, alacak: borcDekontu ? tutar : null, rol: 'Karşı kart', aciklama: karsiAciklama.trim() || aciklama.trim() },
   ];
   const toplam = (k: 'borc' | 'alacak') => satirlar.reduce((t, s) => t + (s[k] ?? 0), 0);
 
@@ -57,7 +78,7 @@ export function DekontModal({ tur, cari, onClose, onSaved }: IslemFormProps & { 
       open
       onClose={kapatIstegi}
       size="lg"
-      title={CARI_ISLEM_ETIKET[tur]}
+      title={duzenle ? `${CARI_ISLEM_ETIKET[tur]} · düzenle` : CARI_ISLEM_ETIKET[tur]}
       subtitle={`${cariAdi(cari)} · ${cari.kod}`}
       icon={<IslemSimge tur={tur} className="size-10" />}
       footer={
@@ -73,8 +94,9 @@ export function DekontModal({ tur, cari, onClose, onSaved }: IslemFormProps & { 
             <Button variant="ghost" onClick={() => setAdim(1)} className="mr-auto">
               Geri
             </Button>
+            {kayitHatasi && <p className="w-full text-xs text-rose-600 sm:order-first sm:w-auto">{kayitHatasi}</p>}
             <Button onClick={kaydet} disabled={!karsiId}>
-              Dekontu kaydet
+              {duzenle ? 'Değişiklikleri kaydet' : 'Dekontu kaydet'}
             </Button>
           </>
         )
@@ -98,7 +120,7 @@ export function DekontModal({ tur, cari, onClose, onSaved }: IslemFormProps & { 
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-3">
             <Field label="Tarih" required>
-              {(id) => <input id={id} type="date" className={inputClass} value={tarih} onChange={(e) => setTarih(e.target.value)} />}
+              {(id) => <input id={id} type="date" className={inputClass} {...yilAraligi()} value={tarih} onChange={(e) => setTarih(e.target.value)} />}
             </Field>
             <Field label="Dekont no" required>
               {(id) => <input id={id} className={`${inputClass} font-mono`} value={belgeNo} onChange={(e) => setBelgeNo(e.target.value)} />}
@@ -107,13 +129,14 @@ export function DekontModal({ tur, cari, onClose, onSaved }: IslemFormProps & { 
           <Field label="Tutar" required error={denendi && hata1}>
             {(id) => <MoneyInput id={id} value={tutar} onChange={setTutar} className="text-base font-semibold" />}
           </Field>
-          <Field label="Açıklama">
+          <Field label="Açıklama (bu kart)" hint="Karşı kartın açıklamasını bir sonraki adımda ayrıca değiştirebilirsiniz.">
             {(id) => <input id={id} className={inputClass} value={aciklama} onChange={(e) => setAciklama(e.target.value)} placeholder="Örn. Masraf yansıtma" />}
           </Field>
           <p className="rounded-xl bg-brand-50/70 px-3 py-2.5 text-xs text-brand-800">
             Bu kart <b>{borcDekontu ? 'borç' : 'alacak'}</b> tarafına yazılır. Bir sonraki adımda <b>{karsiTaraf}</b> karşılığının yazılacağı kartı
             seçeceksiniz; seçim yapılmadan dekont kaydedilmez.
           </p>
+          {belge.alan}
         </div>
       ) : (
         <div className="space-y-4">
@@ -146,6 +169,21 @@ export function DekontModal({ tur, cari, onClose, onSaved }: IslemFormProps & { 
             />
           </div>
 
+          <Field label={`Karşı kart açıklaması${karsi ? ` (${cariAdi(karsi)})` : ''}`} hint="Boş bırakılırsa bu kartın açıklaması yazılır.">
+            {(id) => (
+              <input
+                id={id}
+                className={inputClass}
+                value={karsiAciklama}
+                placeholder={aciklama || 'Örn. Masraf yansıtma'}
+                onChange={(e) => {
+                  setKarsiAciklama(e.target.value);
+                  setKarsiAciklamaElle(true);
+                }}
+              />
+            )}
+          </Field>
+
           {/* Fiş önizleme: iki ayak, Σborç = Σalacak */}
           <div className="overflow-hidden rounded-2xl ring-1 ring-slate-200">
             <table className="w-full text-sm">
@@ -165,7 +203,10 @@ export function DekontModal({ tur, cari, onClose, onSaved }: IslemFormProps & { 
                           <CariAvatar cari={s.kart} />
                           <span className="min-w-0">
                             <span className="block truncate font-medium text-slate-900">{cariAdi(s.kart)}</span>
-                            <span className="block text-xs text-slate-500">{s.rol}</span>
+                            <span className="block truncate text-xs text-slate-500">
+                              {s.rol}
+                              {s.aciklama ? ` · ${s.aciklama}` : ''}
+                            </span>
                           </span>
                         </span>
                       ) : (

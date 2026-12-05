@@ -1,5 +1,12 @@
 import { useState, type FormEvent, type InputHTMLAttributes, type ReactNode } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
+import { useAuth } from '@/auth/AuthContext';
+import { useCalismaYili } from '@/data/cariStore';
+
+/** Yalnızca uygulama içi yollara dönülür (açık yönlendirme engeli). */
+function guvenliDonus(sonra: string | null): string {
+  return sonra && sonra.startsWith('/') && !sonra.startsWith('//') ? sonra : '/';
+}
 
 /* ------------------------------------------------------------------ */
 /* Simgeler (harici bağımlılık olmadan, satır içi SVG)                  */
@@ -7,10 +14,10 @@ import { useNavigate } from 'react-router-dom';
 
 type IconProps = { className?: string };
 
-const MailIcon = ({ className }: IconProps) => (
+const UserIcon = ({ className }: IconProps) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} className={className} aria-hidden>
-    <rect x="3" y="5" width="18" height="14" rx="2.5" />
-    <path d="m4 7 8 6 8-6" strokeLinecap="round" strokeLinejoin="round" />
+    <circle cx="12" cy="8" r="4" />
+    <path d="M4.5 20.5a7.5 7.5 0 0 1 15 0" strokeLinecap="round" />
   </svg>
 );
 
@@ -190,31 +197,39 @@ function Field({
 
 export function LoginPage() {
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const { kullanici, giris, demo } = useAuth();
+  const { yilSec } = useCalismaYili();
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const donus = guvenliDonus(params.get('sonra'));
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const data = new FormData(e.currentTarget);
+    const eposta = String(data.get('email') ?? '');
     const password = String(data.get('password') ?? '');
+    const hatirla = data.get('remember') === 'on';
 
     setError(null);
     setLoading(true);
-    // TODO: Kimlik doğrulama backend aşamasında POST /api/auth/login ile bağlanacak.
-    // Şimdilik yalnızca arayüz akışı gösterilir.
-    await new Promise((r) => setTimeout(r, 700));
-    setLoading(false);
-
-    if (password.length < 6) {
-      setError('E-posta adresi veya şifre hatalı. Lütfen tekrar deneyin.');
-      return;
+    try {
+      await giris(eposta, password, hatirla);
+      // Girişten sonra çalışma yılı seçilir (seçim ekranı ardından istenen sayfaya döner).
+      yilSec(null);
+      navigate(`/yil-sec${donus !== '/' ? `?sonra=${encodeURIComponent(donus)}` : ''}`, { replace: true });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Giriş yapılamadı. Lütfen tekrar deneyin.');
+      setLoading(false);
     }
-    navigate('/');
   }
 
+  // Zaten oturum açıksa giriş ekranını gösterme
+  if (kullanici && !loading) return <Navigate to={donus} replace />;
+
   return (
-    <div className="flex min-h-screen">
+    <div className="acik-tema flex min-h-screen bg-slate-50">
       <Showcase />
 
       <main className="relative flex flex-1 items-center justify-center px-6 py-12 sm:px-10">
@@ -237,13 +252,17 @@ export function LoginPage() {
             <Field
               id="email"
               name="email"
-              type="email"
-              label="E-posta"
-              placeholder="ad.soyad@firma.com"
+              // Kullanıcı adı (ör. "ahmet"); eski hesaplar e-postayla da girebilir.
+              type="text"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              label="Kullanıcı adı"
+              placeholder="kullanıcı adınız"
               autoComplete="username"
               required
               autoFocus
-              icon={<MailIcon className="size-5" />}
+              icon={<UserIcon className="size-5" />}
             />
 
             <Field
@@ -253,6 +272,9 @@ export function LoginPage() {
               label="Şifre"
               placeholder="••••••••"
               autoComplete="current-password"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
               required
               icon={<LockIcon className="size-5" />}
               trailing={
@@ -302,6 +324,13 @@ export function LoginPage() {
               )}
             </button>
           </form>
+
+          {demo && (
+            <div className="mt-8 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-relaxed text-amber-800">
+              <span className="font-medium">Demo ortamı:</span> Sunucu yok; kullanıcılar ve veriler yalnızca bu
+              tarayıcıda saklanır. Gerçek kullanım için API ile çalıştırın.
+            </div>
+          )}
 
           {/* Yalnızca admin kullanıcı ekler bilgisi */}
           <div className="mt-8 flex gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4">

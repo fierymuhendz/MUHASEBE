@@ -2,19 +2,26 @@ import { useState } from 'react';
 import { KASA_ISLEM_ETIKET, KASA_ISLEM_HESAP, KASA_ISLEM_YON, formatMoney, type Cek, type KasaIslemTuru } from '@muhasebe/shared';
 import { Modal } from '@/components/Modal';
 import { MoneyInput } from '@/components/MoneyInput';
-import { Button, Field, bugunISO, formatTarih, inputClass } from '@/components/form';
+import { Button, Field, formatTarih, inputClass } from '@/components/form';
 import { BankIcon, CheckIcon } from '@/components/icons';
 import { useCariStore } from '@/data/cariStore';
+import { useBelgeAlani } from '@/components/belge/belgeAlani';
 import { cariAdi } from '../../cari/cariUi';
 import { CariSecici } from '../../cari/forms/CariSecici';
 import { BakiyeEtkisi } from '../../cari/forms/ortak';
 import { KasaIslemSimge } from '../kasaUi';
+import { islemTarihi, yilAraligi } from '@/data/calismaYili';
 
-export type KasaIslem = Exclude<KasaIslemTuru, 'devir'>;
+/** Kasadan başlatılabilen işlemler (perakende satırları faturadan gelir). */
+export type KasaIslem = Exclude<KasaIslemTuru, 'devir' | 'perakende-satis' | 'perakende-iade' | 'diger-giris' | 'diger-cikis'>;
 
 interface Props {
   tur: KasaIslem;
   kasaId: string;
+  /** Çek tahsilatı/ödemesinde önceden seçili çek (Çek sayfasından açılınca). */
+  cekId?: string;
+  /** Düzenleme: mevcut işlemin değerleri (form dolu açılır). */
+  duzenle?: { tarih: string; belgeNo: string; cariId?: string; bankaHesapId?: string; tutar: number; aciklama: string };
   onClose: () => void;
   onSaved: (mesaj: string) => void;
 }
@@ -38,17 +45,18 @@ const KAYDET_ETIKET: Record<KasaIslem, string> = {
 };
 
 /** Kasa işlem fişi: cari tahsilat/ödeme, bankaya yatırılan/bankadan çekilen, çek tahsilatı/ödemesi. */
-export function KasaIslemModal({ tur, kasaId: ilkKasa, onClose, onSaved }: Props) {
+export function KasaIslemModal({ tur, kasaId: ilkKasa, cekId: ilkCek, duzenle, onClose, onSaved }: Props) {
   const store = useCariStore();
   const aktifKasalar = store.kasalar.filter((k) => k.aktif);
   const [kasaId, setKasaId] = useState(ilkKasa);
-  const [tarih, setTarih] = useState(bugunISO());
-  const [belgeNo, setBelgeNo] = useState(() => store.sonrakiKasaBelgeNo(tur));
-  const [cariId, setCariId] = useState<string | null>(null);
-  const [bankaId, setBankaId] = useState(store.bankaHesaplari[0]?.id ?? '');
-  const [cekId, setCekId] = useState<string | null>(null);
-  const [tutar, setTutar] = useState<number | null>(null);
-  const [aciklama, setAciklama] = useState('');
+  const [tarih, setTarih] = useState(duzenle?.tarih ?? islemTarihi());
+  const [belgeNo, setBelgeNo] = useState(() => duzenle?.belgeNo ?? store.sonrakiKasaBelgeNo(tur));
+  const [cariId, setCariId] = useState<string | null>(duzenle?.cariId ?? null);
+  const aktifBankalar = store.bankaHesaplari.filter((b) => b.aktif);
+  const [bankaId, setBankaId] = useState(duzenle?.bankaHesapId ?? store.varsayilanBanka?.id ?? '');
+  const [cekId, setCekId] = useState<string | null>(ilkCek ?? null);
+  const [tutar, setTutar] = useState<number | null>(duzenle?.tutar ?? null);
+  const [aciklama, setAciklama] = useState(duzenle?.aciklama ?? '');
   const [denendi, setDenendi] = useState(false);
   const [kayitHatasi, setKayitHatasi] = useState('');
 
@@ -62,6 +70,10 @@ export function KasaIslemModal({ tur, kasaId: ilkKasa, onClose, onSaved }: Props
   const seciliCek = uygunCekler.find((c) => c.id === cekId);
   const cari = store.cariById(cariId ?? undefined);
 
+  const belge = useBelgeAlani([
+    bankaIslem ? { tur: 'dekont', etiket: 'Banka dekontu / fiş görüntüsü' } : { tur: 'makbuz', etiket: `${KASA_ISLEM_ETIKET[tur]} fişi / makbuz görüntüsü` },
+  ]);
+
   const islemTutar = cekIslem ? (seciliCek?.tutar ?? null) : tutar;
   const yon = KASA_ISLEM_YON[tur];
   const mevcut = store.kasaBakiyesi(kasaId);
@@ -74,23 +86,26 @@ export function KasaIslemModal({ tur, kasaId: ilkKasa, onClose, onSaved }: Props
     (!cekIslem && (!tutar || tutar <= 0) && 'Tutar sıfırdan büyük olmalı.') ||
     (!belgeNo.trim() && 'Belge no zorunlu.') ||
     (!tarih && 'Tarih zorunlu.') ||
+    (tur === 'bankadan-cekilen' && !!tutar && tutar > store.bankaBakiyesi(bankaId) && `Banka bakiyesi yetersiz (mevcut ${formatMoney(store.bankaBakiyesi(bankaId))}).`) ||
     (sonra < 0 && `Kasa bakiyesi yetersiz (mevcut ${formatMoney(mevcut)}). Kasa eksi bakiye veremez.`) ||
     '';
 
-  function kaydet() {
+  async function kaydet() {
     setDenendi(true);
     setKayitHatasi('');
     if (hata) return;
     const ortak = { kasaId, tarih, belgeNo: belgeNo.trim(), aciklama: aciklama.trim() };
     try {
-      if (cariIslem && cari && tutar) store.kasaCariIslemKaydet({ ...ortak, tur, cariId: cari.id, tutar });
-      else if (bankaIslem && tutar) store.kasaBankaIslemKaydet({ ...ortak, tur, bankaHesapId: bankaId, tutar });
-      else if (cekIslem && seciliCek) store.kasaCekIslemKaydet({ ...ortak, tur, cekId: seciliCek.id });
+      await belge.kaydet(() => {
+        if (cariIslem && cari && tutar) store.kasaCariIslemKaydet({ ...ortak, tur, cariId: cari.id, tutar });
+        else if (bankaIslem && tutar) store.kasaBankaIslemKaydet({ ...ortak, tur, bankaHesapId: bankaId, tutar });
+        else if (cekIslem && seciliCek) store.kasaCekIslemKaydet({ ...ortak, tur, cekId: seciliCek.id });
+      });
     } catch (e) {
       setKayitHatasi(e instanceof Error ? e.message : String(e));
       return;
     }
-    onSaved(`${KASA_ISLEM_ETIKET[tur]} kaydedildi · ${formatMoney(islemTutar ?? 0)}`);
+    onSaved(`${KASA_ISLEM_ETIKET[tur]} ${duzenle ? 'güncellendi' : 'kaydedildi'} · ${formatMoney(islemTutar ?? 0)}`);
   }
 
   const hesap = KASA_ISLEM_HESAP[tur];
@@ -101,7 +116,7 @@ export function KasaIslemModal({ tur, kasaId: ilkKasa, onClose, onSaved }: Props
       open
       onClose={onClose}
       size={cekIslem || cariIslem ? 'lg' : 'md'}
-      title={KASA_ISLEM_ETIKET[tur]}
+      title={duzenle ? `${KASA_ISLEM_ETIKET[tur]} · düzenle` : KASA_ISLEM_ETIKET[tur]}
       subtitle={ALT_BASLIK[tur]}
       icon={<KasaIslemSimge tur={tur} className="size-10" />}
       footer={
@@ -110,7 +125,7 @@ export function KasaIslemModal({ tur, kasaId: ilkKasa, onClose, onSaved }: Props
           <Button variant="secondary" onClick={onClose}>
             Vazgeç
           </Button>
-          <Button onClick={kaydet}>{KAYDET_ETIKET[tur]}</Button>
+          <Button onClick={kaydet}>{duzenle ? 'Değişiklikleri kaydet' : KAYDET_ETIKET[tur]}</Button>
         </>
       }
     >
@@ -128,7 +143,7 @@ export function KasaIslemModal({ tur, kasaId: ilkKasa, onClose, onSaved }: Props
             )}
           </Field>
           <Field label="Tarih" required>
-            {(id) => <input id={id} type="date" className={inputClass} value={tarih} onChange={(e) => setTarih(e.target.value)} />}
+            {(id) => <input id={id} type="date" className={inputClass} {...yilAraligi()} value={tarih} onChange={(e) => setTarih(e.target.value)} />}
           </Field>
           <Field label="Belge no" required>
             {(id) => <input id={id} className={`${inputClass} font-mono`} value={belgeNo} onChange={(e) => setBelgeNo(e.target.value)} />}
@@ -151,7 +166,7 @@ export function KasaIslemModal({ tur, kasaId: ilkKasa, onClose, onSaved }: Props
               <span className="ml-0.5 text-rose-500">*</span>
             </legend>
             <ul className="space-y-2" role="radiogroup" aria-label="Banka hesabı">
-              {store.bankaHesaplari.map((b) => {
+              {aktifBankalar.map((b) => {
                 const secili = b.id === bankaId;
                 return (
                   <li key={b.id}>
@@ -172,7 +187,11 @@ export function KasaIslemModal({ tur, kasaId: ilkKasa, onClose, onSaved }: Props
                           {b.banka}
                           {b.sube ? ` · ${b.sube}` : ''}
                         </span>
-                        <span className="block truncate font-mono text-xs text-slate-500">{b.iban}</span>
+                        <span className="block truncate font-mono text-xs text-slate-500">{b.iban || b.hesapNo || b.kod}</span>
+                      </span>
+                      <span className="text-right text-xs text-slate-500">
+                        Bakiye
+                        <span className="block text-sm font-semibold text-slate-900 tabular-nums">{formatMoney(store.bankaBakiyesi(b.id))}</span>
                       </span>
                       <span className={`grid size-5 shrink-0 place-items-center rounded-full ${secili ? 'bg-brand-600 text-white' : 'ring-1 ring-slate-300'}`}>
                         {secili && <CheckIcon className="size-3.5" />}
@@ -182,7 +201,7 @@ export function KasaIslemModal({ tur, kasaId: ilkKasa, onClose, onSaved }: Props
                 );
               })}
             </ul>
-            <p className="mt-1.5 text-xs text-slate-400">Banka modülü gelene kadar örnek hesaplar listelenir.</p>
+            <p className="mt-1.5 text-xs text-slate-400">İşlem seçilen banka hesabının hareketlerine de aynı belge no ile yazılır.</p>
           </fieldset>
         )}
 
@@ -265,6 +284,7 @@ export function KasaIslemModal({ tur, kasaId: ilkKasa, onClose, onSaved }: Props
           </div>
         </div>
         {cariIslem && cari && <BakiyeEtkisi cari={cari} tur={tur === 'cari-tahsilat' ? 'tahsilat' : 'odeme'} tutar={tutar} />}
+        {belge.alan}
         <p className="text-center text-[11px] text-slate-400">
           Muhasebe kaydı: <span className="font-medium text-slate-500">{hesap.borc}</span> (B) / <span className="font-medium text-slate-500">{hesap.alacak}</span> (A)
         </p>

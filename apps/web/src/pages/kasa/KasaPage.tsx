@@ -3,14 +3,27 @@ import { Link } from 'react-router-dom';
 import { KASA_ISLEM_ETIKET, KASA_ISLEM_YON, formatMoney, kasaYuruyenBakiye, type KasaHareket, type KasaIslemTuru } from '@muhasebe/shared';
 import { PageHeader } from '@/components/PageHeader';
 import { Button, formatTarih, inputClass } from '@/components/form';
-import { BankIcon, CashIcon, CheckIcon, ChequeIcon, PlusIcon, SearchIcon, UsersIcon } from '@/components/icons';
+import { AcilisFisiModal } from '@/components/AcilisFisiModal';
+import { BankIcon, CashIcon, CheckIcon, ChequeIcon, FileIcon, PlusIcon, SearchIcon, UsersIcon } from '@/components/icons';
+import { BelgeIsareti, useSilme } from '@/components/silme/SilmeProvider';
 import { useCariStore } from '@/data/cariStore';
 import { cariAdi, trLower } from '../cari/cariUi';
 import { KasaFormModal } from './forms/KasaFormModal';
 import { KasaIslemModal, type KasaIslem } from './forms/KasaIslemModal';
 import { KasaIslemSimge, KasaTutar } from './kasaUi';
 
-const ISLEM_GRUPLARI: { baslik: string; aciklama: string; icon: ComponentType<{ className?: string }>; tone: string; islemler: [KasaIslem, string][] }[] = [
+/** Kasa sayfasındaki işlem düğmeleri: kasa işlem formları + yalnızca bu kasayı etkileyen açılış fişi. */
+type Islem = KasaIslem | 'acilis-fisi';
+const islemYonu = (t: Islem) => (t === 'acilis-fisi' ? 'giris' : KASA_ISLEM_YON[t]);
+
+const ISLEM_GRUPLARI: { baslik: string; aciklama: string; icon: ComponentType<{ className?: string }>; tone: string; islemler: [Islem, string][] }[] = [
+  {
+    baslik: 'Kasa İşlemleri',
+    aciklama: 'Yalnızca bu kasaya yazılır',
+    icon: FileIcon,
+    tone: 'from-amber-400 to-orange-500',
+    islemler: [['acilis-fisi', 'Açılış fişi']],
+  },
   {
     baslik: 'Cari',
     aciklama: 'Cari ekstresine de yansır',
@@ -43,7 +56,7 @@ const ISLEM_GRUPLARI: { baslik: string; aciklama: string; icon: ComponentType<{ 
   },
 ];
 
-type Filtre = 'hepsi' | 'giris' | 'cikis' | 'cari' | 'banka' | 'cek';
+type Filtre = 'hepsi' | 'giris' | 'cikis' | 'cari' | 'banka' | 'cek' | 'perakende';
 const FILTRELER: [Filtre, string][] = [
   ['hepsi', 'Tümü'],
   ['giris', 'Girişler'],
@@ -51,11 +64,13 @@ const FILTRELER: [Filtre, string][] = [
   ['cari', 'Cari'],
   ['banka', 'Banka'],
   ['cek', 'Çek'],
+  ['perakende', 'Perakende'],
 ];
-const FILTRE_TURLERI: Record<'cari' | 'banka' | 'cek', KasaIslemTuru[]> = {
+const FILTRE_TURLERI: Record<'cari' | 'banka' | 'cek' | 'perakende', KasaIslemTuru[]> = {
   cari: ['cari-tahsilat', 'cari-odeme'],
   banka: ['bankaya-yatirilan', 'bankadan-cekilen'],
   cek: ['cek-tahsilat', 'cek-odeme'],
+  perakende: ['perakende-satis', 'perakende-iade'],
 };
 
 function filtreUygun(h: KasaHareket, f: Filtre) {
@@ -66,8 +81,9 @@ function filtreUygun(h: KasaHareket, f: Filtre) {
 
 export function KasaPage() {
   const store = useCariStore();
+  const silme = useSilme();
   const [kasaId, setKasaId] = useState(() => store.varsayilanKasa?.id ?? '');
-  const [aktif, setAktif] = useState<KasaIslem | null>(null);
+  const [aktif, setAktif] = useState<Islem | null>(null);
   const [yeniKasa, setYeniKasa] = useState(false);
   const [filtre, setFiltre] = useState<Filtre>('hepsi');
   const [baslangic, setBaslangic] = useState('');
@@ -99,7 +115,7 @@ export function KasaPage() {
   const toplamGiris = gorunen.reduce((t, h) => t + h.giris, 0);
   const toplamCikis = gorunen.reduce((t, h) => t + h.cikis, 0);
 
-  const bakiye = hareketler.at(-1)?.bakiye ?? 0;
+  const bakiye = hareketler[hareketler.length - 1]?.bakiye ?? 0;
   const tumGiris = hareketler.reduce((t, h) => t + h.giris, 0);
   const tumCikis = hareketler.reduce((t, h) => t + h.cikis, 0);
   const bugun = new Date().toISOString().slice(0, 10);
@@ -160,6 +176,7 @@ export function KasaPage() {
             return (
               <button
                 key={k.id}
+                {...silme.hedef({ tur: 'kasa', id: k.id })}
                 type="button"
                 role="tab"
                 aria-selected={secili}
@@ -209,7 +226,7 @@ export function KasaPage() {
       </section>
 
       {/* Yeni işlem */}
-      <section aria-label="Yeni kasa işlemi" className="mt-5 grid gap-3 sm:grid-cols-3">
+      <section aria-label="Yeni kasa işlemi" className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {ISLEM_GRUPLARI.map((g) => (
           <div key={g.baslik} className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm">
             <div className="mb-3 flex items-center gap-3">
@@ -221,9 +238,9 @@ export function KasaPage() {
                 <p className="text-xs text-slate-500">{g.aciklama}</p>
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-2">
+            <div className={`grid gap-2 ${g.islemler.length > 1 ? 'grid-cols-2' : 'grid-cols-1'}`}>
               {g.islemler.map(([t, etiket]) => {
-                const giris = KASA_ISLEM_YON[t] === 'giris';
+                const giris = islemYonu(t) === 'giris';
                 return (
                   <button
                     key={t}
@@ -236,7 +253,7 @@ export function KasaPage() {
                     </span>
                     <span>
                       {etiket}
-                      <span className="block text-[10px] font-normal text-slate-400">{giris ? 'Kasaya giriş' : 'Kasadan çıkış'}</span>
+                      <span className="block text-[10px] font-normal text-slate-400">{t === 'acilis-fisi' ? 'Açılış bakiyesi · karşı hesap yok' : giris ? 'Kasaya giriş' : 'Kasadan çıkış'}</span>
                     </span>
                   </button>
                 );
@@ -310,14 +327,17 @@ export function KasaPage() {
                   </tr>
                 )}
                 {gorunen.map((h) => (
-                  <tr key={h.id} className="hover:bg-slate-50/60">
+                  <tr key={h.id} {...silme.hedef({ tur: 'islem', islemId: h.islemId })} className="hover:bg-slate-50/60">
                     <td className="py-2.5 pl-4 whitespace-nowrap text-slate-600 tabular-nums">{formatTarih(h.tarih)}</td>
                     <td className="px-3 py-2.5">
                       <div className="flex items-center gap-2.5">
                         <KasaIslemSimge tur={h.islemTuru} className="size-8" />
                         <div>
                           <p className="font-medium whitespace-nowrap text-slate-900">{KASA_ISLEM_ETIKET[h.islemTuru]}</p>
-                          <p className="font-mono text-xs text-slate-500">{h.belgeNo}</p>
+                          <p className="font-mono text-xs text-slate-500">
+                            {h.belgeNo}
+                            <BelgeIsareti islemId={h.islemId} className="ml-1" />
+                          </p>
                         </div>
                       </div>
                     </td>
@@ -341,7 +361,7 @@ export function KasaPage() {
                   <td className="px-3 py-3 text-right text-emerald-700 tabular-nums">{formatMoney(toplamGiris)}</td>
                   <td className="px-3 py-3 text-right text-rose-700 tabular-nums">{formatMoney(toplamCikis)}</td>
                   <td className="py-3 pr-4 text-right">
-                    <KasaTutar kurus={aralikta.at(-1)?.bakiye ?? devreden ?? 0} />
+                    <KasaTutar kurus={aralikta[aralikta.length - 1]?.bakiye ?? devreden ?? 0} />
                   </td>
                 </tr>
               </tfoot>
@@ -355,12 +375,13 @@ export function KasaPage() {
                 </li>
               )}
               {gorunen.map((h) => (
-                <li key={h.id} className="flex items-start gap-3 px-4 py-3">
+                <li key={h.id} {...silme.hedef({ tur: 'islem', islemId: h.islemId })} className="flex items-start gap-3 px-4 py-3">
                   <KasaIslemSimge tur={h.islemTuru} className="size-9" />
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-medium text-slate-900">{KASA_ISLEM_ETIKET[h.islemTuru]}</p>
                     <p className="truncate text-xs text-slate-500">
                       {formatTarih(h.tarih)} · <span className="font-mono">{h.belgeNo}</span>
+                      <BelgeIsareti islemId={h.islemId} className="ml-1" />
                     </p>
                     {baglanti(h)}
                   </div>
@@ -379,7 +400,19 @@ export function KasaPage() {
         )}
       </section>
 
-      {aktif && <KasaIslemModal tur={aktif} kasaId={kasa.id} onClose={kapat} onSaved={kaydedildi} />}
+      {aktif && aktif !== 'acilis-fisi' && <KasaIslemModal tur={aktif} kasaId={kasa.id} onClose={kapat} onSaved={kaydedildi} />}
+      {aktif === 'acilis-fisi' && (
+        <AcilisFisiModal
+          hesap={`${kasa.ad} · ${kasa.kod}`}
+          mevcutBakiye={store.kasaBakiyesi(kasa.id)}
+          belgeNoUret={(t) => store.sonrakiAcilisBelgeNo('kasa', t)}
+          kaydet={(d) => {
+            store.kasaAcilisFisiKaydet({ kasaId: kasa.id, tarih: d.tarih, belgeNo: d.belgeNo, tutar: d.tutar, aciklama: d.aciklama });
+            kaydedildi(`Açılış fişi kaydedildi · ${formatMoney(d.tutar)}`);
+          }}
+          onClose={kapat}
+        />
+      )}
       {yeniKasa && (
         <KasaFormModal
           onClose={() => setYeniKasa(false)}

@@ -1,0 +1,242 @@
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { AyarlaraDon } from '@/pages/ayarlar/AyarlaraDon';
+import {
+  KULLANICI_ROL_ETIKET,
+  SIFRE_MIN_UZUNLUK,
+  kullaniciAdiGecerli,
+  kullaniciAdiGoster,
+  kullaniciAdiNormal,
+  type Kullanici,
+  type KullaniciRol,
+} from '@muhasebe/shared';
+import { PageHeader } from '@/components/PageHeader';
+import { Button, Field, formatTarih, inputClass } from '@/components/form';
+import { PlusIcon, TrashIcon } from '@/components/icons';
+import { useAuth } from '@/auth/AuthContext';
+import { authArka } from '@/lib/authArka';
+
+const BOS = { eposta: '', adSoyad: '', sifre: '', rol: 'kullanici' as KullaniciRol };
+
+/** Yönetici: kullanıcı listesi, kullanıcı ekleme ve silme. Kayıt ekranı yok; hesapları yalnızca yönetici açar. */
+export function KullanicilarPage() {
+  const { kullanici: ben, demo } = useAuth();
+  const [liste, setListe] = useState<Kullanici[] | null>(null);
+  const [form, setForm] = useState(BOS);
+  const [formAcik, setFormAcik] = useState(false);
+  const [hata, setHata] = useState<string | null>(null);
+  const [bilgi, setBilgi] = useState<string | null>(null);
+  const [silinecek, setSilinecek] = useState<string | null>(null);
+  const [gonderiliyor, setGonderiliyor] = useState(false);
+
+  const yukle = useCallback(() => {
+    authArka
+      .kullanicilar()
+      .then(setListe)
+      .catch((e: Error) => setHata(e.message));
+  }, []);
+  useEffect(yukle, [yukle]);
+
+  const gecerli =
+    kullaniciAdiGecerli(form.eposta) && form.adSoyad.trim().length >= 2 && form.sifre.length >= SIFRE_MIN_UZUNLUK;
+
+  async function ekle(e: FormEvent) {
+    e.preventDefault();
+    if (!gecerli) return;
+    setHata(null);
+    setBilgi(null);
+    setGonderiliyor(true);
+    try {
+      const yeni = await authArka.kullaniciEkle(form);
+      setBilgi(`${yeni.adSoyad} eklendi. Geçici şifreyi kendisine iletin; ilk girişte değiştirmesi istenecek.`);
+      setForm(BOS);
+      setFormAcik(false);
+      yukle();
+    } catch (err) {
+      setHata(err instanceof Error ? err.message : 'Kullanıcı eklenemedi');
+    } finally {
+      setGonderiliyor(false);
+    }
+  }
+
+  async function onayla(id: string) {
+    setHata(null);
+    setBilgi(null);
+    try {
+      await authArka.kullaniciOnayla?.(id);
+      yukle();
+    } catch (err) {
+      setHata(err instanceof Error ? err.message : 'Kullanıcı onaylanamadı');
+    }
+  }
+
+  async function sil(id: string) {
+    setHata(null);
+    setBilgi(null);
+    try {
+      await authArka.kullaniciSil(id);
+      setSilinecek(null);
+      yukle();
+    } catch (err) {
+      setHata(err instanceof Error ? err.message : 'Kullanıcı silinemedi');
+    }
+  }
+
+  return (
+    <div className="mx-auto max-w-4xl">
+      <AyarlaraDon />
+      <PageHeader
+        title="Kullanıcılar"
+        description={`Sisteme giriş yapabilecek kişiler. Yeni hesapları yalnızca yönetici açar.${demo ? ' (Demo: bu tarayıcıda saklanır)' : ''}`}
+        actions={
+          !formAcik && (
+            <Button onClick={() => setFormAcik(true)}>
+              <PlusIcon className="size-4" /> Kullanıcı ekle
+            </Button>
+          )
+        }
+      />
+
+      {hata && (
+        <p role="alert" className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm text-rose-700">
+          {hata}
+        </p>
+      )}
+      {bilgi && (
+        <p role="status" className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-700">
+          {bilgi}
+        </p>
+      )}
+
+      {formAcik && (
+        <form onSubmit={ekle} className="mb-6 rounded-2xl border border-slate-200 bg-white p-5">
+          <h2 className="text-sm font-semibold text-slate-900">Yeni kullanıcı</h2>
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            <Field label="Ad soyad" required>
+              {(id) => (
+                <input id={id} className={inputClass} value={form.adSoyad} onChange={(e) => setForm({ ...form, adSoyad: e.target.value })} />
+              )}
+            </Field>
+            <Field
+              label="Kullanıcı adı"
+              required
+              hint={
+                form.eposta && !kullaniciAdiGecerli(form.eposta)
+                  ? '3-30 karakter; boşluk olmadan harf, rakam, nokta, tire'
+                  : form.eposta && kullaniciAdiNormal(form.eposta) !== form.eposta
+                    ? `Giriş adı: ${kullaniciAdiNormal(form.eposta)}`
+                    : 'Giriş bu adla yapılır; e-posta gerekmez'
+              }
+            >
+              {(id) => (
+                <input
+                  id={id}
+                  type="text"
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  placeholder="ör. ahmet"
+                  className={inputClass}
+                  value={form.eposta}
+                  onChange={(e) => setForm({ ...form, eposta: e.target.value })}
+                />
+              )}
+            </Field>
+            <Field label="Geçici şifre" required hint={`En az ${SIFRE_MIN_UZUNLUK} karakter; kullanıcı ilk girişte değiştirir`}>
+              {(id) => (
+                <input
+                  id={id}
+                  type="text"
+                  autoComplete="off"
+                  className={inputClass}
+                  value={form.sifre}
+                  onChange={(e) => setForm({ ...form, sifre: e.target.value })}
+                />
+              )}
+            </Field>
+            <Field label="Rol" required>
+              {(id) => (
+                <select
+                  id={id}
+                  className={inputClass}
+                  value={form.rol}
+                  onChange={(e) => setForm({ ...form, rol: e.target.value as KullaniciRol })}
+                >
+                  <option value="kullanici">{KULLANICI_ROL_ETIKET.kullanici}</option>
+                  <option value="admin">{KULLANICI_ROL_ETIKET.admin}</option>
+                </select>
+              )}
+            </Field>
+          </div>
+          <div className="mt-5 flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => (setFormAcik(false), setForm(BOS))}>
+              Vazgeç
+            </Button>
+            <Button type="submit" disabled={!gecerli || gonderiliyor}>
+              {gonderiliyor ? 'Ekleniyor…' : 'Ekle'}
+            </Button>
+          </div>
+        </form>
+      )}
+
+      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+        {liste === null ? (
+          <p className="p-6 text-sm text-slate-500">Yükleniyor…</p>
+        ) : (
+          <ul className="divide-y divide-slate-100">
+            {liste.map((k) => (
+              <li key={k.id} className="flex flex-wrap items-center gap-3 px-4 py-3 sm:px-5">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium text-slate-900">
+                    {k.adSoyad}
+                    {k.id === ben?.id && <span className="ml-2 text-xs font-normal text-slate-400">(siz)</span>}
+                  </p>
+                  <p className="truncate text-xs text-slate-500">{kullaniciAdiGoster(k.eposta)}</p>
+                </div>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+                    k.rol === 'admin' ? 'bg-brand-50 text-brand-700' : 'bg-slate-100 text-slate-600'
+                  }`}
+                >
+                  {KULLANICI_ROL_ETIKET[k.rol]}
+                </span>
+                {k.onayBekliyor && (
+                  <span className="flex items-center gap-1">
+                    <span className="rounded-full bg-rose-50 px-2 py-0.5 text-xs font-medium text-rose-700">Onay bekliyor</span>
+                    <Button className="px-3 py-1.5" onClick={() => onayla(k.id)}>
+                      Onayla
+                    </Button>
+                  </span>
+                )}
+                {k.sifreDegistirilmeli && (
+                  <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700">Geçici şifre</span>
+                )}
+                <span className="hidden text-xs text-slate-400 sm:inline">{formatTarih(k.olusturma.slice(0, 10))}</span>
+                {k.id !== ben?.id &&
+                  (silinecek === k.id ? (
+                    <span className="flex gap-1">
+                      <Button variant="danger" className="px-3 py-1.5" onClick={() => sil(k.id)}>
+                        Sil
+                      </Button>
+                      <Button variant="ghost" className="px-3 py-1.5" onClick={() => setSilinecek(null)}>
+                        Vazgeç
+                      </Button>
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setSilinecek(k.id)}
+                      className="rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                      aria-label={`${k.adSoyad} kullanıcısını sil`}
+                    >
+                      <TrashIcon className="size-4" />
+                    </button>
+                  ))}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -4,9 +4,11 @@ import { CARI_TURLERI, CARI_TUR_ETIKET, formatMoney, type CariKart, type CariTur
 import { PageHeader } from '@/components/PageHeader';
 import { Button, inputClass } from '@/components/form';
 import { ArrowDownLeftIcon, ArrowUpRightIcon, ChevronDownIcon, PlusIcon, SearchIcon, SortIcon, UsersIcon } from '@/components/icons';
+import { useSilme } from '@/components/silme/SilmeProvider';
 import { useCariStore } from '@/data/cariStore';
 import { Bakiye, CariAvatar, TUR_STIL, TurBadge, trCompare, trLower } from './cariUi';
 import { CariFormModal } from './forms/CariFormModal';
+import { CariSekmeleri } from './CariSekmeleri';
 
 type SortKey = 'ad' | 'soyad' | 'kod' | 'bakiye';
 type Sort = { key: SortKey; dir: 'asc' | 'desc' };
@@ -53,6 +55,7 @@ function SearchBox({ label, value, onChange, placeholder }: { label: string; val
 
 export function CariListPage() {
   const store = useCariStore();
+  const silme = useSilme();
   const navigate = useNavigate();
   const [adQ, setAdQ] = useState('');
   const [soyadQ, setSoyadQ] = useState('');
@@ -113,6 +116,7 @@ export function CariListPage() {
 
   return (
     <div className="mx-auto max-w-7xl">
+      <CariSekmeleri />
       <PageHeader
         title="Cari Hesaplar"
         description="Müşteri, tedarikçi, personel ve diğer cari kartlarınız"
@@ -215,6 +219,7 @@ export function CariListPage() {
                 {liste.map((c) => (
                   <tr
                     key={c.id}
+                    {...silme.hedef({ tur: 'cari', id: c.id })}
                     className="group cursor-pointer transition hover:bg-brand-50/40"
                     onClick={() => navigate(`/cari/${c.id}`)}
                   >
@@ -245,7 +250,7 @@ export function CariListPage() {
             {/* Mobil kart listesi */}
             <ul className="divide-y divide-slate-100 md:hidden">
               {liste.map((c) => (
-                <li key={c.id}>
+                <li key={c.id} {...silme.hedef({ tur: 'cari', id: c.id })}>
                   <CariSatirMobil cari={c} bakiye={bakiyeler.get(c.id) ?? 0} adQ={adQ.trim()} soyadQ={soyadQ.trim()} />
                 </li>
               ))}
