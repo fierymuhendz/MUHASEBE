@@ -120,6 +120,8 @@ export interface State {
 
 export type Action =
   | { type: 'cari-kaydet'; cari: CariKart }
+  /** Toplu işlem: seçilen kartların türünü değiştirir (kodlar aynı kalır; tekrar uygulanınca sonuç değişmez). */
+  | { type: 'cari-tur-degistir'; cariIds: string[]; tur: CariTur }
   | { type: 'hareket-ekle'; hareketler: CariHareket[] }
   | { type: 'cek-kaydet'; cek: Cek }
   | { type: 'kasa-kaydet'; kasa: Kasa }
@@ -183,6 +185,10 @@ function reducer(state: State, action: Action): State {
         ...state,
         cariler: exists ? state.cariler.map((c) => (c.id === action.cari.id ? action.cari : c)) : [...state.cariler, action.cari],
       };
+    }
+    case 'cari-tur-degistir': {
+      const ids = new Set(action.cariIds);
+      return { ...state, cariler: state.cariler.map((c) => (ids.has(c.id) && c.tur !== action.tur ? { ...c, tur: action.tur } : c)) };
     }
     // Ekleyen aksiyonlar kimliğe göre tekrarsızdır: bulutta kaydedilemeden kalan aksiyon sayfa yenilenince
     // güncel verinin üzerine yeniden uygulanabilir (zaten yazılmışsa ikinci kez eklenmez).
@@ -846,6 +852,17 @@ function apiOlustur(state: State, dispatch: (a: Action) => void) {
         const kayit: CariKart = { ...cari, id: cari.id ?? yeniId('c') };
         dispatch({ type: 'cari-kaydet', cari: kayit });
         return kayit;
+      },
+
+      /** Toplu işlem: seçilen carilerin türünü değiştirir; yalnızca kaldırılmamış türler seçilebilir. Değişen kart sayısını döner. */
+      cariTurDegistir(cariIds: string[], tur: CariTur) {
+        const tanim = state.cariTurleri.find((t) => t.kod === tur);
+        if (!tanim || tanim.pasif) throw new Error('Geçerli bir cari türü seçin.');
+        const ids = new Set(cariIds);
+        const degisen = state.cariler.filter((c) => ids.has(c.id) && c.tur !== tur).map((c) => c.id);
+        if (!degisen.length) return 0;
+        dispatch({ type: 'cari-tur-degistir', cariIds: degisen, tur });
+        return degisen.length;
       },
 
       /** Nakit seçilirse aynı işlem seçilen kasaya da (aynı islemId ile) yazılır. */

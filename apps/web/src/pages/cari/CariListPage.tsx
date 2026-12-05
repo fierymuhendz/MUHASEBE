@@ -3,12 +3,13 @@ import { Link, useNavigate } from 'react-router-dom';
 import { formatMoney, type CariKart, type CariTur } from '@muhasebe/shared';
 import { PageHeader } from '@/components/PageHeader';
 import { Button, inputClass } from '@/components/form';
-import { ArrowDownLeftIcon, ArrowUpRightIcon, ChevronDownIcon, PlusIcon, SearchIcon, SortIcon, UsersIcon } from '@/components/icons';
+import { ArrowDownLeftIcon, ArrowUpRightIcon, CheckIcon, ChevronDownIcon, CloseIcon, PlusIcon, SearchIcon, SortIcon, UsersIcon } from '@/components/icons';
 import { useSilme } from '@/components/silme/SilmeProvider';
 import { useCariStore } from '@/data/cariStore';
 import { gorunenTurler, useCariTurleri } from '@/data/cariTurleri';
 import { Bakiye, CariAvatar, TurBadge, turStili, trCompare, trLower } from './cariUi';
 import { CariFormModal } from './forms/CariFormModal';
+import { TopluTurModal } from './forms/TopluTurModal';
 import { CariSekmeleri } from './CariSekmeleri';
 
 type SortKey = 'ad' | 'soyad' | 'kod' | 'bakiye';
@@ -64,6 +65,12 @@ export function CariListPage() {
   const [tur, setTur] = useState<CariTur | 'hepsi'>('hepsi');
   const [sort, setSort] = useState<Sort>({ key: 'ad', dir: 'asc' });
   const [yeniAcik, setYeniAcik] = useState(false);
+  // Toplu işlem seçimi (kimlikler). Yalnızca listede görünen seçili kartlar işleme girer.
+  const [secim, setSecim] = useState<Set<string>>(() => new Set());
+  // Mobilde satıra dokunmak kartı açar; "Seç" ile seçim kipine geçilir.
+  const [secimModu, setSecimModu] = useState(false);
+  const [topluTurAcik, setTopluTurAcik] = useState(false);
+  const [bilgi, setBilgi] = useState<string | null>(null);
 
   const bakiyeler = useMemo(() => {
     const m = new Map<string, number>();
@@ -110,6 +117,22 @@ export function CariListPage() {
     }
     return { borclu, alacakli, net: borclu - alacakli };
   }, [liste, bakiyeler]);
+
+  const seciliListe = useMemo(() => liste.filter((c) => secim.has(c.id)), [liste, secim]);
+  const tumuSecili = liste.length > 0 && seciliListe.length === liste.length;
+
+  const secDegistir = (id: string) =>
+    setSecim((s) => {
+      const y = new Set(s);
+      if (y.has(id)) y.delete(id);
+      else y.add(id);
+      return y;
+    });
+  const tumunuSec = () => setSecim(tumuSecili ? new Set() : new Set(liste.map((c) => c.id)));
+  const secimiBitir = () => {
+    setSecim(new Set());
+    setSecimModu(false);
+  };
 
   const basliktanSirala = (key: SortKey) =>
     setSort((s) => ({ key, dir: s.key === key && s.dir === 'asc' ? 'desc' : 'asc' }));
@@ -167,6 +190,42 @@ export function CariListPage() {
               <ChevronDownIcon className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-slate-400" />
             </label>
           </div>
+          {bilgi && (
+            <div role="status" className="flex items-start gap-2 rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+              <CheckIcon className="mt-0.5 size-4 shrink-0" />
+              <span className="flex-1">{bilgi}</span>
+              <button type="button" aria-label="Kapat" className="text-emerald-700/70 hover:text-emerald-900" onClick={() => setBilgi(null)}>
+                <CloseIcon className="size-4" />
+              </button>
+            </div>
+          )}
+          {/* Mobilde seçim kipi */}
+          <div className="flex items-center gap-2 md:hidden">
+            {secimModu ? (
+              <>
+                <label className="inline-flex items-center gap-2 text-sm font-medium text-slate-700">
+                  <SecimKutusu checked={tumuSecili} indeterminate={!tumuSecili && seciliListe.length > 0} onChange={tumunuSec} label="Tümünü seç" />
+                  Tümünü seç
+                </label>
+                <span className="text-xs text-slate-500 tabular-nums">{seciliListe.length} seçili</span>
+                <button type="button" className="ml-auto text-sm font-medium text-brand-600" onClick={secimiBitir}>
+                  Bitti
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                className="ml-auto inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm font-medium text-brand-600 hover:bg-brand-50"
+                onClick={() => {
+                  setSecimModu(true);
+                  setBilgi(null);
+                }}
+              >
+                <CheckIcon className="size-4" />
+                Seç
+              </button>
+            )}
+          </div>
           <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-0.5" role="tablist" aria-label="Kod türü">
             <TurChip aktif={tur === 'hepsi'} onClick={() => setTur('hepsi')} label="Tümü" sayi={store.cariler.length} />
             {gorunenTurler(cariTurleri.hepsi, turSayilari.keys()).map((t) => (
@@ -201,7 +260,10 @@ export function CariListPage() {
             <table className="hidden w-full text-sm md:table">
               <thead className="bg-slate-50/70 text-left text-xs font-medium text-slate-500">
                 <tr>
-                  <Th onClick={() => basliktanSirala('kod')} aktif={sort.key === 'kod'} dir={sort.dir} className="w-32 pl-4">
+                  <th className="w-10 py-2.5 pl-4">
+                    <SecimKutusu checked={tumuSecili} indeterminate={!tumuSecili && seciliListe.length > 0} onChange={tumunuSec} label="Listedeki tüm carileri seç" />
+                  </th>
+                  <Th onClick={() => basliktanSirala('kod')} aktif={sort.key === 'kod'} dir={sort.dir} className="w-32 pl-1">
                     Kod
                   </Th>
                   <Th onClick={() => basliktanSirala('ad')} aktif={sort.key === 'ad'} dir={sort.dir}>
@@ -222,10 +284,13 @@ export function CariListPage() {
                   <tr
                     key={c.id}
                     {...silme.hedef({ tur: 'cari', id: c.id })}
-                    className="group cursor-pointer transition hover:bg-brand-50/40"
+                    className={`group cursor-pointer transition ${secim.has(c.id) ? 'bg-brand-50/70' : 'hover:bg-brand-50/40'}`}
                     onClick={() => navigate(`/cari/${c.id}`)}
                   >
-                    <td className="py-2.5 pl-4 font-mono text-xs text-slate-500">
+                    <td className="py-2.5 pl-4" onClick={(e) => e.stopPropagation()}>
+                      <SecimKutusu checked={secim.has(c.id)} onChange={() => secDegistir(c.id)} label={`${c.ad} seç`} />
+                    </td>
+                    <td className="py-2.5 pl-1 font-mono text-xs text-slate-500">
                       {c.kod}
                     </td>
                     <td className="px-3 py-2.5">
@@ -253,7 +318,13 @@ export function CariListPage() {
             <ul className="divide-y divide-slate-100 md:hidden">
               {liste.map((c) => (
                 <li key={c.id} {...silme.hedef({ tur: 'cari', id: c.id })}>
-                  <CariSatirMobil cari={c} bakiye={bakiyeler.get(c.id) ?? 0} adQ={adQ.trim()} soyadQ={soyadQ.trim()} />
+                  <CariSatirMobil
+                    cari={c}
+                    bakiye={bakiyeler.get(c.id) ?? 0}
+                    adQ={adQ.trim()}
+                    soyadQ={soyadQ.trim()}
+                    secim={secimModu ? { secili: secim.has(c.id), degistir: () => secDegistir(c.id) } : undefined}
+                  />
                 </li>
               ))}
             </ul>
@@ -261,15 +332,69 @@ export function CariListPage() {
         )}
       </section>
 
+      {/* Toplu işlem çubuğu */}
+      {seciliListe.length > 0 && (
+        <>
+          <div className="h-20" aria-hidden />
+          <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center p-3 sm:bottom-4">
+            <div
+              role="toolbar"
+              aria-label="Toplu işlemler"
+              className="pointer-events-auto flex w-full max-w-xl items-center gap-2 rounded-2xl bg-slate-900 py-2 pr-2 pl-4 text-white shadow-xl shadow-slate-900/20"
+            >
+              <span className="text-sm font-medium tabular-nums">{seciliListe.length} cari seçildi</span>
+              <button type="button" className="hidden text-xs text-white/60 hover:text-white sm:inline" onClick={() => setSecim(new Set())}>
+                Seçimi temizle
+              </button>
+              <span className="flex-1" />
+              <button
+                type="button"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-brand-500 px-3 py-2 text-sm font-medium text-white hover:bg-brand-600"
+                onClick={() => setTopluTurAcik(true)}
+              >
+                <UsersIcon className="size-4" />
+                Cari türünü değiştir
+              </button>
+              <button type="button" aria-label="Seçimi kapat" className="grid size-9 place-items-center rounded-xl text-white/70 hover:text-white" onClick={secimiBitir}>
+                <CloseIcon className="size-4" />
+              </button>
+            </div>
+          </div>
+        </>
+      )}
+
+      <TopluTurModal
+        open={topluTurAcik}
+        onClose={() => setTopluTurAcik(false)}
+        cariler={seciliListe}
+        onSaved={(n, t) => {
+          secimiBitir();
+          setBilgi(n ? `${n} carinin türü "${cariTurleri.etiket(t)}" olarak değiştirildi.` : null);
+        }}
+      />
+
       <CariFormModal open={yeniAcik} onClose={() => setYeniAcik(false)} onSaved={(c) => navigate(`/cari/${c.id}`)} />
     </div>
   );
 }
 
-function CariSatirMobil({ cari, bakiye, adQ, soyadQ }: { cari: CariKart; bakiye: number; adQ: string; soyadQ: string }) {
+function CariSatirMobil({
+  cari,
+  bakiye,
+  adQ,
+  soyadQ,
+  secim,
+}: {
+  cari: CariKart;
+  bakiye: number;
+  adQ: string;
+  soyadQ: string;
+  /** Seçim kipinde satıra dokunmak kartı açmaz, seçer. */
+  secim?: { secili: boolean; degistir: () => void };
+}) {
   const { etiket } = useCariTurleri();
-  return (
-    <Link to={`/cari/${cari.id}`} className="flex items-center gap-3 px-4 py-3 active:bg-slate-50">
+  const icerik = (
+    <>
       <CariAvatar cari={cari} />
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium text-slate-900">
@@ -288,7 +413,36 @@ function CariSatirMobil({ cari, bakiye, adQ, soyadQ }: { cari: CariKart; bakiye:
         </p>
       </div>
       <Bakiye kurus={bakiye} className="text-sm font-medium" />
+    </>
+  );
+  if (secim) {
+    return (
+      <label className={`flex cursor-pointer items-center gap-3 px-4 py-3 ${secim.secili ? 'bg-brand-50/70' : 'active:bg-slate-50'}`}>
+        <SecimKutusu checked={secim.secili} onChange={secim.degistir} label={`${cari.ad} seç`} />
+        {icerik}
+      </label>
+    );
+  }
+  return (
+    <Link to={`/cari/${cari.id}`} className="flex items-center gap-3 px-4 py-3 active:bg-slate-50">
+      {icerik}
     </Link>
+  );
+}
+
+/** Satır seçimi kutusu (başlıkta kısmi seçim için `indeterminate`). */
+function SecimKutusu({ checked, indeterminate = false, onChange, label }: { checked: boolean; indeterminate?: boolean; onChange: () => void; label: string }) {
+  return (
+    <input
+      type="checkbox"
+      aria-label={label}
+      className="size-4 cursor-pointer rounded border-slate-300 accent-brand-600"
+      checked={checked}
+      ref={(el) => {
+        if (el) el.indeterminate = indeterminate;
+      }}
+      onChange={onChange}
+    />
   );
 }
 
