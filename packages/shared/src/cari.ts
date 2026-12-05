@@ -385,6 +385,11 @@ export interface Cek {
   girisIslemId?: string;
   /** Çek çıkışı (ciro / kendi çekimiz) işleminin islemId'si. */
   cikisIslemId?: string;
+  /**
+   * Çekin alındığı (alınan çekte) ya da verildiği (kendi çekimizde) tarih; yalnızca bağlı işlemi olmayan
+   * aktarılmış çeklerde dolu (Zirve çek raporundaki giriş tarihi). Tarih itibarıyla raporlar kullanır.
+   */
+  girisTarihi?: string;
 }
 
 /** Çek girişi: cariden çek alınır, portföye girer (cari alacaklanır). */

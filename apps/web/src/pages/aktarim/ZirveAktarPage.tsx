@@ -27,7 +27,7 @@ const RAPORLAR: { tur: ZirveRaporTuru; icerik: string }[] = [
   { tur: 'kasa', icerik: 'Kasa hareketleri, perakende satış tahsilatları ve kasa ↔ banka transferleri.' },
   { tur: 'banka', icerik: 'Banka hesapları, havaleler, virmanlar, masraflar ve çek ödemeleri.' },
   { tur: 'stok', icerik: 'Stok kartları, fatura stok hareketleri ve perakende satış satırları.' },
-  { tur: 'cek-listesi', icerik: 'Kendi çeklerimizin ve müşteri çeklerinin son durumu.' },
+  { tur: 'cek-listesi', icerik: 'Alınan ve verilen çeklerin portföy no, giriş tarihi, cari ve son durumu. Tüm vadeleri kapsayacak tarih aralığıyla alın.' },
 ];
 
 interface OkunanRapor {
@@ -77,8 +77,12 @@ function raporuOku(tur: ZirveRaporTuru, satirlar: ZirveSatir[]): Omit<OkunanRapo
     }
     case 'cek-listesi': {
       const c = zirveCekListesiOku(satirlar);
-      if (!c.cekler.length) throw new Error('çek listesinde çek bulunamadı');
-      return { veri: c, ozet: `${c.cekler.length} çek satırı` };
+      if (!c.cekler.length) throw new Error('çek raporunda çek bulunamadı');
+      const alinan = c.cekler.filter((x) => x.kendi === false).length;
+      return {
+        veri: c,
+        ozet: alinan ? `${alinan} alınan, ${c.cekler.length - alinan} verilen çek` : `${c.cekler.length} çek satırı`,
+      };
     }
   }
 }
