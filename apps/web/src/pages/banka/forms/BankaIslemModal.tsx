@@ -12,6 +12,7 @@ import {
   type BankaMasrafTuru,
 } from '@muhasebe/shared';
 import { Modal } from '@/components/Modal';
+import { useKirli } from '@/components/useKirli';
 import { MoneyInput } from '@/components/MoneyInput';
 import { Button, Field, inputClass } from '@/components/form';
 import { useCariStore, type BankaBelgeTuru } from '@/data/cariStore';
@@ -176,8 +177,11 @@ export function BankaIslemModal({ tur, bankaHesapId, cariId: sabitCariId, duzenl
         : BANKA_ISLEM_HESAP[tur];
   const gosterilenHata = (denendi && hata) || kayitHatasi;
 
+  const kirli = useKirli([hesapId, hedefId, kasaId, cariId, masrafTuru, tarih, belgeNo, tutar, masraf, bsmv, aciklama]);
+
   return (
     <Modal
+      kirli={kirli}
       open
       onClose={onClose}
       size={havale || tur === 'masraf' ? 'lg' : 'md'}

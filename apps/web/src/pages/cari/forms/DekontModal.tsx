@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { CARI_ISLEM_ETIKET, formatMoney } from '@muhasebe/shared';
 import { Modal } from '@/components/Modal';
+import { useKirli } from '@/components/useKirli';
 import { MoneyInput } from '@/components/MoneyInput';
 import { Button, Field, inputClass } from '@/components/form';
 import { useCariStore } from '@/data/cariStore';
@@ -73,8 +74,11 @@ export function DekontModal({
   ];
   const toplam = (k: 'borc' | 'alacak') => satirlar.reduce((t, s) => t + (s[k] ?? 0), 0);
 
+  const kirli = useKirli([tarih, belgeNo, tutar, aciklama, karsiAciklama, karsiId]);
+
   return (
     <Modal
+      kirli={kirli}
       open
       onClose={kapatIstegi}
       size="lg"
