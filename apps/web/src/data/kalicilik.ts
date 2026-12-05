@@ -126,12 +126,25 @@ export function veriOku<T extends object>(varsayilan: T, firma: FirmaKimlik): T 
   }
 }
 
-export function veriYaz<T>(veri: T, firma: FirmaKimlik) {
+/** Tarayıcıya kayıt hatası dinleyicileri (ekranda uyarı gösterilir; sessizce yutulmaz). */
+const hataDinleyicileri = new Set<(hata: string | null) => void>();
+export function yerelKayitHatasiDinle(f: (hata: string | null) => void) {
+  hataDinleyicileri.add(f);
+  return () => void hataDinleyicileri.delete(f);
+}
+
+export function veriYaz<T>(veri: T, firma: FirmaKimlik): boolean {
   const yer = anahtar(firma);
   try {
     const kayit: Kayit<T> = { surum: SURUM, kayitZamani: new Date().toISOString(), veri };
     localStorage.setItem(yer, JSON.stringify(kayit));
+    hataDinleyicileri.forEach((f) => f(null));
+    return true;
   } catch (e) {
     console.error('Veri tarayıcıya kaydedilemedi', e);
+    const mesaj =
+      'Son değişiklikler tarayıcıya KAYDEDİLEMEDİ (tarayıcı depolama alanı dolu). Sayfayı yenilerseniz kaybolur; büyük veri için bulut modunu kullanın.';
+    hataDinleyicileri.forEach((f) => f(mesaj));
+    return false;
   }
 }

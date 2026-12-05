@@ -66,7 +66,43 @@ export function devirHesapla(k: State, yil: number) {
   const fatura = faturaTakipListesi([...k.faturalar, ...k.devredenFaturalar], k.faturaOdemeleri, `${yil}-12-31`, false, bakiyesiSifirCariler(k.hareketler)).filter((t) => t.kalan > 0);
   return { kasa, banka, cari, stok, cek, fatura };
 }
-export type DevirHesabi = ReturnType<typeof devirHesapla>;
+
+/**
+ * Yapılmış devir güncel mi? Kaynak yıl devirden sonra değiştiyse (ör. eski yıla fatura girildi) yeni yılın açılış
+ * fişleri bayat kalır. Devredilmiş kalemlerin bugünkü kaynak bakiyesiyle hedefteki devir fişleri karşılaştırılır;
+ * farklı olanların açıklaması döner (boş = güncel ya da hiç devir yapılmamış).
+ */
+export function devirFarklari(kaynak: State, kaynakYil: number, hedef: State): string[] {
+  const kayit = hedef.devirler.find((d) => d.kaynakYil === kaynakYil);
+  if (!kayit) return [];
+  const p = `devir-${kaynakYil}-`;
+  const h = devirHesapla(kaynak, kaynakYil);
+  const farklar: string[] = [];
+  const karsilastir = (ad: string, beklenen: Map<string, number>, mevcut: Map<string, number>) => {
+    const ids = new Set([...beklenen.keys(), ...mevcut.keys()]);
+    let n = 0;
+    for (const id of ids) if ((beklenen.get(id) ?? 0) !== (mevcut.get(id) ?? 0)) n++;
+    if (n) farklar.push(`${ad}: ${n} hesabın bakiyesi devirden sonra değişti`);
+  };
+  const harita = <T,>(xs: T[], k: (x: T) => string, v: (x: T) => number) => {
+    const m = new Map<string, number>();
+    for (const x of xs) m.set(k(x), (m.get(k(x)) ?? 0) + v(x));
+    return m;
+  };
+  if (kayit.secim.kasa) {
+    karsilastir('Kasa', new Map(h.kasa.map((x) => [x.kart.id, x.bakiye])), harita(hedef.kasaHareketleri.filter((x) => x.islemId.startsWith(p)), (x) => x.kasaId, (x) => x.giris - x.cikis));
+  }
+  if (kayit.secim.banka) {
+    karsilastir('Banka', new Map(h.banka.map((x) => [x.kart.id, x.bakiye])), harita(hedef.bankaHareketleri.filter((x) => x.islemId.startsWith(p)), (x) => x.bankaHesapId, (x) => x.giris - x.cikis));
+  }
+  if (kayit.secim.cari) {
+    karsilastir('Cari', new Map(h.cari.map((x) => [x.kart.id, x.bakiye])), harita(hedef.hareketler.filter((x) => x.islemId.startsWith(p)), (x) => x.cariId, (x) => x.borc - x.alacak));
+  }
+  if (kayit.secim.stok) {
+    karsilastir('Stok', new Map(h.stok.map((x) => [x.kart.id, Math.round(x.ozet.kalan * 1000)])), harita(hedef.stokHareketleri.filter((x) => x.islemId.startsWith(p)), (x) => x.stokId, (x) => Math.round(x.miktar * 1000)));
+  }
+  return farklar;
+}
 
 /* ------------------------------------------------------------------ */
 /* Devri uygula                                                         */

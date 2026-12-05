@@ -36,13 +36,33 @@ language sql stable security definer set search_path = public as $$
   select exists (select 1 from public.uyeler where user_id = auth.uid() and onayli and rol = 'admin');
 $$;
 
--- Yeni auth kullanıcısı → üye kaydı (ilk kullanıcı yönetici ve onaylı, diğerleri onay bekler)
+-- Davetler: Supabase'te kayıt (signUp) herkese açık anahtarla çağrılabildiği için yeni hesap ancak yöneticinin
+-- az önce oluşturduğu tek kullanımlık bir davet koduyla açılabilir (Kullanıcılar → Kullanıcı ekle bunu kendisi yapar).
+-- Davetsiz kayıt denemesi veritabanında reddedilir; hiçbir hesap oluşmaz.
+create table if not exists public.davetler (
+  kod text primary key,
+  olusturan uuid not null default auth.uid(),
+  olusturma timestamptz not null default now(),
+  kullanildi timestamptz
+);
+alter table public.davetler enable row level security;
+
+-- Yeni auth kullanıcısı → üye kaydı (ilk kullanıcı yönetici ve onaylı, diğerleri geçerli davet ister)
 create or replace function public.yeni_uye() returns trigger
 language plpgsql security definer set search_path = public as $$
 declare
   ilk boolean;
+  davet text;
 begin
   select not exists (select 1 from public.uyeler) into ilk;
+  if not ilk then
+    davet := new.raw_user_meta_data ->> 'davet';
+    update public.davetler set kullanildi = now()
+      where kod = davet and kullanildi is null and olusturma > now() - interval '1 hour';
+    if davet is null or not found then
+      raise exception 'Kayıt kapalı: yeni kullanıcıyı yalnızca yönetici ekleyebilir.';
+    end if;
+  end if;
   insert into public.uyeler (user_id, eposta, ad_soyad, rol, onayli)
   values (
     new.id,
@@ -55,6 +75,11 @@ begin
   return new;
 end;
 $$;
+
+drop policy if exists davetler_ekle on public.davetler;
+create policy davetler_ekle on public.davetler for insert to authenticated with check (public.yonetici_mi());
+drop policy if exists davetler_oku on public.davetler;
+create policy davetler_oku on public.davetler for select to authenticated using (public.yonetici_mi());
 
 drop trigger if exists yeni_uye_tetik on auth.users;
 create trigger yeni_uye_tetik after insert on auth.users
@@ -84,15 +109,10 @@ language sql security definer set search_path = public as $$
   update public.uyeler set sifre_degistirilmeli = false where user_id = auth.uid();
 $$;
 
--- Kullanıcı adıyla giriş: yeni kullanıcılar e-postasız açılır (arka planda ad@kullanici.muhasebe.invalid).
--- Gerçek e-postayla açılmış eski hesaplar da "@" öncesini kullanıcı adı olarak yazıp girebilsin diye
--- giriş ekranı bu fonksiyonla e-postayı bulur. Yalnızca tek eşleşme varsa döner.
-create or replace function public.giris_epostasi(ad text) returns text
-language sql stable security definer set search_path = public as $$
-  select min(eposta) from public.uyeler
-  where split_part(eposta, '@', 1) = lower(trim(ad))
-  having count(*) = 1;
-$$;
+-- Eskiden giriş ekranı kullanıcı adından e-postayı bulan `giris_epostasi` fonksiyonunu oturum açmadan çağırırdı;
+-- bu, kullanıcı adı tahmin edilerek gerçek e-posta adreslerinin toplanmasına izin veriyordu. Kaldırıldı:
+-- gerçek e-postayla açılmış hesaplar girişte e-postanın tamamını yazar.
+drop function if exists public.giris_epostasi(text);
 
 -- E-posta doğrulaması kullanılmıyor: doğrulama bekleyen hesaplar doğrulanmış sayılır
 -- (veri görmek için yine yönetici onayı gerekir).
@@ -133,6 +153,19 @@ language sql stable security definer set search_path = public as $$
   );
 $$;
 
+-- Salt okunur yetki: `yazma = false` olan kullanıcı firmanın verisini görür ama değiştiremez (belge de yükleyemez).
+alter table public.firma_yetkileri add column if not exists yazma boolean not null default true;
+
+-- Oturumdaki kullanıcı bu firmanın verisini değiştirebilir mi? (yönetici ya da yazma yetkili kullanıcı)
+create or replace function public.firma_yazma(f text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from public.uyeler u
+    where u.user_id = auth.uid() and u.onayli
+      and (u.rol = 'admin' or exists (select 1 from public.firma_yetkileri y where y.user_id = u.user_id and y.firma_id = f and y.yazma))
+  );
+$$;
+
 drop policy if exists firmalar_oku on public.firmalar;
 create policy firmalar_oku on public.firmalar for select to authenticated using (public.firma_erisimi(id));
 
@@ -143,6 +176,9 @@ drop policy if exists firma_yetkileri_ekle on public.firma_yetkileri;
 create policy firma_yetkileri_ekle on public.firma_yetkileri for insert to authenticated with check (public.yonetici_mi());
 drop policy if exists firma_yetkileri_sil on public.firma_yetkileri;
 create policy firma_yetkileri_sil on public.firma_yetkileri for delete to authenticated using (public.yonetici_mi());
+drop policy if exists firma_yetkileri_guncelle on public.firma_yetkileri;
+create policy firma_yetkileri_guncelle on public.firma_yetkileri for update to authenticated
+  using (public.yonetici_mi()) with check (public.yonetici_mi());
 
 -- ---------------------------------------------------------------- Veriler (çalışma yılları)
 create table if not exists public.donemler (
@@ -183,23 +219,50 @@ end $$;
 drop policy if exists donemler_oku on public.donemler;
 create policy donemler_oku on public.donemler for select to authenticated using (public.firma_erisimi(firma_id));
 drop policy if exists donemler_ekle on public.donemler;
-create policy donemler_ekle on public.donemler for insert to authenticated with check (public.firma_erisimi(firma_id));
+create policy donemler_ekle on public.donemler for insert to authenticated with check (public.firma_yazma(firma_id));
 drop policy if exists donemler_guncelle on public.donemler;
 create policy donemler_guncelle on public.donemler for update to authenticated
-  using (public.firma_erisimi(firma_id)) with check (public.firma_erisimi(firma_id));
+  using (public.firma_yazma(firma_id)) with check (public.firma_yazma(firma_id));
 -- Silme politikası yok: çalışma yılı verisi uygulamadan silinemez.
 
 -- Uygulamanın firma ayrımından önceki sürümü (veri sürümü < 5) firma bilmeden yazar; açık kalmış eski bir
 -- sekmenin başka firmanın satırını ezmemesi için bu yazışlar reddedilir (sayfa yenilenince yeni sürüm yazar).
 -- Satırın firması sonradan değiştirilemez.
 create or replace function public.donem_yazis_kontrol() returns trigger
-language plpgsql as $$
+language plpgsql security definer set search_path = public as $$
+declare
+  ham bytea;
 begin
   if new.surum < 5 then
     raise exception 'Uygulamanın eski bir sürümü açık. Kaydetmek için sayfayı yenileyin.';
   end if;
   if tg_op = 'UPDATE' and new.firma_id is distinct from old.firma_id then
     raise exception 'Kaydın firması değiştirilemez.';
+  end if;
+  -- Veri ya düz bir depo nesnesi ya da uygulamanın gzip+base64 paketi olmalı; bozuk veri firmayı herkes için
+  -- açılmaz hale getireceği için reddedilir.
+  if jsonb_typeof(new.veri) <> 'object' then
+    raise exception 'Geçersiz veri biçimi.';
+  end if;
+  if new.veri ? 'sikistirma' then
+    if new.veri ->> 'sikistirma' <> 'gzip-base64' or jsonb_typeof(new.veri -> 'veri') <> 'string' then
+      raise exception 'Geçersiz veri biçimi.';
+    end if;
+    begin
+      ham := decode(new.veri ->> 'veri', 'base64');
+    exception when others then
+      raise exception 'Geçersiz veri biçimi (base64 çözülemedi).';
+    end;
+    if length(ham) < 18 or substring(ham from 1 for 2) <> '\x1f8b'::bytea then
+      raise exception 'Geçersiz veri biçimi (gzip değil).';
+    end if;
+  end if;
+  -- Toplu silme engeli: yılın verisinin yarısından fazlasını tek yazışta silmek (ör. siteyi sıfırlamak ya da
+  -- veriyi boşaltmak) yalnızca yöneticiye açıktır. Uygulamada sıradan işlemler veriyi bu kadar küçültmez.
+  if tg_op = 'UPDATE' and not public.yonetici_mi()
+     and octet_length(old.veri::text) > 20000
+     and octet_length(new.veri::text) * 2 < octet_length(old.veri::text) then
+    raise exception 'Bu kayıt yılın verisinin yarısından fazlasını siliyor; bunu yalnızca yönetici yapabilir.';
   end if;
   return new;
 end;
@@ -225,16 +288,31 @@ alter table public.donem_gecmisi enable row level security;
 drop policy if exists gecmis_oku on public.donem_gecmisi;
 create policy gecmis_oku on public.donem_gecmisi for select to authenticated using (public.yonetici_mi());
 
+-- Saklama: son 2 günde en fazla saatte bir, son 60 günde günde bir, daha eskiler ayda bir kopya kalır
+-- (her yazışta yılın tamamı ~MB'larca olduğundan sınırsız saklamak veritabanını doldurur).
+create or replace function public.donem_gecmisi_seyrelt(f text, y integer) returns void
+language sql security definer set search_path = public as $$
+  delete from public.donem_gecmisi g
+  where g.firma_id = f and g.yil = y and g.kaydedilme < now() - interval '2 days'
+    and g.id not in (
+      select distinct on (date_trunc(case when k.kaydedilme < now() - interval '60 days' then 'month' else 'day' end, k.kaydedilme)) k.id
+      from public.donem_gecmisi k
+      where k.firma_id = f and k.yil = y and k.kaydedilme < now() - interval '2 days'
+      order by date_trunc(case when k.kaydedilme < now() - interval '60 days' then 'month' else 'day' end, k.kaydedilme), k.kaydedilme desc
+    );
+$$;
+
 create or replace function public.donem_gecmise_yaz() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
-  -- Her yazışı değil, en fazla 10 dakikada bir önceki hali saklar (yer kaplamasın).
+  -- Her yazışı değil, en fazla saatte bir önceki hali saklar (yer kaplamasın).
   if not exists (
     select 1 from public.donem_gecmisi
-    where firma_id = old.firma_id and yil = old.yil and kaydedilme > now() - interval '10 minutes'
+    where firma_id = old.firma_id and yil = old.yil and kaydedilme > now() - interval '1 hour'
   ) then
     insert into public.donem_gecmisi (firma_id, yil, revizyon, veri, surum, guncelleyen)
     values (old.firma_id, old.yil, old.revizyon, old.veri, old.surum, old.guncelleyen);
+    perform public.donem_gecmisi_seyrelt(old.firma_id, old.yil);
   end if;
   new.guncelleme := now();
   new.guncelleyen := auth.uid();
@@ -244,6 +322,55 @@ $$;
 drop trigger if exists donem_gecmis_tetik on public.donemler;
 create trigger donem_gecmis_tetik before update on public.donemler
   for each row execute function public.donem_gecmise_yaz();
+
+-- Yeni satırda da kim/ne zaman sunucuda yazılır (istemcinin gönderdiği değer dikkate alınmaz).
+create or replace function public.donem_ekleyen() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  new.guncelleme := now();
+  new.guncelleyen := auth.uid();
+  return new;
+end;
+$$;
+drop trigger if exists donem_ekleyen_tetik on public.donemler;
+create trigger donem_ekleyen_tetik before insert on public.donemler
+  for each row execute function public.donem_ekleyen();
+
+-- İşlem günlüğü: her yazış (kim, ne zaman, hangi firma/yıl, veri boyutu) sunucu tarafından yazılır. Kullanıcılar
+-- bu tabloya yazamaz ve silemez; yalnızca yönetici okur. Uygulamadaki "Son silinenler" bilgisinden bağımsız,
+-- sahtelenemez denetim izidir.
+create table if not exists public.donem_gunlugu (
+  id bigint generated always as identity primary key,
+  firma_id text not null,
+  yil integer not null,
+  revizyon bigint not null,
+  kullanici uuid,
+  eposta text,
+  zaman timestamptz not null default now(),
+  islem text not null,
+  boyut integer not null,
+  onceki_boyut integer
+);
+alter table public.donem_gunlugu enable row level security;
+drop policy if exists gunluk_oku on public.donem_gunlugu;
+create policy gunluk_oku on public.donem_gunlugu for select to authenticated using (public.yonetici_mi());
+
+create or replace function public.donem_gunluge_yaz() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  insert into public.donem_gunlugu (firma_id, yil, revizyon, kullanici, eposta, islem, boyut, onceki_boyut)
+  values (
+    new.firma_id, new.yil, new.revizyon, auth.uid(),
+    (select eposta from public.uyeler where user_id = auth.uid()),
+    lower(tg_op), octet_length(new.veri::text),
+    case when tg_op = 'UPDATE' then octet_length(old.veri::text) end
+  );
+  return null;
+end;
+$$;
+drop trigger if exists donem_gunluk_tetik on public.donemler;
+create trigger donem_gunluk_tetik after insert or update on public.donemler
+  for each row execute function public.donem_gunluge_yaz();
 
 -- Firma ayrımından önceki satırlar yeni veri sürümüne (5) yükseltilir: veri biçimi aynıdır; revizyon artışı
 -- açık kalmış eski sekmelerin değişikliği görüp "sayfayı yenileyin" demesini sağlar.
@@ -277,14 +404,14 @@ create policy belgeler_oku on storage.objects for select to authenticated
   using (bucket_id = 'belgeler' and public.firma_erisimi(public.belge_firmasi(name)));
 drop policy if exists belgeler_yukle on storage.objects;
 create policy belgeler_yukle on storage.objects for insert to authenticated
-  with check (bucket_id = 'belgeler' and public.firma_erisimi(public.belge_firmasi(name)));
+  with check (bucket_id = 'belgeler' and public.firma_yazma(public.belge_firmasi(name)));
 drop policy if exists belgeler_guncelle on storage.objects;
 create policy belgeler_guncelle on storage.objects for update to authenticated
-  using (bucket_id = 'belgeler' and public.firma_erisimi(public.belge_firmasi(name)))
-  with check (bucket_id = 'belgeler' and public.firma_erisimi(public.belge_firmasi(name)));
+  using (bucket_id = 'belgeler' and public.firma_yazma(public.belge_firmasi(name)))
+  with check (bucket_id = 'belgeler' and public.firma_yazma(public.belge_firmasi(name)));
 drop policy if exists belgeler_sil on storage.objects;
 create policy belgeler_sil on storage.objects for delete to authenticated
-  using (bucket_id = 'belgeler' and public.firma_erisimi(public.belge_firmasi(name)));
+  using (bucket_id = 'belgeler' and public.firma_yazma(public.belge_firmasi(name)));
 
 -- ---------------------------------------------------------------- Yetkiler
 -- Yeni Supabase projelerinde tablolar Data API'ye kendiliğinden açılmaz; yalnızca giriş yapmış
@@ -293,8 +420,11 @@ grant usage on schema public to authenticated;
 grant select, update, delete on public.uyeler to authenticated;
 grant select, insert, update on public.donemler to authenticated;
 grant select on public.firmalar to authenticated;
-grant select, insert, delete on public.firma_yetkileri to authenticated;
+grant select, insert, update, delete on public.firma_yetkileri to authenticated;
+grant select, insert on public.davetler to authenticated;
+grant select on public.donem_gunlugu to authenticated;
 grant select on public.donem_gecmisi to authenticated;
-grant execute on function public.onayli_uye(), public.yonetici_mi(), public.sifre_degistirildi(), public.firma_erisimi(text), public.belge_firmasi(text) to authenticated;
-grant execute on function public.giris_epostasi(text) to anon, authenticated;
-revoke all on public.uyeler, public.donemler, public.donem_gecmisi, public.firmalar, public.firma_yetkileri from anon;
+grant execute on function public.onayli_uye(), public.yonetici_mi(), public.sifre_degistirildi(), public.firma_erisimi(text), public.firma_yazma(text), public.belge_firmasi(text) to authenticated;
+-- İç fonksiyonlar dışarıdan çağrılamaz.
+revoke execute on function public.donem_gecmisi_seyrelt(text, integer) from public, anon, authenticated;
+revoke all on public.uyeler, public.donemler, public.donem_gecmisi, public.firmalar, public.firma_yetkileri, public.davetler, public.donem_gunlugu from anon;

@@ -18,6 +18,7 @@
  *  - Vade takibi: ekstredeki tahsilat/ödemeler faturalara eskiden yeniye (FIFO) eşleştirilir.
  */
 import {
+  YUVARLAMA_FARKI_ACIKLAMA,
   CARI_ISLEM_ETIKET,
   faturaHesapla,
   faturaSatirHesapla,
@@ -253,8 +254,9 @@ const adUyar = (a: string, b: string) => {
 function faturaSatirlari(h: ZirveHareket, tur: FaturaTuru, tutar: number, stokId: (kod: string) => string): Pick<FaturaGirisi, 'satirlar' | 'stopajOrani'> {
   const satirlar: FaturaSatiri[] = h.kalemler.map((k) => {
     const brutHedef = k.tutar + k.indirim;
-    // Birim fiyat iki haneye yuvarlanmış olabilir: satır tutarı aynen çıksın diye gerekirse tam oran kullanılır.
-    const birimFiyat = k.miktar > 0 && Math.round(k.miktar * k.birimFiyat) !== brutHedef ? brutHedef / k.miktar : k.birimFiyat;
+    // Birim fiyat iki haneye yuvarlanmış olabilir: kuruş tam sayı kalır (para kuralı), kalan kuruş farkı
+    // fatura sonundaki yuvarlama satırına yazılır.
+    const birimFiyat = k.miktar > 0 && Math.round(k.miktar * k.birimFiyat) !== brutHedef ? Math.round(brutHedef / k.miktar) : Math.round(k.birimFiyat);
     const iskontoOrani = brutHedef > 0 && k.indirim ? (k.indirim * 100) / brutHedef : 0;
     const kdvOrani = tur !== 'mustahsil-makbuzu' && k.kdv && k.tutar > 0 ? Math.round((k.kdv * 100) / k.tutar) : 0;
     return { stokId: stokId(k.stokKodu), aciklama: `${k.stokKodu} - ${k.stokAdi}`, miktar: k.miktar, birim: k.birim, birimFiyat, iskontoOrani, kdvOrani };
@@ -276,7 +278,7 @@ function farkSatiri(tur: FaturaTuru, satirlar: FaturaSatiri[], tutar: number): F
   const t = faturaHesapla({ tur, satirlar });
   const fark = tutar - t.cariTutar;
   if (fark === 0) return satirlar;
-  return [...satirlar, { aciklama: 'Zirve tutar farkı (yuvarlama)', miktar: 1, birim: 'Adet', birimFiyat: fark, iskontoOrani: 0, kdvOrani: 0 }];
+  return [...satirlar, { aciklama: YUVARLAMA_FARKI_ACIKLAMA, miktar: 1, birim: 'Adet', birimFiyat: fark, iskontoOrani: 0, kdvOrani: 0 }];
 }
 
 /** Stok satırlarından fatura satırları (Zirve stok ekstresi KDV hariç net tutar yazar). */
@@ -286,7 +288,7 @@ function stokSatirlari(satirlar: { kod: string; ad: string; birim: string; stokI
     aciklama: `${kod} - ${ad}`,
     miktar: h.miktar,
     birim,
-    birimFiyat: h.miktar > 0 && Math.round(h.miktar * h.birimFiyat) !== h.tutar ? h.tutar / h.miktar : h.birimFiyat,
+    birimFiyat: Math.round(h.miktar > 0 && Math.round(h.miktar * h.birimFiyat) !== h.tutar ? h.tutar / h.miktar : h.birimFiyat),
     iskontoOrani: 0,
     kdvOrani: 0,
   }));

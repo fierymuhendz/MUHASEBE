@@ -198,6 +198,8 @@ export interface CariHareket {
   alacak: number;
   /** Dekontlarda karşı cari kart. */
   karsiCariId?: string;
+  /** Kredi kartıyla tahsilat/ödemede kullanılan POS hesabı (düzenlemede açıklamadan tahmin edilmesin). */
+  posHesapId?: string;
   /** Aynı işlemden doğan satırları bağlar (dekontun iki ayağı, çek, fatura). */
   islemId: string;
 }
@@ -205,6 +207,13 @@ export interface CariHareket {
 /* ------------------------------------------------------------------ */
 /* İşlem girişleri (form → API gövdesi)                                */
 /* ------------------------------------------------------------------ */
+
+/**
+ * Aktarılan faturalarda satır toplamını kaynak programın tutarına eşitleyen yuvarlama satırının açıklaması.
+ * Bu satırın birim fiyatı eksi olabilir (diğer satırlarda birim fiyat sıfırdan büyük olmalı).
+ */
+export const YUVARLAMA_FARKI_ACIKLAMA = 'Zirve tutar farkı (yuvarlama)';
+export const yuvarlamaSatiriMi = (s: { aciklama: string; miktar: number }) => s.aciklama === YUVARLAMA_FARKI_ACIKLAMA && s.miktar === 1;
 
 export type OdemeSekli = 'nakit' | 'banka' | 'kredi-karti';
 

@@ -73,6 +73,54 @@ export interface SenkronDurumu {
 }
 
 const BEKLEYEN_ANAHTAR = 'muhasebe.bulut.bekleyen';
+/** Tarayıcıda tutulan en fazla yedek sayısı (eski olanlar silinir; her yedek yılın tamamı olabilir). */
+const EN_FAZLA_YEDEK = 3;
+
+/** Açık senkronlar (çıkışta bekleyen değişiklik var mı diye bakılır). */
+const acikSenkronlar = new Set<BulutSenkron>();
+
+/** Bu cihazda henüz buluta yazılmamış değişiklik var mı (çıkış yapmadan önce kullanıcı uyarılır). */
+export function bulutBekleyenVar(): boolean {
+  for (const s of acikSenkronlar) if (s.bekleyenVar) return true;
+  return false;
+}
+
+/**
+ * Çıkışta bu cihazdaki bulut kalıntıları silinir: bekleyen değişiklikler ve çakışma yedekleri yılın verisini
+ * içerebilir; ortak kullanılan bilgisayarda bir sonraki kişi bunları okuyamamalı.
+ */
+export function bulutYerelTemizle() {
+  try {
+    const sil: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k?.startsWith(BEKLEYEN_ANAHTAR)) sil.push(k);
+    }
+    sil.forEach((k) => localStorage.removeItem(k));
+  } catch {
+    /* depolama kapalı */
+  }
+}
+
+/** Yedek yazar; aynı önekteki yedekler en fazla `EN_FAZLA_YEDEK` tane kalır (en eskiler silinir). */
+function yedekYaz(onek: string, deger: string) {
+  try {
+    localStorage.setItem(`${onek}.yedek-${Date.now()}`, deger);
+  } catch {
+    /* yer yoksa yedek alınamaz */
+  }
+  try {
+    const yedekler: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k?.startsWith(`${onek}.yedek-`)) yedekler.push(k);
+    }
+    yedekler.sort((a, b) => Number(a.split('.yedek-')[1]) - Number(b.split('.yedek-')[1]));
+    for (const k of yedekler.slice(0, Math.max(0, yedekler.length - EN_FAZLA_YEDEK))) localStorage.removeItem(k);
+  } catch {
+    /* depolama kapalı */
+  }
+}
 
 /** Sunucu satırındaki veri sıkıştırılmışsa açılır (bkz. `lib/sikistirma.ts`; eski satırlar düz jsonb). */
 async function satirAc(r: Satir): Promise<Satir> {
@@ -101,11 +149,31 @@ export class BulutSenkron {
     private bildir: (d: Donemler, durum: SenkronDurumu) => void,
     /** Saklanmış bir depo aksiyonunu yeniden işleme çevirir (aksiyonlar tekrar uygulanınca aynı sonucu vermeli). */
     private aksiyonIslemi: (aksiyon: unknown) => YilIslemi,
-  ) {}
+    /** Oturumdaki kullanıcı: bekleyen değişiklikler kullanıcıya özel saklanır (başka kullanıcının adıyla yazılmaz). */
+    private kullaniciId: string,
+    /**
+     * Başka bir cihazın yazışından sonra yeniden uygulanan değişikliği denetler (ör. kasa eksiye düşüyor mu,
+     * düzenlenen işlem bu arada silinmiş mi). Hata metni dönerse değişiklik uygulanmaz ve kullanıcı uyarılır.
+     */
+    private yenidenDogrula?: (once: State | undefined, sonra: State, aksiyon: unknown) => string | null,
+  ) {
+    acikSenkronlar.add(this);
+  }
 
-  /** Bu firmanın tarayıcıda bekleyen değişiklik anahtarı (Merkez firmalardan önceki anahtarı kullanır). */
-  private get bekleyenAnahtar() {
+  /** Henüz buluta yazılmamış değişiklik var mı. */
+  get bekleyenVar() {
+    for (const l of this.bekleyen.values()) if (l.length) return true;
+    return false;
+  }
+
+  /** Firmalardan ve kullanıcıya özel anahtarlardan önceki ortak anahtar (bir kez okunup taşınır). */
+  private get eskiAnahtar() {
     return this.firma === VARSAYILAN_FIRMA ? BEKLEYEN_ANAHTAR : `${BEKLEYEN_ANAHTAR}.firma-${this.firma}`;
+  }
+
+  /** Bu firmanın bu kullanıcıya ait bekleyen değişiklik anahtarı. */
+  private get bekleyenAnahtar() {
+    return `${BEKLEYEN_ANAHTAR}.firma-${this.firma}.k-${this.kullaniciId}`;
   }
 
   /** Bu firmanın `donemler` satırları. */
@@ -136,6 +204,7 @@ export class BulutSenkron {
 
   durdur() {
     this.durdu = true;
+    acikSenkronlar.delete(this);
     if (this.zamanlayici) clearTimeout(this.zamanlayici);
     if (this.kanal) void supabase().removeChannel(this.kanal);
     this.temizlik.forEach((f) => f());
@@ -156,7 +225,8 @@ export class BulutSenkron {
     this.yerel = { yillar: { ...this.yerel.yillar, [k]: islem(this.yerel.yillar[k], this.yerel) } };
     this.bekleyenleriSakla();
     this.bildir(this.yerel, this.durumGuncelle({ kaydediliyor: true }, false));
-    this.kaydetPlanla(250);
+    // Art arda yapılan değişiklikler tek yazışta toplanır (her yazış yılın tamamını gönderir).
+    this.kaydetPlanla(1000);
   }
 
   /* ---------------------------------------------------------------- iç işleyiş */
@@ -180,7 +250,27 @@ export class BulutSenkron {
   private yilHesapla(k: string) {
     this.eskiGoruntuleriAyikla(k);
     let s: State | undefined = this.taban.get(k)?.veri;
-    for (const f of this.bekleyen.get(k) ?? []) s = f(s, this.yerel);
+    const reddedilen: string[] = [];
+    const liste = this.bekleyen.get(k) ?? [];
+    for (const f of [...liste]) {
+      const sonra = f(s, this.yerel);
+      // Başka bir cihazın yazışından sonra yeniden uygulanan aksiyon, yerelde yapılan kontrolleri (eksi bakiye,
+      // silinmiş işlemi düzenleme vb.) yeni verinin üzerinde yeniden geçmeli; geçmezse uygulanmaz.
+      const hata = aksiyonlu(f) && this.yenidenDogrula ? this.yenidenDogrula(s, sonra, f.aksiyon) : null;
+      if (hata) {
+        reddedilen.push(hata);
+        liste.splice(liste.indexOf(f), 1);
+        continue;
+      }
+      s = sonra;
+    }
+    if (reddedilen.length) {
+      this.durum = {
+        ...this.durum,
+        uyari: `${k} yılında bu cihazdaki ${reddedilen.length} değişiklik, o sırada başka bir yerden yapılan değişiklikle çeliştiği için kaydedilmedi: ${[...new Set(reddedilen)].join(' ')}`,
+      };
+      this.bekleyenleriSakla();
+    }
     const yillar = { ...this.yerel.yillar };
     if (s) yillar[k] = s;
     else delete yillar[k];
@@ -201,7 +291,7 @@ export class BulutSenkron {
     this.bekleyen.set(k, liste.filter((f) => !eski.includes(f)));
     try {
       const veri = eski[eski.length - 1]!(undefined, this.yerel);
-      localStorage.setItem(`${this.bekleyenAnahtar}.yedek-${Date.now()}`, JSON.stringify({ [k]: { taban: (eski[0] as AnlikGoruntu).tabanRev, veri } }));
+      yedekYaz(this.bekleyenAnahtar, JSON.stringify({ [k]: { taban: (eski[0] as AnlikGoruntu).tabanRev, veri } }));
     } catch {
       /* yer yoksa yedek alınamaz */
     }
@@ -318,6 +408,7 @@ export class BulutSenkron {
         const liste = this.bekleyen.get(k) ?? [];
         const n = liste.length;
         if (!n) return;
+        const gonderilen = liste.slice();
         const veri = this.yerel.yillar[k];
         if (!veri) return;
         const taban = this.taban.get(k);
@@ -350,7 +441,9 @@ export class BulutSenkron {
         }
         if (basarili) {
           this.taban.set(k, { veri, revizyon: yeniRev });
-          this.bekleyen.set(k, liste.slice(n));
+          // Yazılanlar listeden çıkarılır (o arada eklenenler kalır; sıra kayması olmasın diye kimlikle).
+          const yazilan = new Set(gonderilen);
+          this.bekleyen.set(k, (this.bekleyen.get(k) ?? []).filter((f) => !yazilan.has(f)));
           // Yazış sürerken eklenen değişiklikler zaten ekranda; yeni taban üzerinde aynı sonucu verir.
           this.bekleyenleriSakla();
           if (this.kontrolGerekli.delete(k)) await this.yilGetir(k);
@@ -385,7 +478,11 @@ export class BulutSenkron {
       if (Object.keys(kayit).length) localStorage.setItem(this.bekleyenAnahtar, JSON.stringify(kayit));
       else localStorage.removeItem(this.bekleyenAnahtar);
     } catch {
-      /* depolama dolu/kapalı */
+      // Depolama dolu/kapalı: değişiklik yalnızca bellekte; sayfa kapanırsa kaybolur. Kullanıcı bilmeli.
+      this.durum = {
+        ...this.durum,
+        uyari: 'Kaydedilmeyi bekleyen değişiklikler tarayıcıya yedeklenemedi (depolama dolu). Buluta yazılana kadar sayfayı kapatmayın ya da yenilemeyin.',
+      };
     }
   }
 
@@ -393,6 +490,12 @@ export class BulutSenkron {
     let ham: string | null = null;
     try {
       ham = localStorage.getItem(this.bekleyenAnahtar);
+      // Önceki sürümün ortak anahtarı: bir kez bu kullanıcıya taşınır ve silinir.
+      const eski = localStorage.getItem(this.eskiAnahtar);
+      if (eski) {
+        localStorage.removeItem(this.eskiAnahtar);
+        if (!ham) ham = eski;
+      }
     } catch {
       return;
     }
@@ -415,7 +518,7 @@ export class BulutSenkron {
         } else cakisan.push(k);
       }
       if (cakisan.length) {
-        localStorage.setItem(`${this.bekleyenAnahtar}.yedek-${Date.now()}`, ham);
+        yedekYaz(this.bekleyenAnahtar, ham);
         this.durumGuncelle({
           uyari: `${cakisan.join(', ')} yılında bu cihazda kaydedilemeden kalmış değişiklikler vardı; o sırada başka bir cihaz veriyi değiştirdiği için otomatik eklenmedi (tarayıcıda yedeklendi).`,
         });

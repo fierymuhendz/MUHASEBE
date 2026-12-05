@@ -38,22 +38,42 @@ const AYLAR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz',
 const ayAdi = (ym: string) => `${AYLAR[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
 
 /**
- * Rapor tarihindeki çekler, Zirve'nin Genel Durum raporuyla aynı kuralla: güncel durumuna göre
- * (portföyde / verildi / ciro) ve rapor tarihinden sonra alınmış ya da verilmiş çekler hariç.
- * Giriş tarihi bağlı işlemden (`girisIslemId` alınan çekte, `cikisIslemId` kendi çekimizde) ya da
- * aktarılmış çekteki `girisTarihi`nden bulunur; bilinmiyorsa çek baştan beri var sayılır.
+ * Rapor tarihindeki çekler: rapor tarihinden sonra alınmış ya da verilmiş çekler hariç, durum da rapor tarihindeki
+ * haliyle. Rapor tarihinden SONRA tahsil edilen / ödenen / ciro edilen çek o tarihte hâlâ portföyde (ya da verilmiş,
+ * ödenmemiş) sayılır; aksi halde ne çeklerde ne kasada görünür ve genel toplam çek tutarı kadar eksik çıkar.
+ * Giriş tarihi bağlı işlemden (`girisIslemId` alınan çekte, `cikisIslemId` kendi çekimizde) ya da aktarılmış
+ * çekteki `girisTarihi`nden bulunur; bilinmiyorsa çek baştan beri var sayılır. Kapanış tarihi tahsil/ödemede çeke
+ * bağlı kasa/banka satırından, ciroda çıkış işleminden bulunur; bilinmiyorsa bugünkü durum kullanılır.
  */
 export function cekDurumlari(v: Pick<CariStore, 'cekler' | 'hareketler' | 'kasaHareketleri' | 'bankaHareketleri'>, tarih: string) {
   const islemTarihi = new Map<string, string>();
   for (const h of [...v.hareketler, ...v.kasaHareketleri, ...v.bankaHareketleri]) if (h.islemId && !islemTarihi.has(h.islemId)) islemTarihi.set(h.islemId, h.tarih);
+  const kapanis = new Map<string, string>();
+  for (const h of [...v.kasaHareketleri, ...v.bankaHareketleri]) {
+    if (!h.cekId) continue;
+    const o = kapanis.get(h.cekId);
+    if (!o || h.tarih < o) kapanis.set(h.cekId, h.tarih);
+  }
   const oncedenVar = (c: Cek) => {
     const g = islemTarihi.get((c.kendiCekimiz ? c.cikisIslemId : c.girisIslemId) ?? '') ?? c.girisTarihi;
     return !g || g <= tarih;
   };
+  /** Rapor tarihindeki durum. */
+  const durum = (c: Cek): Cek['durum'] => {
+    const kapanmaTarihi =
+      c.durum === 'tahsil' || c.durum === 'odendi'
+        ? kapanis.get(c.id)
+        : c.durum === 'ciro' && !c.kendiCekimiz
+          ? islemTarihi.get(c.cikisIslemId ?? '')
+          : undefined;
+    if (kapanmaTarihi && kapanmaTarihi > tarih) return c.kendiCekimiz ? 'verildi' : 'portfoy';
+    return c.durum;
+  };
+  const hepsi = v.cekler.filter(oncedenVar).map((c) => ({ c, d: durum(c) }));
   return {
-    eldeki: v.cekler.filter((c) => c.durum === 'portfoy' && oncedenVar(c)),
-    verilen: v.cekler.filter((c) => c.durum === 'verildi' && oncedenVar(c)),
-    ciro: v.cekler.filter((c) => c.durum === 'ciro' && c.vadeTarihi >= tarih && oncedenVar(c)),
+    eldeki: hepsi.filter((x) => x.d === 'portfoy').map((x) => x.c),
+    verilen: hepsi.filter((x) => x.d === 'verildi').map((x) => x.c),
+    ciro: hepsi.filter((x) => x.d === 'ciro' && x.c.vadeTarihi >= tarih).map((x) => x.c),
   };
 }
 
