@@ -5,12 +5,21 @@
  * kayıtlar korunur. Depo şeması değişirse veriyi silmeyin; `SURUM`'u bir artırıp `TASIMALAR`'a
  * eski sürümden yenisine dönüştüren bir adım ekleyin. Yeni eklenen dizi alanları otomatik boş başlar.
  */
+import { VARSAYILAN_FIRMA, type FirmaKimlik } from '@muhasebe/shared';
 import type { State } from './cariStore';
 import { donemlereAyir } from './donemler';
 
 /** Saklanan verinin şema sürümü. Şema değişince artırın ve TASIMALAR'a adım ekleyin. */
-export const SURUM = 4;
+export const SURUM = 5;
 const ANAHTAR = 'muhasebe.demo.veri';
+
+/**
+ * Firmanın tarayıcıdaki veri anahtarı. Firmalardan önce girilen veri Merkez'indir ve eski anahtarda kalır
+ * (anahtar DEĞİŞTİRİLMEZ); diğer firmalar kendi ayrı anahtarlarını kullanır, veriler asla karışmaz.
+ */
+function anahtar(firma: FirmaKimlik): string {
+  return firma === VARSAYILAN_FIRMA ? ANAHTAR : `${ANAHTAR}.firma-${firma}`;
+}
 
 
 interface Kayit<T> {
@@ -59,6 +68,11 @@ const TASIMALAR: Record<number, Tasima> = {
    * Sürüm artışı, sıkıştırılmış veriyi okuyamayan eski sayfaların yazmayı durdurup yenilenmesini sağlar.
    */
   4: (v) => v,
+  /**
+   * 4 → 5 (firmalar): depo biçimi değişmedi; mevcut veri Mahmutoğulları Merkez'in verisidir. Sürüm artışı,
+   * firma bilmeyen eski sayfaların bulutta yazmasını engeller (sunucu sürüm 5'ten eski yazışları reddeder).
+   */
+  5: (v) => v,
 };
 
 /** Saklı bir yılın verisini varsayılanla birleştirir: yeni eklenen alanlar varsayılandan (boş) gelir. */
@@ -76,10 +90,11 @@ export function durumTamamla<T extends object>(varsayilan: T, veri: Record<strin
  * Saklı veriyi okur, gerekirse taşır ve `varsayilan` ile birleştirir (yeni alanlar varsayılandan gelir).
  * Saklı veri yoksa ya da okunamıyorsa `varsayilan` döner; bozuk veri silinmez, yedeği alınır.
  */
-export function veriOku<T extends object>(varsayilan: T): T {
+export function veriOku<T extends object>(varsayilan: T, firma: FirmaKimlik): T {
+  const yer = anahtar(firma);
   let ham: string | null;
   try {
-    ham = localStorage.getItem(ANAHTAR);
+    ham = localStorage.getItem(yer);
   } catch {
     return varsayilan;
   }
@@ -90,7 +105,7 @@ export function veriOku<T extends object>(varsayilan: T): T {
     if (kayit.surum < SURUM) {
       // Şema taşımasından önce eski biçimin bir kopyası saklanır (eski sürüm açık kalmış bir sekme yazsa da kayıp olmaz).
       try {
-        localStorage.setItem(`${ANAHTAR}.yedek-surum${kayit.surum}`, ham);
+        localStorage.setItem(`${yer}.yedek-surum${kayit.surum}`, ham);
       } catch {
         /* yer yoksa yedek alınamaz */
       }
@@ -103,7 +118,7 @@ export function veriOku<T extends object>(varsayilan: T): T {
   } catch (e) {
     console.error('Saklı veri okunamadı; yedeği alınıp boş veriyle devam ediliyor', e);
     try {
-      localStorage.setItem(`${ANAHTAR}.yedek-${Date.now()}`, ham);
+      localStorage.setItem(`${yer}.yedek-${Date.now()}`, ham);
     } catch {
       /* yer yoksa yedek alınamaz */
     }
@@ -111,10 +126,11 @@ export function veriOku<T extends object>(varsayilan: T): T {
   }
 }
 
-export function veriYaz<T>(veri: T) {
+export function veriYaz<T>(veri: T, firma: FirmaKimlik) {
+  const yer = anahtar(firma);
   try {
     const kayit: Kayit<T> = { surum: SURUM, kayitZamani: new Date().toISOString(), veri };
-    localStorage.setItem(ANAHTAR, JSON.stringify(kayit));
+    localStorage.setItem(yer, JSON.stringify(kayit));
   } catch (e) {
     console.error('Veri tarayıcıya kaydedilemedi', e);
   }

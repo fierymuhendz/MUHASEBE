@@ -21,6 +21,8 @@ import { HesapPage } from './pages/hesap/HesapPage';
 import { KullanicilarPage } from './pages/hesap/KullanicilarPage';
 import { RequireAuth } from './auth/RequireAuth';
 import { RequireYil } from './auth/RequireYil';
+import { RequireFirma } from './auth/RequireFirma';
+import { FirmaSecPage } from './pages/FirmaSecPage';
 import { YilSecPage } from './pages/YilSecPage';
 import { SonSilinenlerPage } from './pages/silinen/SonSilinenlerPage';
 import { AyarlarPage } from './pages/ayarlar/AyarlarPage';
@@ -47,39 +49,45 @@ export const router = createBrowserRouter(
     {
       element: <RequireAuth />,
       children: [
-        // Girişten sonra çalışma yılı seçilir; seçilmeden diğer sayfalar açılmaz.
-        { path: '/yil-sec', element: <YilSecPage /> },
+        // Girişten sonra önce firma, sonra çalışma yılı seçilir; seçilmeden diğer sayfalar açılmaz.
+        { path: '/firma-sec', element: <FirmaSecPage /> },
         {
-          element: <RequireYil />,
+          element: <RequireFirma />,
           children: [
-            // Ana ekran: yan menü yok, modüller ekranda büyük kartlar olarak sıralanır.
-            { path: '/', element: <HomePage /> },
-            // Modül sayfaları: modüller arası hızlı geçiş için yan menülü düzen.
+            { path: '/yil-sec', element: <YilSecPage /> },
             {
-              element: <AppLayout />,
+              element: <RequireYil />,
               children: [
-                { path: 'cari', element: <CariListPage /> },
-                { path: 'cari/vade-takibi', element: <VadeTakipPage /> },
-                { path: 'cari/:id', element: <CariKartPage /> },
-                { path: 'kasa', element: <KasaPage /> },
-                { path: 'banka', element: <BankaPage /> },
-                { path: 'stok', element: <StokPage /> },
-                { path: 'stok/:id', element: <StokKartPage /> },
-                { path: 'cek', element: <CekPage /> },
-                { path: 'faturalar', element: <FaturaListPage /> },
-                { path: 'faturalar/:id', element: <FaturaDetayPage /> },
-                { path: 'raporlar', element: <RaporlarPage /> },
-                { path: 'raporlar/:id', element: <Navigate to="/raporlar" replace /> },
-                { path: 'hesap', element: <HesapPage /> },
-                { path: 'son-silinenler', element: <SonSilinenlerPage /> },
-                { path: 'ayarlar', element: <AyarlarPage /> },
-                { element: <RequireAuth adminOnly />, children: [
-                    { path: 'kullanicilar', element: <KullanicilarPage /> },
-                    { path: 'zirve-aktar', element: <ZirveAktarPage /> },
+                // Ana ekran: yan menü yok, modüller ekranda büyük kartlar olarak sıralanır.
+                { path: '/', element: <HomePage /> },
+                // Modül sayfaları: modüller arası hızlı geçiş için yan menülü düzen.
+                {
+                  element: <AppLayout />,
+                  children: [
+                    { path: 'cari', element: <CariListPage /> },
+                    { path: 'cari/vade-takibi', element: <VadeTakipPage /> },
+                    { path: 'cari/:id', element: <CariKartPage /> },
+                    { path: 'kasa', element: <KasaPage /> },
+                    { path: 'banka', element: <BankaPage /> },
+                    { path: 'stok', element: <StokPage /> },
+                    { path: 'stok/:id', element: <StokKartPage /> },
+                    { path: 'cek', element: <CekPage /> },
+                    { path: 'faturalar', element: <FaturaListPage /> },
+                    { path: 'faturalar/:id', element: <FaturaDetayPage /> },
+                    { path: 'raporlar', element: <RaporlarPage /> },
+                    { path: 'raporlar/:id', element: <Navigate to="/raporlar" replace /> },
+                    { path: 'hesap', element: <HesapPage /> },
+                    { path: 'son-silinenler', element: <SonSilinenlerPage /> },
+                    { path: 'ayarlar', element: <AyarlarPage /> },
+                    { element: <RequireAuth adminOnly />, children: [
+                        { path: 'kullanicilar', element: <KullanicilarPage /> },
+                        { path: 'zirve-aktar', element: <ZirveAktarPage /> },
+                      ],
+                    },
+                    ...placeholderRoutes,
+                    { path: '*', element: <NotFoundPage /> },
                   ],
                 },
-                ...placeholderRoutes,
-                { path: '*', element: <NotFoundPage /> },
               ],
             },
           ],

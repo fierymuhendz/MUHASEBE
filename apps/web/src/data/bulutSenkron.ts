@@ -1,6 +1,9 @@
 /**
  * Bulut senkronu: çalışma yıllarının deposunu Supabase `donemler` tablosuyla eşler.
  *
+ * Firma ayrımı: senkron tek bir firmanın satırlarıyla çalışır; her sorgu `firma_id` ile süzülür, yazışlar
+ * `firma_id` taşır (sunucuda RLS da yalnızca yetkili firmanın satırlarına izin verir).
+ *
  * Model (her yıl ayrı):
  *  - `taban`: sunucudaki son bilinen hal ({veri, revizyon}).
  *  - `bekleyen`: bu cihazda yapılmış ama sunucuya henüz yazılmamış değişiklikler (depo aksiyonları).
@@ -13,6 +16,7 @@
  * sayfa yeniden açıldığında sunucu değişmemişse yazılır; değişmişse kaybolmasın diye ayrı bir yedeğe alınır.
  */
 import type { RealtimeChannel } from '@supabase/supabase-js';
+import { VARSAYILAN_FIRMA, type FirmaKimlik } from '@muhasebe/shared';
 import type { State } from './cariStore';
 import type { Donemler } from './donemler';
 import { SURUM } from './kalicilik';
@@ -91,12 +95,23 @@ export class BulutSenkron {
   durum: SenkronDurumu = { asama: 'bekliyor', kaydediliyor: false, baglantiYok: false, yeniSurum: false };
 
   constructor(
+    private firma: FirmaKimlik,
     private bos: State,
     private tamamla: (veri: unknown) => State,
     private bildir: (d: Donemler, durum: SenkronDurumu) => void,
     /** Saklanmış bir depo aksiyonunu yeniden işleme çevirir (aksiyonlar tekrar uygulanınca aynı sonucu vermeli). */
     private aksiyonIslemi: (aksiyon: unknown) => YilIslemi,
   ) {}
+
+  /** Bu firmanın tarayıcıda bekleyen değişiklik anahtarı (Merkez firmalardan önceki anahtarı kullanır). */
+  private get bekleyenAnahtar() {
+    return this.firma === VARSAYILAN_FIRMA ? BEKLEYEN_ANAHTAR : `${BEKLEYEN_ANAHTAR}.firma-${this.firma}`;
+  }
+
+  /** Bu firmanın `donemler` satırları. */
+  private tablo() {
+    return supabase().from('donemler');
+  }
 
   get donemler() {
     return this.yerel;
@@ -106,7 +121,7 @@ export class BulutSenkron {
   async baslat() {
     this.durumGuncelle({ asama: 'yukleniyor', hata: undefined });
     try {
-      const { data, error } = await supabase().from('donemler').select('yil, veri, surum, revizyon');
+      const { data, error } = await this.tablo().select('yil, veri, surum, revizyon').eq('firma_id', this.firma);
       if (error) throw bulutHatasi(error, 'Veriler buluttan alınamadı');
       for (const r of (data ?? []) as Satir[]) this.satirAl(await satirAc(r), false);
       this.yerelHesapla();
@@ -186,7 +201,7 @@ export class BulutSenkron {
     this.bekleyen.set(k, liste.filter((f) => !eski.includes(f)));
     try {
       const veri = eski[eski.length - 1]!(undefined, this.yerel);
-      localStorage.setItem(`${BEKLEYEN_ANAHTAR}.yedek-${Date.now()}`, JSON.stringify({ [k]: { taban: (eski[0] as AnlikGoruntu).tabanRev, veri } }));
+      localStorage.setItem(`${this.bekleyenAnahtar}.yedek-${Date.now()}`, JSON.stringify({ [k]: { taban: (eski[0] as AnlikGoruntu).tabanRev, veri } }));
     } catch {
       /* yer yoksa yedek alınamaz */
     }
@@ -205,10 +220,10 @@ export class BulutSenkron {
 
   private dinle() {
     this.kanal = supabase()
-      .channel('donemler-degisiklik')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'donemler' }, (p) => {
-        const yeni = p.new as Partial<Satir> | undefined;
-        if (yeni?.yil == null) return;
+      .channel(`donemler-${this.firma}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'donemler', filter: `firma_id=eq.${this.firma}` }, (p) => {
+        const yeni = p.new as (Partial<Satir> & { firma_id?: string }) | undefined;
+        if (yeni?.yil == null || (yeni.firma_id && yeni.firma_id !== this.firma)) return;
         const k = String(yeni.yil);
         if ((this.taban.get(k)?.revizyon ?? 0) >= (yeni.revizyon ?? 0)) return; // kendi yazışımız ya da eski
         if (this.ucusta.has(k)) this.kontrolGerekli.add(k);
@@ -235,7 +250,7 @@ export class BulutSenkron {
   }
 
   private async revizyonKontrol() {
-    const { data, error } = await supabase().from('donemler').select('yil, revizyon, surum');
+    const { data, error } = await this.tablo().select('yil, revizyon, surum').eq('firma_id', this.firma);
     if (error || !data) return;
     for (const r of data as Pick<Satir, 'yil' | 'revizyon' | 'surum'>[]) {
       if (r.surum > SURUM) this.durumGuncelle({ yeniSurum: true });
@@ -247,7 +262,7 @@ export class BulutSenkron {
   }
 
   private async yilGetir(k: string) {
-    const { data, error } = await supabase().from('donemler').select('yil, veri, surum, revizyon').eq('yil', Number(k)).maybeSingle();
+    const { data, error } = await this.tablo().select('yil, veri, surum, revizyon').eq('firma_id', this.firma).eq('yil', Number(k)).maybeSingle();
     if (error || !data) return;
     this.satirAl(await satirAc(data as Satir));
   }
@@ -316,9 +331,9 @@ export class BulutSenkron {
         const sure = setTimeout(() => iptal.abort(), YAZMA_ZAMAN_ASIMI);
         try {
           if (taban) {
-            const { data, error } = await supabase()
-              .from('donemler')
+            const { data, error } = await this.tablo()
               .update({ veri: sikistirilmis, surum: SURUM, revizyon: yeniRev })
+              .eq('firma_id', this.firma)
               .eq('yil', Number(k))
               .eq('revizyon', taban.revizyon)
               .select('yil')
@@ -326,7 +341,7 @@ export class BulutSenkron {
             if (error) throw error;
             basarili = (data?.length ?? 0) > 0;
           } else {
-            const { error } = await supabase().from('donemler').insert({ yil: Number(k), veri: sikistirilmis, surum: SURUM, revizyon: yeniRev }).abortSignal(iptal.signal);
+            const { error } = await this.tablo().insert({ firma_id: this.firma, yil: Number(k), veri: sikistirilmis, surum: SURUM, revizyon: yeniRev }).abortSignal(iptal.signal);
             if (error && error.code !== '23505') throw error;
             basarili = !error;
           }
@@ -343,7 +358,7 @@ export class BulutSenkron {
         }
         // Çakışma: başka bir cihaz bu yılı değiştirmiş. Güncel hali al, değişikliklerimizi üzerine uygula.
         this.kontrolGerekli.delete(k);
-        const { data, error } = await supabase().from('donemler').select('yil, veri, surum, revizyon').eq('yil', Number(k)).maybeSingle();
+        const { data, error } = await this.tablo().select('yil, veri, surum, revizyon').eq('firma_id', this.firma).eq('yil', Number(k)).maybeSingle();
         if (error) throw error;
         if (data) this.satirAl(await satirAc(data as Satir));
         if (this.durum.yeniSurum) return;
@@ -367,8 +382,8 @@ export class BulutSenkron {
         if (l.every(aksiyonlu)) kayit[k] = { taban, aksiyonlar: l.map((f) => f.aksiyon) };
         else if (this.yerel.yillar[k]) kayit[k] = { taban, veri: this.yerel.yillar[k] };
       }
-      if (Object.keys(kayit).length) localStorage.setItem(BEKLEYEN_ANAHTAR, JSON.stringify(kayit));
-      else localStorage.removeItem(BEKLEYEN_ANAHTAR);
+      if (Object.keys(kayit).length) localStorage.setItem(this.bekleyenAnahtar, JSON.stringify(kayit));
+      else localStorage.removeItem(this.bekleyenAnahtar);
     } catch {
       /* depolama dolu/kapalı */
     }
@@ -377,7 +392,7 @@ export class BulutSenkron {
   private bekleyenleriGeriYukle() {
     let ham: string | null = null;
     try {
-      ham = localStorage.getItem(BEKLEYEN_ANAHTAR);
+      ham = localStorage.getItem(this.bekleyenAnahtar);
     } catch {
       return;
     }
@@ -400,7 +415,7 @@ export class BulutSenkron {
         } else cakisan.push(k);
       }
       if (cakisan.length) {
-        localStorage.setItem(`${BEKLEYEN_ANAHTAR}.yedek-${Date.now()}`, ham);
+        localStorage.setItem(`${this.bekleyenAnahtar}.yedek-${Date.now()}`, ham);
         this.durumGuncelle({
           uyari: `${cakisan.join(', ')} yılında bu cihazda kaydedilemeden kalmış değişiklikler vardı; o sırada başka bir cihaz veriyi değiştirdiği için otomatik eklenmedi (tarayıcıda yedeklendi).`,
         });

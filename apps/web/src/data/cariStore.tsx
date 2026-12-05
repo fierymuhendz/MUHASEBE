@@ -87,6 +87,8 @@ import { durumTamamla, veriOku, veriYaz } from './kalicilik';
 import { BulutSenkron, type SenkronDurumu, type YilIslemi } from './bulutSenkron';
 import { BULUT_MODU } from '@/lib/supabase';
 import { useAuth } from '@/auth/AuthContext';
+import { VARSAYILAN_FIRMA, type FirmaKimlik } from '@muhasebe/shared';
+import { aktifFirma, useFirma } from './firma';
 import { aktifYil, aktifYilAyarla, yilDisiHatasi } from './calismaYili';
 import { devirUygula, donemlereAyir, yeniYilDurumu, type DevirKaydi, type DevirSecimi, type Donemler } from './donemler';
 import { zirvePaketiUygula, type ZirvePaket } from './zirveAktarim';
@@ -1270,16 +1272,21 @@ export interface CalismaYiliDurumu {
 }
 const YilCtx = createContext<CalismaYiliDurumu | null>(null);
 
-function ilkDonemler(): Donemler {
+function ilkDonemler(firma: FirmaKimlik | null): Donemler {
   const buYil = new Date().getFullYear();
-  if (BULUT_MODU) return { yillar: {} };
-  if (!BOS_VERI) return { yillar: donemlereAyir(ORNEK_DURUM, buYil) };
-  return yerelDonemler() ?? { yillar: { [String(buYil)]: BOS_DURUM } };
+  if (BULUT_MODU || !firma) return { yillar: {} };
+  // Örnek veriler (geliştirme) yalnızca Merkez'de; diğer firmalar boş açılır.
+  if (!BOS_VERI) return { yillar: firma === VARSAYILAN_FIRMA ? donemlereAyir(ORNEK_DURUM, buYil) : { [String(buYil)]: BOS_DURUM } };
+  return yerelDonemler(firma) ?? { yillar: { [String(buYil)]: BOS_DURUM } };
 }
 
-/** Bu tarayıcıda saklı (bulut öncesi) veriler; hiç yıl yoksa null. Saklı veriye dokunmaz. */
-export function yerelDonemler(): Donemler | null {
-  const okunan = veriOku<Donemler>({ yillar: {} });
+/**
+ * Bu tarayıcıda saklı (bulut öncesi) veriler; hiç yıl yoksa null. Saklı veriye dokunmaz.
+ * Firmalardan önce girilmiş veri Merkez'indir; diğer firmaların kendi ayrı tarayıcı verisi vardır.
+ */
+export function yerelDonemler(firma: FirmaKimlik | null = aktifFirma()): Donemler | null {
+  if (!firma) return null;
+  const okunan = veriOku<Donemler>({ yillar: {} }, firma);
   const yillar: Record<string, State> = {};
   for (const [y, v] of Object.entries(okunan.yillar ?? {})) yillar[y] = durumTamamla(BOS_DURUM, v as unknown as Record<string, unknown>);
   return Object.keys(yillar).length ? { yillar } : null;
@@ -1298,25 +1305,40 @@ export interface BulutBaglami {
 const BulutCtx = createContext<BulutBaglami | null>(null);
 export const useBulut = () => useContext(BulutCtx);
 
+/**
+ * Seçili firmanın deposu. Firma değişince depo baştan kurulur (`key`): bir firmanın verisi, senkronu ve
+ * bekleyen değişiklikleri diğerine asla taşınmaz. Firma seçilmemişken depo boştur ve buluta bağlanmaz.
+ */
 export function CariStoreProvider({ children }: { children: ReactNode }) {
+  const { firma } = useFirma();
+  return (
+    <FirmaDeposu key={firma ?? '-'} firma={firma}>
+      {children}
+    </FirmaDeposu>
+  );
+}
+
+function FirmaDeposu({ firma, children }: { firma: FirmaKimlik | null; children: ReactNode }) {
   // Bulut modunda veri Supabase'tedir (bkz. bulutSenkron.ts); her cihaz aynı veriyi görür.
   // Test/demo yayınında (VITE_BOS_VERI) veri tarayıcıda kalıcıdır: yenilemede ve yeni sürümde SIFIRLANMAZ (bkz. kalicilik.ts).
-  // Her çalışma yılının deposu ayrıdır; ekran seçili yılın deposuyla çalışır.
-  const [donemler, setDonemlerYerel] = useState<Donemler>(ilkDonemler);
+  // Her firmanın ve her çalışma yılının deposu ayrıdır; ekran seçili firmanın seçili yılının deposuyla çalışır.
+  const [donemler, setDonemlerYerel] = useState<Donemler>(() => ilkDonemler(firma));
   const [yil, setYil] = useState<number | null>(() => {
     const y = aktifYil();
-    if (BULUT_MODU) return y;
+    // Firma yetkileri yüklenirken (firma henüz null) saklı yıl seçimine dokunma.
+    if (BULUT_MODU || !firma) return firma ? y : null;
     if (y && donemler.yillar[String(y)]) return y;
     aktifYilAyarla(null);
     return null;
   });
   const { kullanici } = useAuth();
-  const oturumId = BULUT_MODU ? kullanici?.id : undefined;
+  const oturumId = BULUT_MODU && firma ? kullanici?.id : undefined;
   const [senkron, setSenkron] = useState<BulutSenkron | null>(null);
   const [senkronDurumu, setSenkronDurumu] = useState<SenkronDurumu | null>(null);
   useEffect(() => {
-    if (!oturumId) return;
+    if (!oturumId || !firma) return;
     const s = new BulutSenkron(
+      firma,
       BOS_DURUM,
       (v) => durumTamamla(BOS_DURUM, v as Record<string, unknown>),
       (d, durum) => {
@@ -1333,7 +1355,7 @@ export function CariStoreProvider({ children }: { children: ReactNode }) {
       setSenkronDurumu(null);
       setDonemlerYerel({ yillar: {} });
     };
-  }, [oturumId]);
+  }, [oturumId, firma]);
   // Bulutta seçili yıl yoksa (silinmiş/başka hesap) seçim ekranına dön.
   useEffect(() => {
     if (BULUT_MODU && senkronDurumu?.asama === 'hazir' && yil && !donemler.yillar[String(yil)]) {
@@ -1349,14 +1371,15 @@ export function CariStoreProvider({ children }: { children: ReactNode }) {
         senkron.uygula(hedefYil, islem, aksiyon);
         return;
       }
+      if (!firma) throw new Error('Önce firma seçin.');
       const k = String(hedefYil);
       setDonemlerYerel((d) => ({ yillar: { ...d.yillar, [k]: islem(d.yillar[k], d) } }));
     },
-    [senkron],
+    [senkron, firma],
   );
   useEffect(() => {
-    if (BOS_VERI && !BULUT_MODU) veriYaz(donemler);
-  }, [donemler]);
+    if (BOS_VERI && !BULUT_MODU && firma) veriYaz(donemler, firma);
+  }, [donemler, firma]);
   const yilListesi = useMemo(() => Object.keys(donemler.yillar).map(Number).sort((a, b) => a - b), [donemler]);
   const gosterilenYil = yil ?? yilListesi[yilListesi.length - 1] ?? new Date().getFullYear();
   const state = donemler.yillar[String(gosterilenYil)] ?? BOS_DURUM;
