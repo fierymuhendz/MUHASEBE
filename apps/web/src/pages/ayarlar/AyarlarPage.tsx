@@ -7,6 +7,7 @@ import { useAuth } from '@/auth/AuthContext';
 import { useCalismaYili } from '@/data/cariStore';
 import { BULUT_MODU } from '@/lib/supabase';
 import { TemaSecimi } from '@/components/TemaDugmesi';
+import { CariTurleriAyari } from './CariTurleriAyari';
 
 const ONAY_METNI = 'SIFIRLA';
 
@@ -60,7 +61,7 @@ export function AyarlarPage() {
 
   return (
     <div className="mx-auto max-w-4xl">
-      <PageHeader title="Ayarlar" description="Hesabınız, kullanıcılar, görünüm, çalışma yılları ve site verileri" />
+      <PageHeader title="Ayarlar" description="Hesabınız, kullanıcılar, görünüm, cari türleri, çalışma yılları ve site verileri" />
 
       <div className="mb-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
         <h2 className="text-sm font-semibold text-slate-900">Hesap ve kullanıcılar</h2>
@@ -91,6 +92,8 @@ export function AyarlarPage() {
         <p className="mt-0.5 text-sm text-slate-500">Seçiminiz bu tarayıcıda hatırlanır. Yazdırılan belgeler her zaman beyaz zeminle çıkar.</p>
         <TemaSecimi />
       </div>
+
+      <CariTurleriAyari />
 
       <div className="mb-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
         <h2 className="text-sm font-semibold text-slate-900">Çalışma yılları</h2>

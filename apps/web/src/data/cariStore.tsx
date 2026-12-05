@@ -27,7 +27,10 @@ import {
   type BankaMasrafTuru,
   CARI_ISLEM_ETIKET,
   CARI_ISLEM_YON,
-  CARI_KOD_ONEK,
+  VARSAYILAN_CARI_TUR_TANIMLARI,
+  cariTurOneki,
+  cariTurleriHatasi,
+  type CariTurTanim,
   faturaHesapla,
   type CariAcilisFisiGirisi,
   type CariHareket,
@@ -111,6 +114,8 @@ export interface State {
   devredenFaturalar: Fatura[];
   /** Bu yıla yapılan devirlerin özeti (tekrar devirde önceki devir bulunur). */
   devirler: DevirKaydi[];
+  /** Cari türleri (Ayarlar → Cari türleri). Her yılda aynı liste tutulur; kaldırılan kullanımdaki tür `pasif` kalır. */
+  cariTurleri: CariTurTanim[];
 }
 
 export type Action =
@@ -129,6 +134,8 @@ export type Action =
   /** Vade takibi: faturaya ödeme işareti ekler / işareti geri alır (yalnızca takip, hareket yok). */
   | { type: 'odeme-isaretle'; isaret: FaturaOdemeIsareti }
   | { type: 'odeme-isareti-geri-al'; id: string }
+  /** Cari türü listesini olduğu gibi yazar (tekrar uygulanınca sonuç değişmez). */
+  | { type: 'cari-turleri'; turler: CariTurTanim[] }
   /** Tek işlemin tüm satırlarını (cari + kasa + banka + stok + çek durumu) birlikte yazar. */
   /** Zirve'den içe aktarma: aynı carilerin önceki Zirve kayıtlarını yenileriyle değiştirir (bkz. zirveAktarim.ts). */
   | { type: 'zirve-aktar'; paket: ZirvePaket }
@@ -181,6 +188,8 @@ function reducer(state: State, action: Action): State {
     // güncel verinin üzerine yeniden uygulanabilir (zaten yazılmışsa ikinci kez eklenmez).
     case 'hareket-ekle':
       return { ...state, hareketler: ekle(state.hareketler, action.hareketler) };
+    case 'cari-turleri':
+      return { ...state, cariTurleri: action.turler };
     case 'cek-kaydet': {
       const exists = state.cekler.some((c) => c.id === action.cek.id);
       return {
@@ -379,6 +388,7 @@ const ORNEK_DURUM: State = {
   faturaOdemeleri: [],
   devredenFaturalar: [],
   devirler: [],
+  cariTurleri: VARSAYILAN_CARI_TUR_TANIMLARI,
 };
 
 const BOS_DURUM: State = {
@@ -397,6 +407,7 @@ const BOS_DURUM: State = {
   faturaOdemeleri: [],
   devredenFaturalar: [],
   devirler: [],
+  cariTurleri: VARSAYILAN_CARI_TUR_TANIMLARI,
 };
 
 /** Depo arayüzü: verilen duruma göre okuma yardımcıları ve kayıt fonksiyonları (yazmalar `dispatch` ile). */
@@ -420,7 +431,7 @@ function apiOlustur(state: State, dispatch: (a: Action) => void) {
     };
 
     const sonrakiCariKod = (tur: CariTur) => {
-      const onek = `${CARI_KOD_ONEK[tur]}-`;
+      const onek = `${cariTurOneki(state.cariTurleri, tur)}-`;
       let max = 0;
       for (const c of state.cariler) if (c.kod.startsWith(onek)) max = Math.max(max, Number(c.kod.slice(onek.length)) || 0);
       return `${onek}${String(max + 1).padStart(4, '0')}`;
@@ -1237,6 +1248,8 @@ export interface CalismaYiliDurumu {
    * Kullanıcılar/giriş etkilenmez. Bulutta normal (revizyonlu) yazışla yapılır; önceki hal `donem_gecmisi`nde kalır.
    */
   siteyiSifirla(): void;
+  /** Cari türü listesini tüm çalışma yıllarına yazar (Ayarlar). */
+  cariTurleriKaydet(turler: CariTurTanim[]): void;
 }
 const YilCtx = createContext<CalismaYiliDurumu | null>(null);
 
@@ -1359,10 +1372,17 @@ export function CariStoreProvider({ children }: { children: ReactNode }) {
         });
       },
       siteyiSifirla() {
-        for (const y of yilListesi) yilDegistir(y, () => BOS_DURUM);
+        // Cari türleri bir ayardır; sıfırlamada korunur.
+        for (const y of yilListesi) yilDegistir(y, (m) => ({ ...BOS_DURUM, cariTurleri: m?.cariTurleri ?? BOS_DURUM.cariTurleri }));
+      },
+      cariTurleriKaydet(turler) {
+        const hata = cariTurleriHatasi(turler);
+        if (hata) throw new Error(hata);
+        const a: Action = { type: 'cari-turleri', turler };
+        for (const y of yilListesi.length ? yilListesi : [gosterilenYil]) yilDegistir(y, (s) => reducer(s ?? BOS_DURUM, a), a);
       },
     }),
-    [yil, yilListesi, donemler, yilDegistir],
+    [yil, yilListesi, donemler, yilDegistir, gosterilenYil],
   );
   const bulut = useMemo<BulutBaglami | null>(
     () =>
