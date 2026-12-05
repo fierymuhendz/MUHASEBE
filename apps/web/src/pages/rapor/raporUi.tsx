@@ -1,43 +1,9 @@
-/* Rapor görünümü ortak parçaları: filtre durumu (URL), KPI kutuları ve bölüm tablosu. */
+/* Rapor görünümü ortak parçaları: KPI kutuları ve bölüm tablosu. */
 import { Fragment } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
-import { CARI_TURLERI, STOK_TURLERI, formatMoney, type CariTur, type StokTur } from '@muhasebe/shared';
+import { useNavigate } from 'react-router-dom';
+import { formatMoney } from '@muhasebe/shared';
 import { hucreMetni } from './raporBicim';
-import type { Bolum, Kpi, KpiTon, RaporFiltre, Satir } from './raporModel';
-import { islemTarihi } from '@/data/calismaYili';
-
-/** Filtreler URL'de tutulur (`?bas=&bit=&cari=…`); rapor linkleri paylaşılabilir. */
-export function useRaporFiltre() {
-  const [params, setParams] = useSearchParams();
-  const bugun = islemTarihi();
-  const cariTur = params.get('cariTur') ?? '';
-  const stokTur = params.get('stokTur') ?? '';
-  const filtre: RaporFiltre = {
-    bas: params.get('bas') ?? `${bugun.slice(0, 4)}-01-01`,
-    bit: params.get('bit') ?? bugun,
-    cariId: params.get('cari') ?? '',
-    cariTur: (CARI_TURLERI as readonly string[]).includes(cariTur) ? (cariTur as CariTur) : '',
-    kasaId: params.get('kasa') ?? '',
-    bankaId: params.get('banka') ?? '',
-    stokId: params.get('stok') ?? '',
-    stokTur: (STOK_TURLERI as readonly string[]).includes(stokTur) ? (stokTur as StokTur) : '',
-    taraf: params.get('taraf') === 'borc' ? 'borc' : 'alacak',
-    sadeceBakiyeli: params.get('tumu') !== '1',
-  };
-  const ayarla = (degisim: Record<string, string | null>) =>
-    setParams(
-      (p) => {
-        const n = new URLSearchParams(p);
-        for (const [k, v] of Object.entries(degisim)) {
-          if (v) n.set(k, v);
-          else n.delete(k);
-        }
-        return n;
-      },
-      { replace: true },
-    );
-  return { filtre, ayarla, params };
-}
+import type { Bolum, Kpi, KpiTon, Satir } from './raporModel';
 
 const TON: Record<KpiTon, string> = {
   pozitif: 'text-emerald-700',
@@ -85,7 +51,7 @@ export function BolumTablosu({ bolum, id }: { bolum: Bolum; id?: string }) {
   const { kolonlar } = bolum;
   const hucreSinif = (i: number) => {
     const k = kolonlar[i];
-    return `${k && SAYISAL.has(k.tip ?? '') ? 'text-right tabular-nums whitespace-nowrap' : 'text-left'} ${k?.ikincil ? 'hidden md:table-cell print:table-cell' : ''} ${k?.tip === 'tarih' ? 'whitespace-nowrap' : ''} ${i === 0 && kolonlar.length > 6 && k?.tip !== 'tarih' ? 'min-w-44' : !k?.tip && !k?.ikincil && k?.baslik ? 'min-w-32' : ''}`;
+    return `${k && SAYISAL.has(k.tip ?? '') ? 'text-right tabular-nums whitespace-nowrap' : 'text-left'} ${k?.ikincil ? 'hidden md:table-cell print:table-cell' : ''} ${k?.tip === 'tarih' ? 'whitespace-nowrap' : ''} ${i === 0 && kolonlar.length > 6 && !k?.tip ? 'min-w-44' : !k?.tip && !k?.ikincil && k?.baslik ? 'min-w-32' : ''}`;
   };
   const negatifMi = (d: unknown, i: number) => typeof d === 'number' && d < 0 && kolonlar[i]?.tip === 'para';
   /** Gövde satırlarında sıfır tutarlar soluk gösterilir; dolu hücreler öne çıkar. */
@@ -149,7 +115,7 @@ export function BolumTablosu({ bolum, id }: { bolum: Bolum; id?: string }) {
   );
 }
 
-/** Genel raporda bölümleri kısım başlıklarıyla çizer. */
+/** Bölümleri kısım başlıklarıyla çizer. */
 export function Bolumler({ bolumler }: { bolumler: Bolum[] }) {
   let onceki: string | undefined;
   return (

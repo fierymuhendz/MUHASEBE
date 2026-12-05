@@ -3,7 +3,6 @@
  * ekran, yazdırma ve CSV (Excel) dışa aktarımı aynı modelden çizilir.
  * Para değerleri kuruş (tam sayı) olarak tutulur, yalnızca gösterimde biçimlenir.
  */
-import type { CariTur, StokTur } from '@muhasebe/shared';
 
 /**
  * Kolon tipleri:
@@ -33,7 +32,7 @@ export interface Satir {
 export interface Bolum {
   baslik: string;
   aciklama?: string;
-  /** Genel raporda bölümleri modül başlıkları altında toplar. */
+  /** Bölümleri başlıklar altında toplar. */
   kisim?: string;
   kolonlar: Kolon[];
   satirlar: Satir[];
@@ -59,32 +58,3 @@ export interface RaporSonuc {
   /** Raporun altında gösterilen açıklamalar (yöntem, kapsam dışı kalanlar). */
   notlar?: string[];
 }
-
-export type TarihModu = 'aralik' | 'itibariyle' | 'yok';
-
-export type FiltreAlan = 'cari' | 'cariTur' | 'kasa' | 'banka' | 'stok' | 'stokTur' | 'taraf' | 'sadeceBakiyeli';
-
-export interface RaporFiltre {
-  bas: string;
-  bit: string;
-  cariId: string;
-  cariTur: CariTur | '';
-  kasaId: string;
-  bankaId: string;
-  stokId: string;
-  stokTur: StokTur | '';
-  /** Yaşlandırma: alacaklarımız / borçlarımız. */
-  taraf: 'alacak' | 'borc';
-  sadeceBakiyeli: boolean;
-}
-
-export type RaporGrup = 'ozet' | 'cari' | 'nakit' | 'stok' | 'fatura' | 'cek';
-
-export const RAPOR_GRUP_ETIKET: Record<RaporGrup, { baslik: string; aciklama: string }> = {
-  ozet: { baslik: 'Özet ve yönetici raporları', aciklama: 'Kâr/zarar, gelir-gider, KDV, likidite ve tek sayfalık genel durum' },
-  cari: { baslik: 'Cari raporları', aciklama: 'Ekstre, bakiye listesi, yaşlandırma, borç/alacak durumu' },
-  nakit: { baslik: 'Kasa ve banka raporları', aciklama: 'Hareket dökümleri, bakiyeler ve nakit akışı' },
-  stok: { baslik: 'Stok raporları', aciklama: 'Envanter, hareketler, ürün kârlılığı ve kritik stok' },
-  fatura: { baslik: 'Fatura raporları', aciklama: 'Satış/alış listeleri, KDV, cariye ve ürüne göre dağılım, Ba-Bs' },
-  cek: { baslik: 'Çek raporları', aciklama: 'Çek portföyü ve vade analizi' },
-};

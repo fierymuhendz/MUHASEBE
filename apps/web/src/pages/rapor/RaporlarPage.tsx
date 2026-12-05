@@ -1,129 +1,164 @@
-import { useMemo, useState, type ComponentType } from 'react';
-import { Link } from 'react-router-dom';
+import { useMemo } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { CARI_TURLERI, CARI_TUR_ETIKET, type CariTur } from '@muhasebe/shared';
 import { PageHeader } from '@/components/PageHeader';
-import { inputClass } from '@/components/form';
-import { ArrowRightIcon, BoxIcon, CashIcon, ChartIcon, ChequeIcon, InvoiceIcon, SearchIcon, UsersIcon } from '@/components/icons';
+import { Button, bugunISO, formatTarih, inputClass } from '@/components/form';
+import { FileIcon, PrinterIcon } from '@/components/icons';
 import { useCariStore } from '@/data/cariStore';
-import { trLower } from '../cari/cariUi';
-import { RAPOR_GRUP_ETIKET, type RaporGrup } from './raporModel';
-import { yoneticiOzetiRaporu } from './raporlar/ozet';
-import { GENEL_RAPOR_ID, RAPORLAR } from './raporTanim';
-import { KpiIzgara, useRaporFiltre } from './raporUi';
-import { islemTarihi } from '@/data/calismaYili';
+import { aktifYil, islemTarihi } from '@/data/calismaYili';
+import { csvIndir, raporCsv } from './raporBicim';
+import { genelDurumRaporu } from './genelDurum';
+import { Bolumler, KpiIzgara } from './raporUi';
 
-const GRUP_STIL: Record<RaporGrup, { icon: ComponentType<{ className?: string }>; tone: string }> = {
-  ozet: { icon: ChartIcon, tone: 'bg-brand-50 text-brand-600' },
-  cari: { icon: UsersIcon, tone: 'bg-emerald-50 text-emerald-600' },
-  nakit: { icon: CashIcon, tone: 'bg-amber-50 text-amber-600' },
-  stok: { icon: BoxIcon, tone: 'bg-violet-50 text-violet-600' },
-  fatura: { icon: InvoiceIcon, tone: 'bg-sky-50 text-sky-600' },
-  cek: { icon: ChequeIcon, tone: 'bg-rose-50 text-rose-600' },
-};
+const BASLIK = 'Genel Durum Raporu';
 
-const GRUP_SIRASI: RaporGrup[] = ['ozet', 'cari', 'fatura', 'stok', 'nakit', 'cek'];
-
-const ERTELENEN = [
-  'Mizan, bilanço, resmi gelir tablosu',
-  'Yevmiye defteri ve defter-i kebir',
-  'Karşılaştırmalı dönem (geçen yıl / bütçe)',
-  'Personel, bordro ve amortisman raporları',
-  'Döviz ve kur farkı raporları',
-  'Gerçek .xlsx / PDF dosyası ve zamanlanmış e-posta',
+/** Hızlı seçimler; "Tümü" boş listedir. */
+const HAZIR_SECIMLER: { ad: string; turler: CariTur[] }[] = [
+  { ad: 'Tümü', turler: [] },
+  { ad: 'Sadece müşteri', turler: ['musteri'] },
+  { ad: 'Müşteri + personel', turler: ['musteri', 'personel'] },
+  { ad: 'Müşteri + tedarikçi', turler: ['musteri', 'tedarikci'] },
 ];
+
+const ayniMi = (a: CariTur[], b: CariTur[]) => a.length === b.length && a.every((t) => b.includes(t));
+
+/** Filtreler URL'de tutulur (`?tarih=&turler=musteri,personel`); rapor linki paylaşılabilir. */
+function useGenelDurumFiltre() {
+  const [params, setParams] = useSearchParams();
+  const tarih = params.get('tarih') ?? islemTarihi();
+  const turler = (params.get('turler') ?? '').split(',').filter((t): t is CariTur => (CARI_TURLERI as readonly string[]).includes(t));
+  // Tüm türler seçiliyse "Tümü" ile aynıdır.
+  const cariTurleri = turler.length === CARI_TURLERI.length ? [] : CARI_TURLERI.filter((t) => turler.includes(t));
+  const ayarla = (degisim: Record<string, string | null>) =>
+    setParams(
+      (p) => {
+        const n = new URLSearchParams(p);
+        for (const [k, v] of Object.entries(degisim)) {
+          if (v) n.set(k, v);
+          else n.delete(k);
+        }
+        return n;
+      },
+      { replace: true },
+    );
+  const turleriAyarla = (l: CariTur[]) => ayarla({ turler: l.length && l.length < CARI_TURLERI.length ? l.join(',') : null });
+  return { tarih, cariTurleri, ayarla, turleriAyarla };
+}
 
 export function RaporlarPage() {
   const store = useCariStore();
-  const { filtre } = useRaporFiltre();
-  const [q, setQ] = useState('');
-  const yil = islemTarihi().slice(0, 4);
-  const ozet = useMemo(() => yoneticiOzetiRaporu(store, { ...filtre, bas: `${yil}-01-01`, bit: islemTarihi() }), [store, filtre, yil]);
+  const { tarih, cariTurleri, ayarla, turleriAyarla } = useGenelDurumFiltre();
+  const turAnahtari = cariTurleri.join(',');
+  const { sonuc } = useMemo(() => genelDurumRaporu(store, { tarih, cariTurleri: turAnahtari ? (turAnahtari.split(',') as CariTur[]) : [] }), [store, tarih, turAnahtari]);
 
-  const ql = trLower(q.trim());
-  const eslesen = RAPORLAR.filter((r) => r.id !== GENEL_RAPOR_ID && (!ql || trLower(`${r.baslik} ${r.aciklama}`).includes(ql)));
-  const genel = RAPORLAR.find((r) => r.id === GENEL_RAPOR_ID)!;
+  const turSayisi = useMemo(() => {
+    const m = new Map<CariTur, number>();
+    for (const c of store.cariler) m.set(c.tur, (m.get(c.tur) ?? 0) + 1);
+    return m;
+  }, [store.cariler]);
+
+  const turMetni = cariTurleri.length ? cariTurleri.map((t) => CARI_TUR_ETIKET[t]).join(', ') : 'Tümü';
+  const altBaslik = `${formatTarih(tarih)} itibarıyla · Cari türleri: ${turMetni}`;
+
+  const turDegistir = (t: CariTur) => turleriAyarla(cariTurleri.includes(t) ? cariTurleri.filter((x) => x !== t) : [...cariTurleri, t]);
+
+  const disaAktar = () => csvIndir(`genel-durum_${tarih}.csv`, raporCsv(`Demo Firma A.Ş. · ${BASLIK}`, `${altBaslik} · Oluşturma ${formatTarih(bugunISO())}`, sonuc));
 
   return (
-    <div className="mx-auto max-w-7xl">
-      <PageHeader title="Raporlar" description={`${RAPORLAR.length} rapor · tarih aralığı ve filtrelerle; her rapor yazdırılabilir ve Excel'e (CSV) aktarılabilir`} />
-
-      <p className="mb-2 text-xs font-medium text-slate-500">{yil} yılı başından bugüne</p>
-      <KpiIzgara kpiler={(ozet.kpiler ?? []).slice(0, 4)} />
-
-      <div className="mb-6 grid gap-3 lg:grid-cols-3">
-        <Link
-          to={`/raporlar/${genel.id}`}
-          className="group relative overflow-hidden rounded-2xl bg-gradient-to-br from-brand-600 to-brand-700 p-5 text-white shadow-sm shadow-brand-600/20 lg:col-span-2"
-        >
-          <div className="pointer-events-none absolute -top-16 -right-16 size-48 rounded-full bg-white/10 blur-2xl" />
-          <p className="text-xs font-medium tracking-wide text-white/70 uppercase">Hepsi bir arada</p>
-          <h2 className="mt-1 text-xl font-semibold">{genel.baslik}</h2>
-          <p className="mt-1 max-w-xl text-sm text-white/80">{genel.aciklama}</p>
-          <span className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-white/15 px-3 py-1.5 text-sm font-medium transition group-hover:bg-white/25">
-            Raporu aç <ArrowRightIcon className="size-4" />
-          </span>
-        </Link>
-        <Link to="/raporlar/yonetici-ozeti" className="group rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm transition hover:border-brand-200 hover:shadow-md">
-          <p className="text-xs font-medium tracking-wide text-slate-400 uppercase">Tek sayfa</p>
-          <h2 className="mt-1 text-lg font-semibold text-slate-900">Yönetici özeti</h2>
-          <p className="mt-1 text-sm text-slate-500">Satış, kâr, nakit, alacak, çek, KDV ve stok göstergeleri; dikkat gerektiren kalemler.</p>
-          <span className="mt-4 inline-flex items-center gap-1.5 text-sm font-medium text-brand-700">
-            Aç <ArrowRightIcon className="size-4 transition group-hover:translate-x-0.5" />
-          </span>
-        </Link>
+    <div className="rapor-sayfa mx-auto max-w-7xl">
+      {/* Yazdırma başlığı */}
+      <div className="mb-4 hidden border-b border-slate-300 pb-2 print:block">
+        <div className="flex items-baseline justify-between text-[11px] text-slate-500">
+          <span>Demo Firma A.Ş. · {aktifYil() ?? ''} Çalışma Yılı</span>
+          <span>Oluşturma: {new Date().toLocaleString('tr-TR')}</span>
+        </div>
+        <h1 className="mt-1 text-xl font-semibold text-slate-900">{BASLIK}</h1>
+        <p className="text-xs text-slate-600">{altBaslik}</p>
       </div>
 
-      <div className="relative mb-4 max-w-md">
-        <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400" />
-        <input type="search" className={`${inputClass} pl-9`} placeholder="Rapor ara (ör. KDV, ekstre, envanter)" value={q} onChange={(e) => setQ(e.target.value)} />
+      <div className="print:hidden">
+        <PageHeader
+          title={BASLIK}
+          description="Stok, cari, kasa, banka ve çek durumları ile genel durum özet tablosu; tarih itibarıyla"
+          actions={
+            <>
+              <Button variant="secondary" onClick={disaAktar} title="Excel ile açılabilen CSV dosyası indirir">
+                <FileIcon className="size-4" />
+                <span className="hidden sm:inline">Excel (CSV)</span>
+              </Button>
+              <Button variant="secondary" onClick={() => window.print()}>
+                <PrinterIcon className="size-4" />
+                <span className="hidden sm:inline">Yazdır / PDF</span>
+              </Button>
+            </>
+          }
+        />
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {GRUP_SIRASI.map((g) => {
-          const list = eslesen.filter((r) => r.grup === g);
-          if (!list.length) return null;
-          const { icon: Icon, tone } = GRUP_STIL[g];
-          return (
-            <section key={g} className="rounded-2xl border border-slate-200/80 bg-white shadow-sm">
-              <header className="flex items-center gap-3 border-b border-slate-100 px-4 py-3">
-                <span className={`grid size-9 shrink-0 place-items-center rounded-xl ${tone}`}>
-                  <Icon className="size-[18px]" />
-                </span>
-                <div className="min-w-0">
-                  <h2 className="text-[15px] font-semibold text-slate-900">{RAPOR_GRUP_ETIKET[g].baslik}</h2>
-                  <p className="truncate text-xs text-slate-500">{RAPOR_GRUP_ETIKET[g].aciklama}</p>
-                </div>
-              </header>
-              <ul className="divide-y divide-slate-100">
-                {list.map((r) => (
-                  <li key={r.id}>
-                    <Link to={`/raporlar/${r.id}`} className="group flex items-center gap-3 px-4 py-2.5 hover:bg-slate-50">
-                      <div className="min-w-0 flex-1">
-                        <p className="text-sm font-medium text-slate-800 group-hover:text-brand-700">{r.baslik}</p>
-                        <p className="truncate text-xs text-slate-500">{r.aciklama}</p>
-                      </div>
-                      <ArrowRightIcon className="size-4 shrink-0 text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-brand-600" />
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          );
-        })}
-        {eslesen.length === 0 && <p className="text-sm text-slate-500">“{q}” ile eşleşen rapor yok.</p>}
-      </div>
+      {/* Filtreler */}
+      <section aria-label="Rapor filtreleri" className="mb-5 rounded-2xl border border-slate-200/80 bg-white p-3 shadow-sm sm:p-4 print:hidden">
+        <div className="grid gap-4 lg:grid-cols-[12rem_1fr]">
+          <label className="block">
+            <span className="mb-1 block text-xs font-medium text-slate-600">Tarih itibarıyla</span>
+            <input type="date" className={inputClass} value={tarih} onChange={(e) => e.target.value && ayarla({ tarih: e.target.value })} />
+          </label>
+          <div className="min-w-0">
+            <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-3">
+              <span className="text-xs font-medium text-slate-600">Rapora dahil edilecek cari türleri</span>
+              <span className="text-[11px] text-slate-400">Birden fazla seçilebilir; hiçbiri seçili değilse tümü dahil</span>
+            </div>
+            <div className="-mx-1 mb-2 flex gap-1.5 overflow-x-auto px-1 pb-0.5">
+              {HAZIR_SECIMLER.map((h) => {
+                const aktif = ayniMi(h.turler, cariTurleri);
+                return (
+                  <button
+                    key={h.ad}
+                    type="button"
+                    onClick={() => turleriAyarla(h.turler)}
+                    className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-medium transition ${aktif ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
+                  >
+                    {h.ad}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Cari türleri">
+              {CARI_TURLERI.map((t) => {
+                const secili = cariTurleri.includes(t);
+                return (
+                  <label
+                    key={t}
+                    className={`inline-flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-1.5 text-sm transition select-none ${secili ? 'border-brand-300 bg-brand-50 text-brand-800' : 'border-slate-200 text-slate-600 hover:border-slate-300'}`}
+                  >
+                    <input type="checkbox" className="size-4 rounded border-slate-300 accent-brand-600" checked={secili} onChange={() => turDegistir(t)} />
+                    {CARI_TUR_ETIKET[t]}
+                    <span className="text-xs text-slate-400 tabular-nums">{turSayisi.get(t) ?? 0}</span>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </section>
 
-      <aside className="mt-6 rounded-2xl border border-dashed border-slate-300 bg-white/60 p-4 text-sm text-slate-600">
-        <p className="font-medium text-slate-800">Sonraki aşamada</p>
-        <p className="mt-0.5 text-xs text-slate-500">Bu raporlar yevmiye (çift taraflı kayıt) modülü ve backend ile gelecek; şimdiki raporlar belge ve hareket verisinden hesaplanır.</p>
-        <ul className="mt-2 grid gap-x-6 gap-y-1 text-xs sm:grid-cols-2 lg:grid-cols-3">
-          {ERTELENEN.map((e) => (
-            <li key={e} className="flex items-center gap-2">
-              <span className="size-1.5 rounded-full bg-slate-300" />
-              {e}
-            </li>
-          ))}
-        </ul>
-      </aside>
+      <p className="mb-3 text-xs text-slate-500 print:hidden">
+        <span className="font-medium text-slate-700">{formatTarih(tarih)} itibarıyla</span> · Cari türleri: {turMetni}
+      </p>
+
+      {sonuc.kpiler && <KpiIzgara kpiler={sonuc.kpiler} />}
+
+      <Bolumler bolumler={sonuc.bolumler} />
+
+      {sonuc.notlar && sonuc.notlar.length > 0 && (
+        <aside className="rounded-2xl border border-slate-200/80 bg-slate-50 p-4 text-xs leading-relaxed text-slate-500 print:border-0 print:bg-transparent print:p-0">
+          <p className="mb-1 font-semibold text-slate-600">Notlar</p>
+          <ul className="list-disc space-y-1 pl-4">
+            {sonuc.notlar.map((n) => (
+              <li key={n}>{n}</li>
+            ))}
+          </ul>
+        </aside>
+      )}
     </div>
   );
 }
