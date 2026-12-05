@@ -90,8 +90,18 @@ interface HamGun {
   kasa: ZirveKasa;
   tarih: string;
   devreden?: number;
-  satirlar: string[];
+  satirlar: ZirveSatir[];
   toplamSayilari: number[];
+}
+
+type HamKalem = { metin: string; tutar: number; i: number };
+
+/** Satırın sol (tahsilat) ve sağ (ödeme) sütun metinleri: PDF parça konumlarından (x), sütun sınırına göre. */
+function sutunlaraAyir(s: ZirveSatir, sinir: number): [string, string] {
+  const sol: string[] = [];
+  const sag: string[] = [];
+  for (const p of s.parcalar ?? []) (p.x + p.w / 2 < sinir ? sol : sag).push(p.s.trim());
+  return [bosluk(sol.join(' ')), bosluk(sag.join(' '))];
 }
 
 /** Satırdaki tutarları ve konumlarını bulur. */
@@ -109,11 +119,51 @@ function tutarlar(s: string) {
  * son tutar sağ (ödeme) sütunudur. Tek tutarlı satırların hangi sütunda olduğu, günün toplamlarını tutturan
  * dağılımla bulunur (çoğunlukla kısa kalan sütunun bittiği yerden sonra hep aynı sütundur).
  */
-function gunuAyir(g: HamGun, uyarilar: string[]): { kalemler: ZirveKasaKalem[]; gun: ZirveKasaGun } | null {
-  const sol: { metin: string; tutar: number; i: number }[] = [];
-  const sag: { metin: string; tutar: number; i: number }[] = [];
-  const tek: { metin: string; tutar: number; i: number }[] = [];
+function gunuAyir(g: HamGun, uyarilar: string[], sinir?: number): { kalemler: ZirveKasaKalem[]; gun: ZirveKasaGun } | null {
+  // PDF'ten okunduysa sütunlar parça konumundan kesin bilinir; tutmazsa metin sırasıyla yeniden denenir.
+  if (sinir !== undefined && g.satirlar.some((s) => s.parcalar?.length)) {
+    const r = gunuAyirKonumla(g, sinir);
+    if (r) return r;
+  }
+  return gunuAyirMetinle(g, uyarilar);
+}
+
+/** Sütunları parça konumuyla ayırır: her kalemin sütunu (tahsilat/ödeme) bellidir. */
+function gunuAyirKonumla(g: HamGun, sinir: number): { kalemler: ZirveKasaKalem[]; gun: ZirveKasaGun } | null {
+  const sol: HamKalem[] = [];
+  const sag: HamKalem[] = [];
   g.satirlar.forEach((s, i) => {
+    const yanlar = s.parcalar?.length ? sutunlaraAyir(s, sinir) : null;
+    if (!yanlar) return;
+    yanlar.forEach((metin, yan) => {
+      const t = tutarlar(metin);
+      if (!t.length) return;
+      const son = t[t.length - 1]!;
+      (yan === 0 ? sol : sag).push({ metin: bosluk(metin.slice(0, son.index)), tutar: zirveKurus(son[0]), i });
+    });
+  });
+  const tah = sol.reduce((a, x) => a + x.tutar, 0);
+  const ode = sag.reduce((a, x) => a + x.tutar, 0);
+  const devreden = g.devreden ?? 0;
+  const son = devreden + tah - ode;
+  // Toplam satırı sayıları (sıraları değişebilir) bu toplamlarla tutmalı.
+  const n = [...g.toplamSayilari].sort((a, b) => a - b);
+  const beklenen = [tah, ode, son].filter((x) => x !== 0).sort((a, b) => a - b);
+  const uyar = beklenen.every((x) => n.includes(x)) && (n.length ? n.includes(son) || son === 0 : true);
+  if (!uyar) return null;
+  const kalemler = [...sol.map((x) => ({ ...x, yon: 'giris' as const })), ...sag.map((x) => ({ ...x, yon: 'cikis' as const }))];
+  return {
+    kalemler: kalemler.map((x, sira) => ({ tarih: g.tarih, yon: x.yon, metin: x.metin, tutar: x.tutar, sira })),
+    gun: { tarih: g.tarih, devreden, tahsilat: tah, odeme: ode, sonraki: son },
+  };
+}
+
+/** Sütunları yalnızca metinden ayırır (düz metin raporu): iki tutarlı satırda ilk tutar sol, son tutar sağdır. */
+function gunuAyirMetinle(g: HamGun, uyarilar: string[]): { kalemler: ZirveKasaKalem[]; gun: ZirveKasaGun } | null {
+  const sol: HamKalem[] = [];
+  const sag: HamKalem[] = [];
+  const tek: HamKalem[] = [];
+  g.satirlar.forEach(({ metin: s }, i) => {
     const t = tutarlar(s);
     if (!t.length) return;
     const ilk = t[0]!;
@@ -195,10 +245,19 @@ export function zirveKasaOku(satirlar: ZirveSatir[]): ZirveKasaSonuc {
   const gunler: HamGun[] = [];
   let gun: HamGun | null = null;
   let toplamda = false;
-  for (const { metin } of satirlar) {
-    const s = bosluk(metin);
+  // PDF'ten okunduysa sütun sınırı: sayfadaki en sol ve en sağ parçanın ortası (rapor iki eşit sütunlu).
+  let enSol = Infinity;
+  let enSag = -Infinity;
+  for (const st of satirlar)
+    for (const p of st.parcalar ?? []) {
+      enSol = Math.min(enSol, p.x);
+      enSag = Math.max(enSag, p.x + p.w);
+    }
+  const sinir = Number.isFinite(enSol) && enSag > enSol ? (enSol + enSag) / 2 : undefined;
+  for (const satir of satirlar) {
+    const s = bosluk(satir.metin);
     if (!s) continue;
-    const b = new RegExp(String.raw`^Tarih\s*:\s*(${TARIH})\s+Kasa Kodu\s*:\s*(\S+)\s+Kasa Adı\s*:\s*(.*)$`).exec(s);
+    const b = new RegExp(String.raw`Tarih\s*:\s*(${TARIH})\s+Kasa Kodu\s*:\s*(\S+)\s+Kasa Adı\s*:\s*(.*)$`).exec(s);
     if (b) {
       const tarih = zirveTarih(b[1]!);
       const kod = b[2]!;
@@ -213,12 +272,21 @@ export function zirveKasaOku(satirlar: ZirveSatir[]): ZirveKasaSonuc {
     }
     if (!gun) continue;
     if (/^(Firma\s*:|Rapor Tarihi|Kasa Defteri$|Sayfa No)/i.test(s)) continue;
-    const d = /^Tahsilat Önceki Günden Devreden\s*:\s*([\d.,]+)?/.exec(s);
-    if (d) {
-      if (gun.devreden === undefined) gun.devreden = d[1] ? zirveKurus(d[1]) : 0;
+    if (/Önceki Günden Devreden/.test(s) && !toplamda) {
+      const t = [...s.matchAll(PARA)];
+      if (gun.devreden === undefined) gun.devreden = t.length ? zirveKurus(t[0]![0]) : 0;
       continue;
     }
-    if (/^Günlük Tahsilat Toplamı/.test(s)) {
+    // Toplam bölümü: etiket satırın ortasında olabilir ve tutarı aynı satırda gelebilir (PDF'te aynı hizada).
+    const tIdx = s.indexOf('Günlük Tahsilat Toplamı');
+    if (tIdx >= 0) {
+      const once = s.slice(0, tIdx).trim();
+      if (once && tutarlar(once).length) {
+        // Etiketten önceki parçalar (sağ sütunun son kalemi bu hizada olabilir).
+        const k = satir.parcalar?.findIndex((p) => p.s.includes('Günlük')) ?? -1;
+        gun.satirlar.push({ metin: once, parcalar: k > 0 ? satir.parcalar!.slice(0, k) : undefined });
+      }
+      for (const m of s.slice(tIdx).matchAll(PARA)) gun.toplamSayilari.push(zirveKurus(m[0]));
       toplamda = true;
       continue;
     }
@@ -226,7 +294,7 @@ export function zirveKasaOku(satirlar: ZirveSatir[]): ZirveKasaSonuc {
       for (const m of s.matchAll(PARA)) gun.toplamSayilari.push(zirveKurus(m[0]));
       continue;
     }
-    gun.satirlar.push(s);
+    gun.satirlar.push({ metin: s, parcalar: satir.parcalar });
   }
 
   // Devreden yazılmamışsa önceki günün sonrakisi.
@@ -237,7 +305,7 @@ export function zirveKasaOku(satirlar: ZirveSatir[]): ZirveKasaSonuc {
     if (onceki !== undefined && onceki !== g.devreden) {
       uyarilar.push(`${g.kasa.kod} ${g.tarih}: devreden bakiye (${g.devreden / 100}) önceki günün kapanışıyla (${onceki / 100}) aynı değil.`);
     }
-    const r = gunuAyir(g, uyarilar);
+    const r = gunuAyir(g, uyarilar, sinir);
     if (!r) {
       sonBakiye.set(g.kasa, g.devreden);
       continue;
