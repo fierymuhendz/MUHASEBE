@@ -9,7 +9,7 @@ import type { State } from './cariStore';
 import { donemlereAyir } from './donemler';
 
 /** Saklanan verinin şema sürümü. Şema değişince artırın ve TASIMALAR'a adım ekleyin. */
-export const SURUM = 3;
+export const SURUM = 4;
 const ANAHTAR = 'muhasebe.demo.veri';
 
 
@@ -54,6 +54,11 @@ const TASIMALAR: Record<number, Tasima> = {
     for (const k of DIZI_ALANLARI) if (!Array.isArray(tam[k])) tam[k] = [];
     return { yillar: donemlereAyir(tam as unknown as State, new Date().getFullYear()) };
   },
+  /**
+   * 3 → 4 (bulutta sıkıştırma): depo biçimi değişmedi; bulutta yıl verisi gzip ile sıkıştırılmış yazılır.
+   * Sürüm artışı, sıkıştırılmış veriyi okuyamayan eski sayfaların yazmayı durdurup yenilenmesini sağlar.
+   */
+  4: (v) => v,
 };
 
 /** Saklı bir yılın verisini varsayılanla birleştirir: yeni eklenen alanlar varsayılandan (boş) gelir. */

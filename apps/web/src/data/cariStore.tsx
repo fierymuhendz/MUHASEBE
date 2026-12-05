@@ -47,6 +47,7 @@ import {
   faturaIadeMi,
   faturaOdemeTipi,
   faturaTakipListesi,
+  bakiyesiSifirCariler,
   type FaturaOdemeIsareti,
   type FaturaOdemeTipi,
   type Kasa,
@@ -411,6 +412,9 @@ const BOS_DURUM: State = {
 
 /** Depo arayüzü: verilen duruma göre okuma yardımcıları ve kayıt fonksiyonları (yazmalar `dispatch` ile). */
 function apiOlustur(state: State, dispatch: (a: Action) => void) {
+  /** Bakiyesi sıfır olan cariler: açık faturaları vade takibinde otomatik kapanmış sayılır (tembel hesaplanır). */
+  let kapaliCarilerOnbellek: Set<string> | undefined;
+  const kapaliCariler = () => (kapaliCarilerOnbellek ??= bakiyesiSifirCariler(state.hareketler));
   {
     const cariById = (id: string | undefined) => state.cariler.find((c) => c.id === id);
 
@@ -953,11 +957,11 @@ function apiOlustur(state: State, dispatch: (a: Action) => void) {
       /* ------------------------- Vade takibi -------------------------- */
       faturaOdemeleri: state.faturaOdemeleri,
       /** Takipteki (vadeli / açık hesap, kalanı olan) faturalar; `hepsi` ödenmişleri de getirir. */
-      faturaTakip: (bugun: string, hepsi = false) => faturaTakipListesi([...state.faturalar, ...state.devredenFaturalar], state.faturaOdemeleri, bugun, hepsi),
+      faturaTakip: (bugun: string, hepsi = false) => faturaTakipListesi([...state.faturalar, ...state.devredenFaturalar], state.faturaOdemeleri, bugun, hepsi, kapaliCariler()),
       /** Tek faturanın takip bilgisi (peşin / iade faturada undefined). */
       faturaTakibi(faturaId: string, bugun: string) {
         const f = state.faturalar.find((x) => x.id === faturaId) ?? state.devredenFaturalar.find((x) => x.id === faturaId);
-        return f ? faturaTakipListesi([f, ...state.faturalar.filter((x) => faturaIadeMi(x.tur))], state.faturaOdemeleri, bugun, true).find((x) => x.fatura.id === f.id) : undefined;
+        return f ? faturaTakipListesi([f, ...state.faturalar.filter((x) => faturaIadeMi(x.tur))], state.faturaOdemeleri, bugun, true, kapaliCariler()).find((x) => x.fatura.id === f.id) : undefined;
       },
       /**
        * "Ödendi işaretle": YALNIZCA takip işaretidir; kasa, banka ya da cari hareketi oluşturmaz.
@@ -969,7 +973,7 @@ function apiOlustur(state: State, dispatch: (a: Action) => void) {
         const tip = faturaOdemeTipi(f);
         if (!tip || tip === 'pesin') throw new Error('Bu fatura vade takibinde değil (peşin ya da iade).');
         if (!Number.isInteger(g.tutar) || g.tutar <= 0) throw new Error('Ödenen tutar sıfırdan büyük olmalı.');
-        const takip = faturaTakipListesi([f, ...state.faturalar.filter((x) => faturaIadeMi(x.tur))], state.faturaOdemeleri, g.tarih, true)[0];
+        const takip = faturaTakipListesi([f, ...state.faturalar.filter((x) => faturaIadeMi(x.tur))], state.faturaOdemeleri, g.tarih, true, kapaliCariler())[0];
         if (!takip || g.tutar > takip.kalan) throw new Error(`Ödenen tutar kalan tutarı (${formatMoney(takip?.kalan ?? 0)}) aşamaz.`);
         const isaret: FaturaOdemeIsareti = {
           id: yeniId('fo'),

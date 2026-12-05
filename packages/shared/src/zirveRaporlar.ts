@@ -26,13 +26,14 @@ const bosluk = (s: string) => s.replace(/\s+/g, ' ').trim();
 
 export type ZirveRaporTuru = 'cari-ekstre' | 'cari-liste' | 'kasa' | 'banka' | 'stok' | 'cek-listesi';
 
+/** Zirve'deki rapor adları (aktarım ekranında bu adlarla istenir). */
 export const ZIRVE_RAPOR_ETIKET: Record<ZirveRaporTuru, string> = {
-  'cari-ekstre': 'Cari ekstre',
-  'cari-liste': 'Cari listesi',
-  kasa: 'Kasa defteri',
-  banka: 'Banka ekstresi',
-  stok: 'Stok ekstresi',
-  'cek-listesi': 'Çek listesi',
+  'cari-ekstre': 'Detaylı Cari Durum Raporu',
+  'cari-liste': 'Cari Hesap Listesi',
+  kasa: 'Kasa Defteri',
+  banka: 'Banka Hesap Ekstresi',
+  stok: 'Stok Ekstresi',
+  'cek-listesi': 'Carilere Göre Çek/Senet Kayıtları',
 };
 
 /** Raporun ilk satırlarından türünü bulur. */
@@ -45,7 +46,7 @@ export function zirveRaporTuru(satirlar: ZirveSatir[]): ZirveRaporTuru | null {
   if (/Kasa Defteri|Kasa Kodu\s*:/i.test(m)) return 'kasa';
   if (/Banka Hesap Ekstresi|Banka Kodu\s*:/i.test(m)) return 'banka';
   if (/Stok Ekstresi|Stok Kodu\s*:/i.test(m)) return 'stok';
-  if (/Çek ve Senet Listesi|Portföy No\s+Vade/i.test(m)) return 'cek-listesi';
+  if (/Carilere Göre Çek|Çek ve Senet Listesi|Portföy No\s+Vade/i.test(m)) return 'cek-listesi';
   if (/Cari Hesap Ekstresi|Cari Kodu\s*:/i.test(m)) return 'cari-ekstre';
   return null;
 }
@@ -89,8 +90,18 @@ interface HamGun {
   kasa: ZirveKasa;
   tarih: string;
   devreden?: number;
-  satirlar: string[];
+  satirlar: ZirveSatir[];
   toplamSayilari: number[];
+}
+
+type HamKalem = { metin: string; tutar: number; i: number };
+
+/** Satırın sol (tahsilat) ve sağ (ödeme) sütun metinleri: PDF parça konumlarından (x), sütun sınırına göre. */
+function sutunlaraAyir(s: ZirveSatir, sinir: number): [string, string] {
+  const sol: string[] = [];
+  const sag: string[] = [];
+  for (const p of s.parcalar ?? []) (p.x + p.w / 2 < sinir ? sol : sag).push(p.s.trim());
+  return [bosluk(sol.join(' ')), bosluk(sag.join(' '))];
 }
 
 /** Satırdaki tutarları ve konumlarını bulur. */
@@ -108,11 +119,51 @@ function tutarlar(s: string) {
  * son tutar sağ (ödeme) sütunudur. Tek tutarlı satırların hangi sütunda olduğu, günün toplamlarını tutturan
  * dağılımla bulunur (çoğunlukla kısa kalan sütunun bittiği yerden sonra hep aynı sütundur).
  */
-function gunuAyir(g: HamGun, uyarilar: string[]): { kalemler: ZirveKasaKalem[]; gun: ZirveKasaGun } | null {
-  const sol: { metin: string; tutar: number; i: number }[] = [];
-  const sag: { metin: string; tutar: number; i: number }[] = [];
-  const tek: { metin: string; tutar: number; i: number }[] = [];
+function gunuAyir(g: HamGun, uyarilar: string[], sinir?: number): { kalemler: ZirveKasaKalem[]; gun: ZirveKasaGun } | null {
+  // PDF'ten okunduysa sütunlar parça konumundan kesin bilinir; tutmazsa metin sırasıyla yeniden denenir.
+  if (sinir !== undefined && g.satirlar.some((s) => s.parcalar?.length)) {
+    const r = gunuAyirKonumla(g, sinir);
+    if (r) return r;
+  }
+  return gunuAyirMetinle(g, uyarilar);
+}
+
+/** Sütunları parça konumuyla ayırır: her kalemin sütunu (tahsilat/ödeme) bellidir. */
+function gunuAyirKonumla(g: HamGun, sinir: number): { kalemler: ZirveKasaKalem[]; gun: ZirveKasaGun } | null {
+  const sol: HamKalem[] = [];
+  const sag: HamKalem[] = [];
   g.satirlar.forEach((s, i) => {
+    const yanlar = s.parcalar?.length ? sutunlaraAyir(s, sinir) : null;
+    if (!yanlar) return;
+    yanlar.forEach((metin, yan) => {
+      const t = tutarlar(metin);
+      if (!t.length) return;
+      const son = t[t.length - 1]!;
+      (yan === 0 ? sol : sag).push({ metin: bosluk(metin.slice(0, son.index)), tutar: zirveKurus(son[0]), i });
+    });
+  });
+  const tah = sol.reduce((a, x) => a + x.tutar, 0);
+  const ode = sag.reduce((a, x) => a + x.tutar, 0);
+  const devreden = g.devreden ?? 0;
+  const son = devreden + tah - ode;
+  // Toplam satırı sayıları (sıraları değişebilir) bu toplamlarla tutmalı.
+  const n = [...g.toplamSayilari].sort((a, b) => a - b);
+  const beklenen = [tah, ode, son].filter((x) => x !== 0).sort((a, b) => a - b);
+  const uyar = beklenen.every((x) => n.includes(x)) && (n.length ? n.includes(son) || son === 0 : true);
+  if (!uyar) return null;
+  const kalemler = [...sol.map((x) => ({ ...x, yon: 'giris' as const })), ...sag.map((x) => ({ ...x, yon: 'cikis' as const }))];
+  return {
+    kalemler: kalemler.map((x, sira) => ({ tarih: g.tarih, yon: x.yon, metin: x.metin, tutar: x.tutar, sira })),
+    gun: { tarih: g.tarih, devreden, tahsilat: tah, odeme: ode, sonraki: son },
+  };
+}
+
+/** Sütunları yalnızca metinden ayırır (düz metin raporu): iki tutarlı satırda ilk tutar sol, son tutar sağdır. */
+function gunuAyirMetinle(g: HamGun, uyarilar: string[]): { kalemler: ZirveKasaKalem[]; gun: ZirveKasaGun } | null {
+  const sol: HamKalem[] = [];
+  const sag: HamKalem[] = [];
+  const tek: HamKalem[] = [];
+  g.satirlar.forEach(({ metin: s }, i) => {
     const t = tutarlar(s);
     if (!t.length) return;
     const ilk = t[0]!;
@@ -194,10 +245,19 @@ export function zirveKasaOku(satirlar: ZirveSatir[]): ZirveKasaSonuc {
   const gunler: HamGun[] = [];
   let gun: HamGun | null = null;
   let toplamda = false;
-  for (const { metin } of satirlar) {
-    const s = bosluk(metin);
+  // PDF'ten okunduysa sütun sınırı: sayfadaki en sol ve en sağ parçanın ortası (rapor iki eşit sütunlu).
+  let enSol = Infinity;
+  let enSag = -Infinity;
+  for (const st of satirlar)
+    for (const p of st.parcalar ?? []) {
+      enSol = Math.min(enSol, p.x);
+      enSag = Math.max(enSag, p.x + p.w);
+    }
+  const sinir = Number.isFinite(enSol) && enSag > enSol ? (enSol + enSag) / 2 : undefined;
+  for (const satir of satirlar) {
+    const s = bosluk(satir.metin);
     if (!s) continue;
-    const b = new RegExp(String.raw`^Tarih\s*:\s*(${TARIH})\s+Kasa Kodu\s*:\s*(\S+)\s+Kasa Adı\s*:\s*(.*)$`).exec(s);
+    const b = new RegExp(String.raw`Tarih\s*:\s*(${TARIH})\s+Kasa Kodu\s*:\s*(\S+)\s+Kasa Adı\s*:\s*(.*)$`).exec(s);
     if (b) {
       const tarih = zirveTarih(b[1]!);
       const kod = b[2]!;
@@ -212,12 +272,21 @@ export function zirveKasaOku(satirlar: ZirveSatir[]): ZirveKasaSonuc {
     }
     if (!gun) continue;
     if (/^(Firma\s*:|Rapor Tarihi|Kasa Defteri$|Sayfa No)/i.test(s)) continue;
-    const d = /^Tahsilat Önceki Günden Devreden\s*:\s*([\d.,]+)?/.exec(s);
-    if (d) {
-      if (gun.devreden === undefined) gun.devreden = d[1] ? zirveKurus(d[1]) : 0;
+    if (/Önceki Günden Devreden/.test(s) && !toplamda) {
+      const t = [...s.matchAll(PARA)];
+      if (gun.devreden === undefined) gun.devreden = t.length ? zirveKurus(t[0]![0]) : 0;
       continue;
     }
-    if (/^Günlük Tahsilat Toplamı/.test(s)) {
+    // Toplam bölümü: etiket satırın ortasında olabilir ve tutarı aynı satırda gelebilir (PDF'te aynı hizada).
+    const tIdx = s.indexOf('Günlük Tahsilat Toplamı');
+    if (tIdx >= 0) {
+      const once = s.slice(0, tIdx).trim();
+      if (once && tutarlar(once).length) {
+        // Etiketten önceki parçalar (sağ sütunun son kalemi bu hizada olabilir).
+        const k = satir.parcalar?.findIndex((p) => p.s.includes('Günlük')) ?? -1;
+        gun.satirlar.push({ metin: once, parcalar: k > 0 ? satir.parcalar!.slice(0, k) : undefined });
+      }
+      for (const m of s.slice(tIdx).matchAll(PARA)) gun.toplamSayilari.push(zirveKurus(m[0]));
       toplamda = true;
       continue;
     }
@@ -225,7 +294,7 @@ export function zirveKasaOku(satirlar: ZirveSatir[]): ZirveKasaSonuc {
       for (const m of s.matchAll(PARA)) gun.toplamSayilari.push(zirveKurus(m[0]));
       continue;
     }
-    gun.satirlar.push(s);
+    gun.satirlar.push({ metin: s, parcalar: satir.parcalar });
   }
 
   // Devreden yazılmamışsa önceki günün sonrakisi.
@@ -236,7 +305,7 @@ export function zirveKasaOku(satirlar: ZirveSatir[]): ZirveKasaSonuc {
     if (onceki !== undefined && onceki !== g.devreden) {
       uyarilar.push(`${g.kasa.kod} ${g.tarih}: devreden bakiye (${g.devreden / 100}) önceki günün kapanışıyla (${onceki / 100}) aynı değil.`);
     }
-    const r = gunuAyir(g, uyarilar);
+    const r = gunuAyir(g, uyarilar, sinir);
     if (!r) {
       sonBakiye.set(g.kasa, g.devreden);
       continue;
@@ -566,6 +635,13 @@ export interface ZirveCekKaydi {
   cariAdi: string;
   banka: string;
   borclu: string;
+  /** Carilere göre raporda bölümden bilinir: true = verilen (kendi) çek, false = alınan (müşteri) çeki. */
+  kendi?: boolean;
+  /** Carilere göre raporda carinin Zirve kodu. */
+  cariKodu?: string;
+  /** Giriş tarihi (bordro tarihi). */
+  girisTarihi?: string;
+  bordroNo?: string;
 }
 
 export interface ZirveCekListesiSonuc {
@@ -576,8 +652,12 @@ export interface ZirveCekListesiSonuc {
 
 const BANKA_ADI = /(ZİRAAT|HALK|VAKIF|GARANTİ|İŞ BANK|İŞBANK|AKBANK|QNB|FİNANS|KUVEYT|YAPI KREDİ|DENİZ|TEB|ING|ŞEKER|ALBARAKA|TÜRKİYE FİNANS|EMLAK|ODEA|FİBA|ANADOLU)/;
 
-/** "Çek ve Senet Listesi" raporunu okur. Aynı çek birden çok durum satırıyla gelebilir; hepsi döner. */
+/**
+ * Çek raporunu okur: "Carilere Göre Çek/Senet Kayıtları" (önerilen; alınan ve verilen çekler cari koduyla)
+ * ya da eski "Çek ve Senet Listesi". Aynı çek birden çok durum satırıyla gelebilir; hepsi döner.
+ */
 export function zirveCekListesiOku(satirlar: ZirveSatir[]): ZirveCekListesiSonuc {
+  if (satirlar.slice(0, 20).some((s) => /Carilere Göre Çek/i.test(s.metin))) return zirveCarilereGoreCekOku(satirlar);
   const cekler: ZirveCekKaydi[] = [];
   const uyarilar: string[] = [];
   let toplam: number | undefined;
@@ -632,4 +712,112 @@ export function zirveCekListesiOku(satirlar: ZirveSatir[]): ZirveCekListesiSonuc
   }
   if (!cekler.length) uyarilar.push('Çek listesinde çek satırı bulunamadı.');
   return { cekler, toplam, uyarilar };
+}
+
+const CEK_DURUMLARI = ['Tahsil Edildi', 'İade Edilen', 'İade Alınan', 'Ciro Edildi', 'Portföyde', 'Ödendi', 'Çekimiz', 'Karşılıksız', 'Bankada', 'Teminatta', 'Protestolu'];
+
+/**
+ * "Carilere Göre Çek/Senet Kayıtları": "Alınan Çek/Senetler" ve "Verilen Çek/Senetler" bölümleri, her birinde
+ * "KOD - CARİ ADI" başlığı altında çek satırları. Giriş tarihi / bordro no çek satırının üstünde ve altında
+ * ayrı satırlardadır; durum ("Tahsil / Edildi") da bu satırlara bölünebilir.
+ */
+function zirveCarilereGoreCekOku(satirlar: ZirveSatir[]): ZirveCekListesiSonuc {
+  const cekler: ZirveCekKaydi[] = [];
+  const uyarilar: string[] = [];
+  let toplam = 0;
+  let kendi: boolean | null = null;
+  let cari: { kod: string; ad: string } | null = null;
+  let ust: string | null = null;
+  let son: ZirveCekKaydi | null = null;
+  let sonDurumEksik = '';
+  const SATIR = new RegExp(String.raw`^(\d+) - (${TARIH}) (\S+) (\d+)\s*(.*?)\s*TL ([\d.]+,\d{2})\s*--\s*(.*)$`);
+  const UST = new RegExp(String.raw`^(${TARIH}) \/\s*(.*)$`);
+  const temizBanka = (b: string) => b.replace(/(^|\s)-(\s+-)*(?=\s|$)/g, ' ').replace(/\s+/g, ' ').trim();
+  for (const satir of satirlar) {
+    const s = bosluk(satir.metin);
+    if (!s) continue;
+    if (/^Alınan Çek\/Senetler$/i.test(s)) {
+      kendi = false;
+      cari = null;
+      continue;
+    }
+    if (/^Verilen Çek\/Senetler$/i.test(s)) {
+      kendi = true;
+      cari = null;
+      continue;
+    }
+    if (/^--|^Vade Tür|^\d+\/\d+$|^\d{2}\.\d{2}\.\d{4} - \d{2}:\d{2}/.test(s)) continue;
+    const t = /^Toplamlar\s*:\s*([\d.]+,\d{2})/.exec(s);
+    if (t) {
+      toplam += zirveKurus(t[1]!);
+      continue;
+    }
+    const m = SATIR.exec(s);
+    if (m) {
+      if (kendi === null || !cari) {
+        uyarilar.push(`Çek raporu: "${s}" satırının bölümü ya da carisi bulunamadı.`);
+        continue;
+      }
+      const u = ust ? UST.exec(ust) : null;
+      let ustKalan = u?.[2] ?? '';
+      let durum = m[7]!.trim();
+      sonDurumEksik = '';
+      if (!durum) {
+        // Durumun ilk kelimesi üst satırın sonunda, kalanı alt satırda.
+        const k = /(\S+)$/.exec(ustKalan);
+        if (k && CEK_DURUMLARI.some((d) => d.startsWith(k[1]! + ' '))) {
+          sonDurumEksik = k[1]!;
+          ustKalan = ustKalan.slice(0, k.index);
+        }
+      }
+      son = {
+        portfoyNo: m[4]!,
+        vadeTarihi: zirveTarih(m[2]!),
+        tur: m[3]!,
+        cekNo: '',
+        durum: durum || sonDurumEksik,
+        tutar: zirveKurus(m[6]!),
+        cariAdi: cari.ad,
+        banka: temizBanka(`${ustKalan} ${m[5] ?? ''}`),
+        borclu: '',
+        kendi,
+        cariKodu: cari.kod,
+        ...(u ? { girisTarihi: zirveTarih(u[1]!) } : {}),
+      };
+      cekler.push(son);
+      ust = null;
+      continue;
+    }
+    if (UST.test(s)) {
+      ust = s;
+      continue;
+    }
+    const alt = /^(\d{6,})(?:\s+(.*))?$/.exec(s);
+    if (alt && son && !son.bordroNo) {
+      son.bordroNo = alt[1]!;
+      let kalan = (alt[2] ?? '').trim();
+      if (sonDurumEksik) {
+        const k = /(\S+)$/.exec(kalan);
+        const aday = k ? `${sonDurumEksik} ${k[1]}` : '';
+        if (k && CEK_DURUMLARI.includes(aday)) {
+          son.durum = aday;
+          kalan = kalan.slice(0, k.index).trim();
+        }
+        sonDurumEksik = '';
+      }
+      if (kalan) son.banka = temizBanka(`${son.banka} ${kalan}`);
+      continue;
+    }
+    const c = /^(\S+) - (.+)$/.exec(s);
+    if (c && kendi !== null) {
+      cari = { kod: c[1]!, ad: c[2]!.trim() };
+      son = null;
+      continue;
+    }
+  }
+  if (!cekler.length) uyarilar.push('Çek raporunda çek satırı bulunamadı.');
+  const okunan = cekler.reduce((a, c) => a + c.tutar, 0);
+  if (toplam && okunan !== toplam) uyarilar.push(`Çek raporu: okunan çeklerin toplamı (${okunan / 100}) rapordaki cari toplamlarıyla (${toplam / 100}) tutmuyor.`);
+  for (const c of cekler) if (!CEK_DURUMLARI.includes(c.durum)) uyarilar.push(`Çek raporu: portföy ${c.portfoyNo} çekinin durumu tanınmadı ("${c.durum}").`);
+  return { cekler, toplam: toplam || undefined, uyarilar };
 }

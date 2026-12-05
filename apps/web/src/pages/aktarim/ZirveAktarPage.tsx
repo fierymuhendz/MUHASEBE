@@ -20,28 +20,90 @@ import { zirvePaketiHazirla, zirvePaketiUygula, type ZirveGirdi, type ZirveHesap
 import { BULUT_MODU } from '@/lib/supabase';
 import { pdfSatirlari } from '@/lib/pdfMetin';
 
-interface OkunanDosya {
-  ad: string;
-  tur: ZirveRaporTuru;
-  ozet: string;
-}
+/** İstenen altı rapor, Zirve'deki adları ve aktarımdaki katkılarıyla (sıra ekrandaki sıradır). */
+const RAPORLAR: { tur: ZirveRaporTuru; icerik: string }[] = [
+  { tur: 'cari-ekstre', icerik: 'Devir bakiyeleri, faturalar (stok satırlarıyla), tahsilat/ödeme fişleri, havaleler, dekontlar ve çekler.' },
+  { tur: 'cari-liste', icerik: 'Cari kart bilgileri ve ekstrede olmayan (hesabı kapanmış) carilerin adları.' },
+  { tur: 'kasa', icerik: 'Kasa hareketleri, perakende satış tahsilatları ve kasa ↔ banka transferleri.' },
+  { tur: 'banka', icerik: 'Banka hesapları, havaleler, virmanlar, masraflar ve çek ödemeleri.' },
+  { tur: 'stok', icerik: 'Stok kartları, fatura stok hareketleri ve perakende satış satırları.' },
+  { tur: 'cek-listesi', icerik: 'Alınan ve verilen çeklerin portföy no, giriş tarihi, cari ve son durumu. Tüm vadeleri kapsayacak tarih aralığıyla alın.' },
+];
 
-const BOS_GIRDI: ZirveGirdi = { ekstre: null, liste: [] };
+interface OkunanRapor {
+  dosya: string;
+  ozet: string;
+  veri: ZirveGirdi[keyof ZirveGirdi];
+}
+type Okunanlar = Partial<Record<ZirveRaporTuru, OkunanRapor>>;
+
 const bakiyeYaz = (k: number) => (k === 0 ? '0,00' : `${formatMoney(Math.abs(k))} ${k > 0 ? '(B)' : '(A)'}`);
 const sayi = (n: number) => n.toLocaleString('tr-TR');
 const miktarYaz = (n: number) => n.toLocaleString('tr-TR', { maximumFractionDigits: 3 });
-const RAPOR_SIRASI: ZirveRaporTuru[] = ['cari-ekstre', 'cari-liste', 'kasa', 'banka', 'stok', 'cek-listesi'];
 
-/** Düz metin (PDF'ten kopyalanmış .txt) satırları. */
-async function metinSatirlari(dosya: File): Promise<ZirveSatir[]> {
+/** Dosyayı satırlara çevirir: PDF pdf.js ile, .txt (PDF'ten çıkarılmış metin) satır satır. */
+async function satirlariOku(dosya: File, ilerleme: (s: number, t: number) => void): Promise<ZirveSatir[]> {
+  if (/\.pdf$/i.test(dosya.name)) return pdfSatirlari(dosya, ilerleme);
   return (await dosya.text()).split(/\r?\n/).map((metin) => ({ metin }));
+}
+
+/** Raporu türüne göre okur; boş çıkarsa hata verir. */
+function raporuOku(tur: ZirveRaporTuru, satirlar: ZirveSatir[]): Omit<OkunanRapor, 'dosya'> {
+  switch (tur) {
+    case 'cari-ekstre': {
+      const e = zirveEkstreOku(satirlar);
+      if (!e.cariler.length) throw new Error('ekstrede cari bulunamadı');
+      return { veri: e, ozet: `${sayi(e.cariler.length)} cari, ${sayi(e.cariler.reduce((a, c) => a + c.hareketler.length, 0))} hareket` };
+    }
+    case 'cari-liste': {
+      const l = zirveCariListesiOku(satirlar);
+      if (!l.length) throw new Error('cari listesi okunamadı (bu rapor için PDF dosyasını yükleyin)');
+      return { veri: l, ozet: `${sayi(l.length)} cari kartı` };
+    }
+    case 'kasa': {
+      const k = zirveKasaOku(satirlar);
+      if (!k.kasalar.length) throw new Error('kasa defterinde gün bulunamadı');
+      return { veri: k, ozet: k.kasalar.map((x) => `${x.ad}: ${sayi(x.gunler.length)} gün, ${sayi(x.kalemler.length)} kalem`).join(' · ') };
+    }
+    case 'banka': {
+      const b = zirveBankaOku(satirlar);
+      if (!b.hesaplar.length) throw new Error('banka ekstresinde hesap bulunamadı');
+      return { veri: b, ozet: `${b.hesaplar.length} hesap, ${sayi(b.hesaplar.reduce((a, h) => a + h.hareketler.length, 0))} hareket` };
+    }
+    case 'stok': {
+      const s = zirveStokOku(satirlar);
+      if (!s.kartlar.length) throw new Error('stok ekstresinde kart bulunamadı');
+      return { veri: s, ozet: `${s.kartlar.length} stok kartı, ${sayi(s.kartlar.reduce((a, k) => a + k.hareketler.length, 0))} hareket` };
+    }
+    case 'cek-listesi': {
+      const c = zirveCekListesiOku(satirlar);
+      if (!c.cekler.length) throw new Error('çek raporunda çek bulunamadı');
+      const alinan = c.cekler.filter((x) => x.kendi === false).length;
+      return {
+        veri: c,
+        ozet: alinan ? `${alinan} alınan, ${c.cekler.length - alinan} verilen çek` : `${c.cekler.length} çek satırı`,
+      };
+    }
+  }
+}
+
+/** Altı rapor da okunduysa aktarım girdisi, değilse null. */
+function girdiOlustur(o: Okunanlar): ZirveGirdi | null {
+  const v = <T,>(t: ZirveRaporTuru) => o[t]?.veri as T | undefined;
+  const ekstre = v<ZirveGirdi['ekstre']>('cari-ekstre');
+  const liste = v<ZirveGirdi['liste']>('cari-liste');
+  const kasa = v<ZirveGirdi['kasa']>('kasa');
+  const banka = v<ZirveGirdi['banka']>('banka');
+  const stok = v<ZirveGirdi['stok']>('stok');
+  const cekListesi = v<ZirveGirdi['cekListesi']>('cek-listesi');
+  if (!ekstre || !liste || !kasa || !banka || !stok || !cekListesi) return null;
+  return { ekstre, liste, kasa, banka, stok, cekListesi };
 }
 
 export function ZirveAktarPage() {
   const { state, dispatch } = useHamDepo();
   const { yil } = useCalismaYili();
-  const [dosyalar, setDosyalar] = useState<OkunanDosya[]>([]);
-  const [girdi, setGirdi] = useState<ZirveGirdi>(BOS_GIRDI);
+  const [okunanlar, setOkunanlar] = useState<Okunanlar>({});
   const [okunuyor, setOkunuyor] = useState<string | null>(null);
   const [hata, setHata] = useState<string | null>(null);
   const [sonuc, setSonuc] = useState<string | null>(null);
@@ -49,87 +111,32 @@ export function ZirveAktarPage() {
   const [kapaliSifirla, setKapaliSifirla] = useState(true);
   const calismaYili = yil ?? new Date().getFullYear();
 
-  const yuklendi = !!(girdi.ekstre || girdi.liste.length || girdi.kasa || girdi.banka || girdi.stok || girdi.cekListesi);
+  const eksikler = RAPORLAR.filter((r) => !okunanlar[r.tur]);
+  const girdi = useMemo(() => girdiOlustur(okunanlar), [okunanlar]);
   const onizleme = useMemo(
-    () => (yuklendi ? zirvePaketiHazirla(state, girdi, calismaYili, { kapaliSifirla }) : null),
-    [state, girdi, calismaYili, yuklendi, kapaliSifirla],
+    () => (girdi ? zirvePaketiHazirla(state, girdi, calismaYili, { kapaliSifirla }) : null),
+    [state, girdi, calismaYili, kapaliSifirla],
   );
   const hatali = onizleme?.kontroller.filter((k) => !k.tamam) ?? [];
-  const eksikRaporlar = RAPOR_SIRASI.filter((t) => !dosyalar.some((d) => d.tur === t));
 
-  function temizle() {
-    setGirdi(BOS_GIRDI);
-    setDosyalar([]);
-  }
-
-  async function dosyaSec(files: FileList | null) {
+  /** Dosyaları okur. `beklenen` verilirse (rapor satırındaki düğme) dosya o rapor olmalıdır. */
+  async function dosyaSec(files: FileList | null, beklenen?: ZirveRaporTuru) {
     if (!files?.length) return;
     setHata(null);
     setSonuc(null);
     for (const f of Array.from(files)) {
-      const pdf = /\.pdf$/i.test(f.name);
-      if (!pdf && !/\.txt$/i.test(f.name)) {
-        setHata(
-          /\.xlsx?$/i.test(f.name)
-            ? `${f.name}: Excel dosyası kullanılamıyor. Zirve'nin Excel çıktısı 16.384 satırda kesiliyor (raporun yarısından fazlası eksik kalıyor). Raporu Zirve'den PDF olarak kaydedip yükleyin.`
-            : `${f.name}: yalnızca Zirve'den alınmış PDF raporları (ya da PDF'ten çıkarılmış .txt metni) yüklenebilir.`,
-        );
+      if (!/\.(pdf|txt)$/i.test(f.name)) {
+        setHata(`${f.name}: yalnızca Zirve'den PDF olarak kaydedilmiş raporlar (ya da PDF'ten çıkarılmış .txt metni) yüklenebilir. Excel çıktısı uzun raporlarda kesildiği için kullanılmaz.`);
         continue;
       }
       try {
         setOkunuyor(`${f.name} okunuyor…`);
-        const satirlar = pdf ? await pdfSatirlari(f, (s, t) => setOkunuyor(`${f.name} okunuyor… sayfa ${s} / ${t}`)) : await metinSatirlari(f);
+        const satirlar = await satirlariOku(f, (s, t) => setOkunuyor(`${f.name} okunuyor… sayfa ${s} / ${t}`));
         const tur = zirveRaporTuru(satirlar);
-        let ozet = '';
-        let ek: Partial<ZirveGirdi> = {};
-        switch (tur) {
-          case 'cari-liste': {
-            const l = zirveCariListesiOku(satirlar);
-            if (!l.length) throw new Error(pdf ? 'cari listesi okunamadı' : 'cari listesi okunamadı (bu rapor için PDF dosyasını yükleyin)');
-            ek = { liste: l };
-            ozet = `${sayi(l.length)} cari kartı`;
-            break;
-          }
-          case 'cari-ekstre': {
-            const e = zirveEkstreOku(satirlar);
-            if (!e.cariler.length) throw new Error('ekstrede cari bulunamadı');
-            ek = { ekstre: e };
-            ozet = `${sayi(e.cariler.length)} cari, ${sayi(e.cariler.reduce((a, c) => a + c.hareketler.length, 0))} hareket`;
-            break;
-          }
-          case 'kasa': {
-            const k = zirveKasaOku(satirlar);
-            if (!k.kasalar.length) throw new Error('kasa defterinde gün bulunamadı');
-            ek = { kasa: k };
-            ozet = k.kasalar.map((x) => `${x.ad}: ${sayi(x.gunler.length)} gün, ${sayi(x.kalemler.length)} kalem`).join(' · ');
-            break;
-          }
-          case 'banka': {
-            const b = zirveBankaOku(satirlar);
-            if (!b.hesaplar.length) throw new Error('banka ekstresinde hesap bulunamadı');
-            ek = { banka: b };
-            ozet = `${b.hesaplar.length} hesap, ${sayi(b.hesaplar.reduce((a, h) => a + h.hareketler.length, 0))} hareket`;
-            break;
-          }
-          case 'stok': {
-            const s = zirveStokOku(satirlar);
-            if (!s.kartlar.length) throw new Error('stok ekstresinde kart bulunamadı');
-            ek = { stok: s };
-            ozet = `${s.kartlar.length} stok kartı, ${sayi(s.kartlar.reduce((a, k) => a + k.hareketler.length, 0))} hareket`;
-            break;
-          }
-          case 'cek-listesi': {
-            const c = zirveCekListesiOku(satirlar);
-            if (!c.cekler.length) throw new Error('çek listesinde çek bulunamadı');
-            ek = { cekListesi: c };
-            ozet = `${c.cekler.length} çek satırı`;
-            break;
-          }
-          default:
-            throw new Error('tanınan bir Zirve raporu değil (cari ekstresi, cari listesi, kasa defteri, banka ekstresi, stok ekstresi ya da çek listesi bekleniyor)');
-        }
-        setGirdi((g) => ({ ...g, ...ek }));
-        setDosyalar((d) => [...d.filter((x) => x.tur !== tur), { ad: f.name, tur, ozet }].sort((a, b) => RAPOR_SIRASI.indexOf(a.tur) - RAPOR_SIRASI.indexOf(b.tur)));
+        if (!tur) throw new Error(`istenen altı Zirve raporundan biri değil (${RAPORLAR.map((r) => ZIRVE_RAPOR_ETIKET[r.tur]).join(', ')})`);
+        if (beklenen && tur !== beklenen) throw new Error(`bu dosya "${ZIRVE_RAPOR_ETIKET[beklenen]}" değil, "${ZIRVE_RAPOR_ETIKET[tur]}"; ilgili satıra yüklendi`);
+        const okunan = { dosya: f.name, ...raporuOku(tur, satirlar) };
+        setOkunanlar((o) => ({ ...o, [tur]: okunan }));
       } catch (err) {
         setHata(`${f.name}: ${err instanceof Error ? err.message : 'okunamadı'}`);
       } finally {
@@ -138,10 +145,13 @@ export function ZirveAktarPage() {
     }
   }
 
+  function kaldir(tur: ZirveRaporTuru) {
+    setOkunanlar(({ [tur]: _, ...kalan }) => kalan);
+  }
+
   function aktar() {
-    if (!onizleme) return;
-    if (eksikRaporlar.length) {
-      setHata(`Aktarım için altı raporun hepsi yüklenmeli. Eksik: ${eksikRaporlar.map((t) => ZIRVE_RAPOR_ETIKET[t]).join(', ')}.`);
+    if (!onizleme || eksikler.length) {
+      setHata(`Aktarım için altı raporun hepsi yüklenmeli. Eksik: ${eksikler.map((r) => ZIRVE_RAPOR_ETIKET[r.tur]).join(', ')}.`);
       return;
     }
     try {
@@ -150,17 +160,12 @@ export function ZirveAktarPage() {
         throw new Error('Bu kadar büyük bir veri yalnızca bulut veritabanında saklanabilir; tarayıcı deposuna sığmaz. Aktarımı bulut bağlantılı sitede yapın.');
       }
       dispatch({ type: 'zirve-aktar', paket: onizleme.paket });
-      const parcalar = [
-        `${sayi(onizleme.paket.cariler.length)} cari kartı`,
-        `${sayi(onizleme.hareketSayisi)} cari hareketi`,
-        `${sayi(onizleme.faturaSayisi)} fatura`,
-        onizleme.kasaHareketi ? `${sayi(onizleme.kasaHareketi)} kasa hareketi` : '',
-        onizleme.bankaHareketi ? `${sayi(onizleme.bankaHareketi)} banka hareketi` : '',
-        onizleme.stokHareketi ? `${sayi(onizleme.stokHareketi)} stok hareketi` : '',
-        onizleme.cekSayisi ? `${sayi(onizleme.cekSayisi)} çek` : '',
-      ].filter(Boolean);
-      setSonuc(`${parcalar.join(', ')} ${calismaYili} yılına aktarıldı.`);
-      temizle();
+      setSonuc(
+        `${sayi(onizleme.paket.cariler.length)} cari kartı, ${sayi(onizleme.hareketSayisi)} cari hareketi, ${sayi(onizleme.faturaSayisi)} fatura, ` +
+          `${sayi(onizleme.kasaHareketi)} kasa hareketi, ${sayi(onizleme.bankaHareketi)} banka hareketi, ${sayi(onizleme.stokHareketi)} stok hareketi ve ` +
+          `${sayi(onizleme.cekSayisi)} çek ${calismaYili} yılına aktarıldı.`,
+      );
+      setOkunanlar({});
     } catch (err) {
       setHata(err instanceof Error ? err.message : 'Aktarım yapılamadı.');
     }
@@ -172,35 +177,68 @@ export function ZirveAktarPage() {
     <div className="mx-auto max-w-5xl">
       <PageHeader
         title="Zirve'den içe aktar"
-        description={`Zirve Finansman raporlarını (PDF) yükleyin; cariler, faturalar, kasa, banka, stok ve çekler ${calismaYili} çalışma yılına aktarılır.`}
+        description={`Zirve'den alınan altı raporu (PDF) yükleyin; cariler, faturalar, kasa, banka, stok ve çekler ${calismaYili} çalışma yılına aktarılır.`}
       />
 
       <div className="mb-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
-        <h2 className="text-sm font-semibold text-slate-900">1. Raporları seçin</h2>
-        <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-slate-600">
-          <li>
-            <b>Detaylı Cari Durum Raporu</b> (cari hesap ekstresi, stok satırlarıyla): devir bakiyeleri, faturalar, tahsilat/ödeme fişleri, havaleler,
-            dekontlar ve çekler.
-          </li>
-          <li>
-            <b>Cari Hesap Listesi</b>: kart bilgileri ve ekstrede olmayan (hesabı kapanmış) carilerin adları.
-          </li>
-          <li>
-            <b>Kasa Defteri</b>, <b>Banka Hesap Ekstresi</b>, <b>Stok Ekstresi</b>, <b>Çek ve Senet Listesi</b>: kasa ve banka hareketleri, stok
-            miktarları, perakende satışlar ve çek durumları.
-          </li>
-        </ul>
-        <p className="mt-2 text-xs text-slate-500">
-          Raporları Zirve'de PDF olarak kaydedin (Excel çıktısı uzun raporlarda kesiliyor); aktarım için <b>altı raporun hepsi</b> yüklenmelidir, çünkü aynı işlem
-          (örn. carideki tahsilat fişi ile kasadaki kalem) tek işlem olarak birbirine bağlanır. Aynı raporu tekrar yüklemek güvenlidir: daha önce
-          aktarılan Zirve kayıtları yenileriyle değişir, çift kayıt oluşmaz; elle girdiğiniz kayıtlar korunur.
+        <h2 className="text-sm font-semibold text-slate-900">1. Altı raporu yükleyin</h2>
+        <p className="mt-1 text-xs text-slate-500">
+          Raporları Zirve'de PDF olarak kaydedin. Altı raporun hepsi yüklenmeden aktarım yapılmaz, çünkü aynı işlem (örn. carideki tahsilat fişi ile
+          kasadaki kalem) tek işlem olarak birbirine bağlanır. Aynı raporları tekrar aktarmak güvenlidir: önceki Zirve kayıtları yenileriyle değişir,
+          elle girdiğiniz kayıtlar korunur.
         </p>
-        <label className="mt-3 flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-200 px-4 py-6 text-center hover:border-brand-400 hover:bg-brand-50/40">
-          <span className="text-sm font-medium text-brand-700">PDF dosyalarını seçin</span>
-          <span className="mt-1 text-xs text-slate-500">Birden fazla dosya seçebilirsiniz</span>
+        <ol className="mt-3 space-y-2">
+          {RAPORLAR.map((r, i) => {
+            const o = okunanlar[r.tur];
+            return (
+              <li key={r.tur} className={`rounded-xl border px-3 py-2.5 ${o ? 'border-emerald-200 bg-emerald-50/60' : 'border-slate-200'}`}>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span
+                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${o ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-600'}`}
+                  >
+                    {o ? '✓' : i + 1}
+                  </span>
+                  <span className="font-medium text-slate-900">{ZIRVE_RAPOR_ETIKET[r.tur]}</span>
+                  <span className="ml-auto flex items-center gap-2">
+                    {o && (
+                      <button type="button" className="text-xs text-slate-500 hover:text-rose-600" disabled={!!okunuyor} onClick={() => kaldir(r.tur)}>
+                        Kaldır
+                      </button>
+                    )}
+                    <label className={`cursor-pointer rounded-lg border px-2.5 py-1 text-xs font-medium ${o ? 'border-slate-200 text-slate-600' : 'border-brand-200 bg-brand-50 text-brand-700'}`}>
+                      {o ? 'Değiştir' : 'Dosya seç'}
+                      <input
+                        type="file"
+                        accept="application/pdf,.pdf,.txt,text/plain"
+                        className="sr-only"
+                        disabled={!!okunuyor}
+                        onChange={(e) => {
+                          void dosyaSec(e.target.files, r.tur);
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
+                  </span>
+                </div>
+                <p className="mt-1 pl-8 text-xs text-slate-500">
+                  {o ? (
+                    <>
+                      <span className="font-medium text-slate-700">{o.dosya}</span> · {o.ozet}
+                    </>
+                  ) : (
+                    r.icerik
+                  )}
+                </p>
+              </li>
+            );
+          })}
+        </ol>
+        <label className="mt-3 flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-200 px-4 py-4 text-center hover:border-brand-400 hover:bg-brand-50/40">
+          <span className="text-sm font-medium text-brand-700">Ya da altı dosyayı birlikte seçin</span>
+          <span className="mt-1 text-xs text-slate-500">Hangi dosyanın hangi rapor olduğu kendiliğinden tanınır</span>
           <input
             type="file"
-            accept="application/pdf,.pdf,.txt,text/plain,.xls,.xlsx"
+            accept="application/pdf,.pdf,.txt,text/plain"
             multiple
             className="sr-only"
             disabled={!!okunuyor}
@@ -212,29 +250,10 @@ export function ZirveAktarPage() {
         </label>
         {okunuyor && <p className="mt-3 text-sm text-slate-600">{okunuyor}</p>}
         {hata && <p className="mt-3 rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700">{hata}</p>}
-        <ul className="mt-3 space-y-1 text-sm">
-          {RAPOR_SIRASI.map((t) => {
-            const d = dosyalar.find((x) => x.tur === t);
-            return (
-              <li key={t} className={`flex flex-wrap items-center gap-2 rounded-xl px-3 py-2 ${d ? 'bg-emerald-50' : 'bg-slate-50'}`}>
-                <span className={`font-semibold ${d ? 'text-emerald-600' : 'text-slate-400'}`}>{d ? '✓' : '○'}</span>
-                <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${d ? 'bg-brand-100 text-brand-700' : 'bg-slate-200 text-slate-600'}`}>
-                  {ZIRVE_RAPOR_ETIKET[t]}
-                </span>
-                {d ? (
-                  <>
-                    <span className="font-medium text-slate-800">{d.ad}</span>
-                    <span className="text-slate-500">{d.ozet}</span>
-                  </>
-                ) : (
-                  <span className="text-slate-500">Yüklenmedi</span>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-        <p className={`mt-2 text-xs font-medium ${eksikRaporlar.length ? 'text-amber-700' : 'text-emerald-700'}`}>
-          {eksikRaporlar.length ? `${6 - eksikRaporlar.length} / 6 rapor yüklendi. Aktarım için eksik raporları da yükleyin.` : '6 / 6 rapor yüklendi.'}
+        <p className={`mt-3 rounded-xl px-3 py-2 text-sm font-medium ${eksikler.length ? 'bg-amber-50 text-amber-800' : 'bg-emerald-50 text-emerald-800'}`}>
+          {eksikler.length
+            ? `${6 - eksikler.length} / 6 rapor yüklendi. Eksik: ${eksikler.map((r) => ZIRVE_RAPOR_ETIKET[r.tur]).join(', ')}. Önizleme ve aktarım altı rapor yüklenince açılır.`
+            : '6 / 6 rapor yüklendi. Önizlemeyi kontrol edip aktarın.'}
         </p>
       </div>
 
@@ -276,17 +295,15 @@ export function ZirveAktarPage() {
             ))}
           </div>
 
-          {(onizleme.kasaHareketi > 0 || onizleme.bankaHareketi > 0 || onizleme.stokHareketi > 0) && (
-            <div className="mt-4 rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-600">
-              <p className="font-medium text-slate-700">Raporlar arası eşleşme (tek işlem olarak bağlananlar)</p>
-              <p className="mt-1">
-                Kasa ↔ cari fişi: {sayi(onizleme.eslesme.kasaCari)} · Banka ↔ cari havalesi: {sayi(onizleme.eslesme.bankaCari)} · Kasa ↔ banka transferi:{' '}
-                {sayi(onizleme.eslesme.transfer)} · Banka virmanı: {sayi(onizleme.eslesme.virman)} · Perakende satış (kasa + stok):{' '}
-                {sayi(onizleme.eslesme.perakende)} · Çek tahsil/ödeme: {sayi(onizleme.eslesme.cek)} · Stok ↔ fatura satırı:{' '}
-                {sayi(onizleme.eslesme.stokFatura)} · Diğer giriş/çıkış: {sayi(onizleme.eslesme.diger)}
-              </p>
-            </div>
-          )}
+          <div className="mt-4 rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-600">
+            <p className="font-medium text-slate-700">Raporlar arası eşleşme (tek işlem olarak bağlananlar)</p>
+            <p className="mt-1">
+              Kasa ↔ cari fişi: {sayi(onizleme.eslesme.kasaCari)} · Banka ↔ cari havalesi: {sayi(onizleme.eslesme.bankaCari)} · Kasa ↔ banka transferi:{' '}
+              {sayi(onizleme.eslesme.transfer)} · Banka virmanı: {sayi(onizleme.eslesme.virman)} · Perakende satış (kasa + stok):{' '}
+              {sayi(onizleme.eslesme.perakende)} · Çek tahsil/ödeme: {sayi(onizleme.eslesme.cek)} · Stok ↔ fatura satırı:{' '}
+              {sayi(onizleme.eslesme.stokFatura)} · Diğer giriş/çıkış: {sayi(onizleme.eslesme.diger)}
+            </p>
+          </div>
 
           {(['kasa', 'banka', 'stok'] as const).map((tur) => {
             const l = hesapKontrol(tur);
@@ -390,12 +407,10 @@ export function ZirveAktarPage() {
                 {formatMoney(onizleme.kapaliCariler.reduce((a, c) => a + Math.max(c.bakiye, 0), 0))}, alacak{' '}
                 {formatMoney(onizleme.kapaliCariler.reduce((a, c) => a + Math.max(-c.bakiye, 0), 0))}).
               </p>
-              {girdi.ekstre && (
-                <label className="mt-2 flex items-start gap-2 text-xs text-slate-700">
-                  <input type="checkbox" className="mt-0.5" checked={kapaliSifirla} onChange={(e) => setKapaliSifirla(e.target.checked)} />
-                  <span>Bu farkları "Zirve kapanış farkı" dekontuyla kapat (cari bakiyeleri Zirve'deki gibi sıfır olur)</span>
-                </label>
-              )}
+              <label className="mt-2 flex items-start gap-2 text-xs text-slate-700">
+                <input type="checkbox" className="mt-0.5" checked={kapaliSifirla} onChange={(e) => setKapaliSifirla(e.target.checked)} />
+                <span>Bu farkları "Zirve kapanış farkı" dekontuyla kapat (cari bakiyeleri Zirve'deki gibi sıfır olur)</span>
+              </label>
               <details className="mt-2 text-xs">
                 <summary className="cursor-pointer text-brand-700">Carileri göster</summary>
                 <div className="mt-2 max-h-60 overflow-auto">
@@ -440,16 +455,11 @@ export function ZirveAktarPage() {
             )}
           </div>
 
-          {eksikRaporlar.length > 0 && (
-            <p className="mt-4 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800">
-              Önizleme yalnızca bilgi içindir. Aktarım için eksik raporlar: {eksikRaporlar.map((t) => ZIRVE_RAPOR_ETIKET[t]).join(', ')}.
-            </p>
-          )}
           <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:justify-end">
-            <Button variant="secondary" disabled={!!okunuyor} onClick={temizle}>
+            <Button variant="secondary" disabled={!!okunuyor} onClick={() => setOkunanlar({})}>
               Vazgeç
             </Button>
-            <Button onClick={aktar} disabled={!!okunuyor || eksikRaporlar.length > 0}>
+            <Button onClick={aktar} disabled={!!okunuyor || eksikler.length > 0}>
               {calismaYili} yılına aktar
             </Button>
           </div>

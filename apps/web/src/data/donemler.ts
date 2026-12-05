@@ -12,7 +12,7 @@
  * Devir tekrar yapılabilir: aynı kaynaktan önceki devir fişleri silinip güncel bakiyelerle yeniden yazılır;
  * yeni yılda girilen diğer kayıtlar etkilenmez.
  */
-import { faturaTakipListesi, stokYuruyen, type BankaHareket, type CariHareket, type Cek, type Fatura, type FaturaOdemeIsareti, type KasaHareket, type StokHareket } from '@muhasebe/shared';
+import { bakiyesiSifirCariler, faturaTakipListesi, stokYuruyen, type BankaHareket, type CariHareket, type Cek, type Fatura, type FaturaOdemeIsareti, type KasaHareket, type StokHareket } from '@muhasebe/shared';
 import type { State } from './cariStore';
 
 export const DEVIR_KALEMLERI = ['kasa', 'banka', 'cari', 'stok', 'cek', 'fatura'] as const;
@@ -63,7 +63,7 @@ export function devirHesapla(k: State, yil: number) {
     .map((x) => ({ kart: x, ozet: stokYuruyen(k.stokHareketleri.filter((h) => h.stokId === x.id)).ozet }))
     .filter((x) => x.ozet.kalan > 0);
   const cek = k.cekler.filter((c) => c.durum === 'portfoy' || c.durum === 'verildi');
-  const fatura = faturaTakipListesi([...k.faturalar, ...k.devredenFaturalar], k.faturaOdemeleri, `${yil}-12-31`).filter((t) => t.kalan > 0);
+  const fatura = faturaTakipListesi([...k.faturalar, ...k.devredenFaturalar], k.faturaOdemeleri, `${yil}-12-31`, false, bakiyesiSifirCariler(k.hareketler)).filter((t) => t.kalan > 0);
   return { kasa, banka, cari, stok, cek, fatura };
 }
 export type DevirHesabi = ReturnType<typeof devirHesapla>;

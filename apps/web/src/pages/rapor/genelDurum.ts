@@ -37,6 +37,26 @@ const kodSirasi = (a: { kod: string }, b: { kod: string }) => a.kod.localeCompar
 const AYLAR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
 const ayAdi = (ym: string) => `${AYLAR[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
 
+/**
+ * Rapor tarihindeki çekler, Zirve'nin Genel Durum raporuyla aynı kuralla: güncel durumuna göre
+ * (portföyde / verildi / ciro) ve rapor tarihinden sonra alınmış ya da verilmiş çekler hariç.
+ * Giriş tarihi bağlı işlemden (`girisIslemId` alınan çekte, `cikisIslemId` kendi çekimizde) ya da
+ * aktarılmış çekteki `girisTarihi`nden bulunur; bilinmiyorsa çek baştan beri var sayılır.
+ */
+export function cekDurumlari(v: Pick<CariStore, 'cekler' | 'hareketler' | 'kasaHareketleri' | 'bankaHareketleri'>, tarih: string) {
+  const islemTarihi = new Map<string, string>();
+  for (const h of [...v.hareketler, ...v.kasaHareketleri, ...v.bankaHareketleri]) if (h.islemId && !islemTarihi.has(h.islemId)) islemTarihi.set(h.islemId, h.tarih);
+  const oncedenVar = (c: Cek) => {
+    const g = islemTarihi.get((c.kendiCekimiz ? c.cikisIslemId : c.girisIslemId) ?? '') ?? c.girisTarihi;
+    return !g || g <= tarih;
+  };
+  return {
+    eldeki: v.cekler.filter((c) => c.durum === 'portfoy' && oncedenVar(c)),
+    verilen: v.cekler.filter((c) => c.durum === 'verildi' && oncedenVar(c)),
+    ciro: v.cekler.filter((c) => c.durum === 'ciro' && c.vadeTarihi >= tarih && oncedenVar(c)),
+  };
+}
+
 /** Bakiyenin son vadesi: bakiye yönündeki en son hareketin vadesi (yoksa belge tarihi + carinin vade günü). */
 function cariVade(v: CariStore, c: CariKart, tarih: string, bakiye: number): string | null {
   let son: { tarih: string; vade: string } | null = null;
@@ -124,10 +144,8 @@ export function genelDurumRaporu(v: CariStore, f: GenelDurumFiltre): { sonuc: Ra
   const kasaToplam = kasalar.reduce((t, k) => t + (kasaB.get(k.id) ?? 0), 0);
   const bankaToplam = bankalar.reduce((t, b) => t + (bankaB.get(b.id) ?? 0), 0);
 
-  /* Çekler (güncel durum) */
-  const eldeki = v.cekler.filter((c) => c.durum === 'portfoy');
-  const verilen = v.cekler.filter((c) => c.durum === 'verildi');
-  const ciro = v.cekler.filter((c) => c.durum === 'ciro' && c.vadeTarihi >= tarih);
+  /* Çekler (tarih itibarıyla durum) */
+  const { eldeki, verilen, ciro } = cekDurumlari(v, tarih);
   const top = (l: Cek[]) => l.reduce((t, c) => t + c.tutar, 0);
 
   const nakit = kasaToplam + bankaToplam;
