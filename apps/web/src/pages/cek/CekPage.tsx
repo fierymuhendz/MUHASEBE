@@ -1,8 +1,13 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { formatMoney, type CariKart, type Cek } from '@muhasebe/shared';
 import { PageHeader } from '@/components/PageHeader';
 import { Button, bugunISO, formatTarih, inputClass } from '@/components/form';
+import { DahaFazlaGoster, useKademeli } from '@/components/islem/KademeliListe';
+import { useIslemKisayollari } from '@/components/islem/useIslemKisayollari';
+import { Kbd } from '@/components/Kbd';
+import { kisayolMetni } from '@/lib/kisayol';
+import { KISAYOL } from '@/lib/kisayolHaritasi';
 import { ArrowDownLeftIcon, ArrowUpRightIcon, CheckIcon, ChequeIcon, SearchIcon } from '@/components/icons';
 import { BelgeIsareti, useSilme } from '@/components/silme/SilmeProvider';
 import { useCariStore } from '@/data/cariStore';
@@ -58,6 +63,7 @@ export function CekPage() {
   const [params, setParams] = useSearchParams();
   const [islem, setIslem] = useState<Islem | null>(null);
   const [bildirim, setBildirim] = useState<string | null>(null);
+  const araRef = useRef<HTMLInputElement>(null);
 
   const sekmeParam = params.get('sekme') as Sekme | null;
   const sekme: Sekme = sekmeParam && SEKME_KEYS.includes(sekmeParam) ? sekmeParam : 'tumu';
@@ -177,12 +183,33 @@ export function CekPage() {
       .sort((a, b) => (!a.ad ? 1 : !b.ad ? -1 : trCompare(a.ad, b.ad)));
   }, [gorunum, gorunen, sira, sinir, dilim, store]);
 
+  const kademeli = useKademeli(gorunen, `${sekme}|${vade}|${cariId}|${q}|${sira}|${gorunum}`);
+  // Kademeli gösterim gruplar üzerinde: toplamlar/sayılar tüm çekler, satırlar yalnızca gösterilen kadar.
+  const gorunenGruplar = useMemo(() => {
+    let butce = kademeli.parca.length;
+    return gruplar
+      .map((g) => {
+        const gosterilen = g.cekler.slice(0, Math.max(0, butce));
+        butce -= gosterilen.length;
+        return { ...g, gosterilen };
+      })
+      .filter((g) => g.gosterilen.length);
+  }, [gruplar, kademeli.parca.length]);
+
   const kasaId = store.varsayilanKasa?.id;
   const kapat = useCallback(() => setIslem(null), []);
   const kaydedildi = useCallback((m: string) => {
     setIslem(null);
     setBildirim(m);
   }, []);
+
+  useIslemKisayollari<'giris' | 'cikis'>({
+    etkin: !islem,
+    islemler: { giris: KISAYOL.cekGiris, cikis: KISAYOL.cekCikis },
+    islemAc: (amac) => setIslem({ tur: 'cari-sec', amac }),
+    yeni: () => setIslem({ tur: 'cari-sec', amac: 'giris' }),
+    ara: () => araRef.current?.focus(),
+  });
 
   /** Kapanmış çekin kasa kaydı (tahsil/ödeme fişi). */
   const kapanisKaydi = (c: Cek) => store.kasaHareketleri.find((h) => h.cekId === c.id && (h.islemTuru === 'cek-tahsilat' || h.islemTuru === 'cek-odeme'));
@@ -244,13 +271,15 @@ export function CekPage() {
         description="Alınan ve verilen çekler, portföy ve vade takibi"
         actions={
           <>
-            <Button variant="secondary" onClick={() => setIslem({ tur: 'cari-sec', amac: 'cikis' })}>
+            <Button variant="secondary" onClick={() => setIslem({ tur: 'cari-sec', amac: 'cikis' })} title={`Çek çıkışı (${kisayolMetni(KISAYOL.cekCikis)})`} aria-keyshortcuts={kisayolMetni(KISAYOL.cekCikis)}>
               <ArrowUpRightIcon className="size-4" />
               Çek çıkışı
+              <Kbd kisayol={KISAYOL.cekCikis} className="hidden pointer-fine:inline-flex" />
             </Button>
-            <Button onClick={() => setIslem({ tur: 'cari-sec', amac: 'giris' })}>
+            <Button onClick={() => setIslem({ tur: 'cari-sec', amac: 'giris' })} title={`Çek girişi (${kisayolMetni(KISAYOL.cekGiris)} veya ${kisayolMetni(KISAYOL.yeni)})`} aria-keyshortcuts={`${kisayolMetni(KISAYOL.cekGiris)} ${kisayolMetni(KISAYOL.yeni)}`}>
               <ArrowDownLeftIcon className="size-4" />
               Çek girişi
+              <Kbd kisayol={KISAYOL.cekGiris} className="hidden pointer-fine:inline-flex" />
             </Button>
           </>
         }
@@ -371,7 +400,7 @@ export function CekPage() {
             <label className="relative block">
               <span className="sr-only">Çeklerde ara</span>
               <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400" />
-              <input type="search" className={`${inputClass} py-1.5 pl-9`} placeholder="Çek no, banka, keşideci, cari…" value={q} onChange={(e) => guncelle({ q: e.target.value })} />
+              <input ref={araRef} aria-keyshortcuts="/" type="search" className={`${inputClass} py-1.5 pl-9`} placeholder="Çek no, banka, keşideci, cari…" value={q} onChange={(e) => guncelle({ q: e.target.value })} />
             </label>
             <label className="block">
               <span className="sr-only">Cari</span>
@@ -414,7 +443,7 @@ export function CekPage() {
                   </th>
                 </tr>
               </thead>
-              {gruplar.map((g) => (
+              {gorunenGruplar.map((g) => (
                 <tbody key={g.key} className="divide-y divide-slate-100 border-t border-slate-100">
                   {g.baslik && (
                     <tr className="bg-slate-50/80">
@@ -425,7 +454,7 @@ export function CekPage() {
                       <td className="pr-4" />
                     </tr>
                   )}
-                  {g.cekler.map((c) => (
+                  {g.gosterilen.map((c) => (
                     <tr key={c.id} {...silme.hedef({ tur: 'cek', id: c.id })} className={`hover:bg-slate-50/60 ${dilim(c) === 'gecmis' ? 'bg-rose-50/40' : ''}`}>
                       <td className="py-2.5 pl-4 whitespace-nowrap">
                         <p className="text-slate-800 tabular-nums">{formatTarih(c.vadeTarihi)}</p>
@@ -471,10 +500,13 @@ export function CekPage() {
                 </tr>
               </tfoot>
             </table>
+            <div className="hidden md:block">
+              <DahaFazlaGoster kalan={kademeli.kalan} onClick={kademeli.dahaFazla} />
+            </div>
 
             {/* Mobil */}
             <div className="md:hidden">
-              {gruplar.map((g) => (
+              {gorunenGruplar.map((g) => (
                 <div key={g.key}>
                   {g.baslik && (
                     <div className="flex items-center justify-between gap-2 border-y border-slate-100 bg-slate-50/80 px-4 py-2 text-sm font-semibold text-slate-800">
@@ -485,7 +517,7 @@ export function CekPage() {
                     </div>
                   )}
                   <ul className="divide-y divide-slate-100">
-                    {g.cekler.map((c) => (
+                    {g.gosterilen.map((c) => (
                       <li key={c.id} {...silme.hedef({ tur: 'cek', id: c.id })} className={`px-4 py-3 ${dilim(c) === 'gecmis' ? 'bg-rose-50/40' : ''}`}>
                         <div className="flex items-start gap-3">
                           <IslemSimge tur={c.kendiCekimiz ? 'cek-cikis' : 'cek-giris'} className="size-9" />
@@ -511,6 +543,7 @@ export function CekPage() {
                   </ul>
                 </div>
               ))}
+              <DahaFazlaGoster kalan={kademeli.kalan} onClick={kademeli.dahaFazla} />
               <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50/70 px-4 py-3 text-sm font-semibold text-slate-900">
                 <span>
                   Toplam <span className="font-normal text-slate-500">({gorunen.length} çek)</span>

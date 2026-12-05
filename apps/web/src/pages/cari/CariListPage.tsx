@@ -1,8 +1,14 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
+import { tiklanabilirSatir } from '@/components/tiklanabilirSatir';
 import { Link, useNavigate } from 'react-router-dom';
 import { formatMoney, type CariKart, type CariTur } from '@muhasebe/shared';
 import { PageHeader } from '@/components/PageHeader';
 import { Button, inputClass } from '@/components/form';
+import { DahaFazlaGoster, useKademeli } from '@/components/islem/KademeliListe';
+import { useIslemKisayollari } from '@/components/islem/useIslemKisayollari';
+import { Kbd } from '@/components/Kbd';
+import { kisayolMetni } from '@/lib/kisayol';
+import { KISAYOL } from '@/lib/kisayolHaritasi';
 import { ArrowDownLeftIcon, ArrowUpRightIcon, CheckIcon, ChevronDownIcon, CloseIcon, PlusIcon, SearchIcon, SortIcon, UsersIcon } from '@/components/icons';
 import { useSilme } from '@/components/silme/SilmeProvider';
 import { useCariStore } from '@/data/cariStore';
@@ -39,12 +45,14 @@ function Vurgu({ text, q }: { text: string; q: string }) {
   );
 }
 
-function SearchBox({ label, value, onChange, placeholder }: { label: string; value: string; onChange: (v: string) => void; placeholder: string }) {
+function SearchBox({ label, value, onChange, placeholder, inputRef }: { label: string; value: string; onChange: (v: string) => void; placeholder: string; inputRef?: Ref<HTMLInputElement> }) {
   return (
     <label className="relative block min-w-0 flex-1">
       <span className="sr-only">{label}</span>
       <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400" />
       <input
+        ref={inputRef}
+        aria-keyshortcuts={inputRef ? '/' : undefined}
         type="search"
         value={value}
         onChange={(e) => onChange(e.target.value)}
@@ -71,6 +79,7 @@ export function CariListPage() {
   const [secimModu, setSecimModu] = useState(false);
   const [topluTurAcik, setTopluTurAcik] = useState(false);
   const [bilgi, setBilgi] = useState<string | null>(null);
+  const araRef = useRef<HTMLInputElement>(null);
 
   const bakiyeler = useMemo(() => {
     const m = new Map<string, number>();
@@ -138,6 +147,13 @@ export function CariListPage() {
     setSort((s) => ({ key, dir: s.key === key && s.dir === 'asc' ? 'desc' : 'asc' }));
 
   const filtreVar = adQ || soyadQ || tur !== 'hepsi';
+  const kademeli = useKademeli(liste, `${adQ}|${soyadQ}|${tur}|${sort.key}${sort.dir}`);
+
+  useIslemKisayollari({
+    etkin: !yeniAcik && !topluTurAcik,
+    yeni: () => setYeniAcik(true),
+    ara: () => araRef.current?.focus(),
+  });
 
   return (
     <div className="mx-auto max-w-7xl">
@@ -146,9 +162,10 @@ export function CariListPage() {
         title="Cari Hesaplar"
         description="Müşteri, tedarikçi, personel ve diğer cari kartlarınız"
         actions={
-          <Button onClick={() => setYeniAcik(true)}>
+          <Button onClick={() => setYeniAcik(true)} title={`Yeni cari (${kisayolMetni(KISAYOL.yeni)})`} aria-keyshortcuts={kisayolMetni(KISAYOL.yeni)}>
             <PlusIcon className="size-4" />
             Yeni cari
+            <Kbd kisayol={KISAYOL.yeni} className="hidden pointer-fine:inline-flex" />
           </Button>
         }
       />
@@ -165,7 +182,7 @@ export function CariListPage() {
         {/* Araç çubuğu */}
         <div className="space-y-3 border-b border-slate-100 p-4">
           <div className="flex flex-col gap-2 md:flex-row">
-            <SearchBox label="Ad ile ara" value={adQ} onChange={setAdQ} placeholder="Ad / ünvan ile ara…" />
+            <SearchBox label="Ad ile ara" value={adQ} onChange={setAdQ} placeholder="Ad / ünvan ile ara…" inputRef={araRef} />
             <SearchBox label="Soyad ile ara" value={soyadQ} onChange={setSoyadQ} placeholder="Soyad ile ara…" />
             <label className="relative md:w-64">
               <span className="sr-only">Sıralama</span>
@@ -280,12 +297,11 @@ export function CariListPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {liste.map((c) => (
+                {kademeli.parca.map((c) => (
                   <tr
                     key={c.id}
-                    {...silme.hedef({ tur: 'cari', id: c.id })}
+                    {...tiklanabilirSatir(() => navigate(`/cari/${c.id}`), silme.hedef({ tur: 'cari', id: c.id }))}
                     className={`group cursor-pointer transition ${secim.has(c.id) ? 'bg-brand-50/70' : 'hover:bg-brand-50/40'}`}
-                    onClick={() => navigate(`/cari/${c.id}`)}
                   >
                     <td className="py-2.5 pl-4" onClick={(e) => e.stopPropagation()}>
                       <SecimKutusu checked={secim.has(c.id)} onChange={() => secDegistir(c.id)} label={`${c.ad} seç`} />
@@ -316,7 +332,7 @@ export function CariListPage() {
 
             {/* Mobil kart listesi */}
             <ul className="divide-y divide-slate-100 md:hidden">
-              {liste.map((c) => (
+              {kademeli.parca.map((c) => (
                 <li key={c.id} {...silme.hedef({ tur: 'cari', id: c.id })}>
                   <CariSatirMobil
                     cari={c}
@@ -328,6 +344,7 @@ export function CariListPage() {
                 </li>
               ))}
             </ul>
+            <DahaFazlaGoster kalan={kademeli.kalan} onClick={kademeli.dahaFazla} />
           </>
         )}
       </section>

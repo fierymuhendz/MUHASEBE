@@ -90,6 +90,8 @@ export function SilmeProvider({ children }: { children: ReactNode }) {
   const hedef = useCallback<SilmeCtx['hedef']>(
     (h, secenek) => ({
       'data-silinebilir': '',
+      // Satır klavyeyle odaklanabilsin (Shift+F10 / ContextMenu ile menü açılır).
+      tabIndex: 0,
       onContextMenu: (e) => {
         e.preventDefault();
         e.stopPropagation();
