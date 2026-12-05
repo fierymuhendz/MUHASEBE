@@ -33,7 +33,7 @@ export const ZIRVE_RAPOR_ETIKET: Record<ZirveRaporTuru, string> = {
   kasa: 'Kasa Defteri',
   banka: 'Banka Hesap Ekstresi',
   stok: 'Stok Ekstresi',
-  'cek-listesi': 'Çek ve Senet Listesi',
+  'cek-listesi': 'Carilere Göre Çek/Senet Kayıtları',
 };
 
 /** Raporun ilk satırlarından türünü bulur. */
@@ -46,7 +46,7 @@ export function zirveRaporTuru(satirlar: ZirveSatir[]): ZirveRaporTuru | null {
   if (/Kasa Defteri|Kasa Kodu\s*:/i.test(m)) return 'kasa';
   if (/Banka Hesap Ekstresi|Banka Kodu\s*:/i.test(m)) return 'banka';
   if (/Stok Ekstresi|Stok Kodu\s*:/i.test(m)) return 'stok';
-  if (/Çek ve Senet Listesi|Portföy No\s+Vade/i.test(m)) return 'cek-listesi';
+  if (/Carilere Göre Çek|Çek ve Senet Listesi|Portföy No\s+Vade/i.test(m)) return 'cek-listesi';
   if (/Cari Hesap Ekstresi|Cari Kodu\s*:/i.test(m)) return 'cari-ekstre';
   return null;
 }
@@ -635,6 +635,13 @@ export interface ZirveCekKaydi {
   cariAdi: string;
   banka: string;
   borclu: string;
+  /** Carilere göre raporda bölümden bilinir: true = verilen (kendi) çek, false = alınan (müşteri) çeki. */
+  kendi?: boolean;
+  /** Carilere göre raporda carinin Zirve kodu. */
+  cariKodu?: string;
+  /** Giriş tarihi (bordro tarihi). */
+  girisTarihi?: string;
+  bordroNo?: string;
 }
 
 export interface ZirveCekListesiSonuc {
@@ -645,8 +652,12 @@ export interface ZirveCekListesiSonuc {
 
 const BANKA_ADI = /(ZİRAAT|HALK|VAKIF|GARANTİ|İŞ BANK|İŞBANK|AKBANK|QNB|FİNANS|KUVEYT|YAPI KREDİ|DENİZ|TEB|ING|ŞEKER|ALBARAKA|TÜRKİYE FİNANS|EMLAK|ODEA|FİBA|ANADOLU)/;
 
-/** "Çek ve Senet Listesi" raporunu okur. Aynı çek birden çok durum satırıyla gelebilir; hepsi döner. */
+/**
+ * Çek raporunu okur: "Carilere Göre Çek/Senet Kayıtları" (önerilen; alınan ve verilen çekler cari koduyla)
+ * ya da eski "Çek ve Senet Listesi". Aynı çek birden çok durum satırıyla gelebilir; hepsi döner.
+ */
 export function zirveCekListesiOku(satirlar: ZirveSatir[]): ZirveCekListesiSonuc {
+  if (satirlar.slice(0, 20).some((s) => /Carilere Göre Çek/i.test(s.metin))) return zirveCarilereGoreCekOku(satirlar);
   const cekler: ZirveCekKaydi[] = [];
   const uyarilar: string[] = [];
   let toplam: number | undefined;
@@ -701,4 +712,112 @@ export function zirveCekListesiOku(satirlar: ZirveSatir[]): ZirveCekListesiSonuc
   }
   if (!cekler.length) uyarilar.push('Çek listesinde çek satırı bulunamadı.');
   return { cekler, toplam, uyarilar };
+}
+
+const CEK_DURUMLARI = ['Tahsil Edildi', 'İade Edilen', 'İade Alınan', 'Ciro Edildi', 'Portföyde', 'Ödendi', 'Çekimiz', 'Karşılıksız', 'Bankada', 'Teminatta', 'Protestolu'];
+
+/**
+ * "Carilere Göre Çek/Senet Kayıtları": "Alınan Çek/Senetler" ve "Verilen Çek/Senetler" bölümleri, her birinde
+ * "KOD - CARİ ADI" başlığı altında çek satırları. Giriş tarihi / bordro no çek satırının üstünde ve altında
+ * ayrı satırlardadır; durum ("Tahsil / Edildi") da bu satırlara bölünebilir.
+ */
+function zirveCarilereGoreCekOku(satirlar: ZirveSatir[]): ZirveCekListesiSonuc {
+  const cekler: ZirveCekKaydi[] = [];
+  const uyarilar: string[] = [];
+  let toplam = 0;
+  let kendi: boolean | null = null;
+  let cari: { kod: string; ad: string } | null = null;
+  let ust: string | null = null;
+  let son: ZirveCekKaydi | null = null;
+  let sonDurumEksik = '';
+  const SATIR = new RegExp(String.raw`^(\d+) - (${TARIH}) (\S+) (\d+)\s*(.*?)\s*TL ([\d.]+,\d{2})\s*--\s*(.*)$`);
+  const UST = new RegExp(String.raw`^(${TARIH}) \/\s*(.*)$`);
+  const temizBanka = (b: string) => b.replace(/(^|\s)-(\s+-)*(?=\s|$)/g, ' ').replace(/\s+/g, ' ').trim();
+  for (const satir of satirlar) {
+    const s = bosluk(satir.metin);
+    if (!s) continue;
+    if (/^Alınan Çek\/Senetler$/i.test(s)) {
+      kendi = false;
+      cari = null;
+      continue;
+    }
+    if (/^Verilen Çek\/Senetler$/i.test(s)) {
+      kendi = true;
+      cari = null;
+      continue;
+    }
+    if (/^--|^Vade Tür|^\d+\/\d+$|^\d{2}\.\d{2}\.\d{4} - \d{2}:\d{2}/.test(s)) continue;
+    const t = /^Toplamlar\s*:\s*([\d.]+,\d{2})/.exec(s);
+    if (t) {
+      toplam += zirveKurus(t[1]!);
+      continue;
+    }
+    const m = SATIR.exec(s);
+    if (m) {
+      if (kendi === null || !cari) {
+        uyarilar.push(`Çek raporu: "${s}" satırının bölümü ya da carisi bulunamadı.`);
+        continue;
+      }
+      const u = ust ? UST.exec(ust) : null;
+      let ustKalan = u?.[2] ?? '';
+      let durum = m[7]!.trim();
+      sonDurumEksik = '';
+      if (!durum) {
+        // Durumun ilk kelimesi üst satırın sonunda, kalanı alt satırda.
+        const k = /(\S+)$/.exec(ustKalan);
+        if (k && CEK_DURUMLARI.some((d) => d.startsWith(k[1]! + ' '))) {
+          sonDurumEksik = k[1]!;
+          ustKalan = ustKalan.slice(0, k.index);
+        }
+      }
+      son = {
+        portfoyNo: m[4]!,
+        vadeTarihi: zirveTarih(m[2]!),
+        tur: m[3]!,
+        cekNo: '',
+        durum: durum || sonDurumEksik,
+        tutar: zirveKurus(m[6]!),
+        cariAdi: cari.ad,
+        banka: temizBanka(`${ustKalan} ${m[5] ?? ''}`),
+        borclu: '',
+        kendi,
+        cariKodu: cari.kod,
+        ...(u ? { girisTarihi: zirveTarih(u[1]!) } : {}),
+      };
+      cekler.push(son);
+      ust = null;
+      continue;
+    }
+    if (UST.test(s)) {
+      ust = s;
+      continue;
+    }
+    const alt = /^(\d{6,})(?:\s+(.*))?$/.exec(s);
+    if (alt && son && !son.bordroNo) {
+      son.bordroNo = alt[1]!;
+      let kalan = (alt[2] ?? '').trim();
+      if (sonDurumEksik) {
+        const k = /(\S+)$/.exec(kalan);
+        const aday = k ? `${sonDurumEksik} ${k[1]}` : '';
+        if (k && CEK_DURUMLARI.includes(aday)) {
+          son.durum = aday;
+          kalan = kalan.slice(0, k.index).trim();
+        }
+        sonDurumEksik = '';
+      }
+      if (kalan) son.banka = temizBanka(`${son.banka} ${kalan}`);
+      continue;
+    }
+    const c = /^(\S+) - (.+)$/.exec(s);
+    if (c && kendi !== null) {
+      cari = { kod: c[1]!, ad: c[2]!.trim() };
+      son = null;
+      continue;
+    }
+  }
+  if (!cekler.length) uyarilar.push('Çek raporunda çek satırı bulunamadı.');
+  const okunan = cekler.reduce((a, c) => a + c.tutar, 0);
+  if (toplam && okunan !== toplam) uyarilar.push(`Çek raporu: okunan çeklerin toplamı (${okunan / 100}) rapordaki cari toplamlarıyla (${toplam / 100}) tutmuyor.`);
+  for (const c of cekler) if (!CEK_DURUMLARI.includes(c.durum)) uyarilar.push(`Çek raporu: portföy ${c.portfoyNo} çekinin durumu tanınmadı ("${c.durum}").`);
+  return { cekler, toplam: toplam || undefined, uyarilar };
 }

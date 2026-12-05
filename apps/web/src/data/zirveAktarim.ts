@@ -918,17 +918,25 @@ export function zirvePaketiHazirla(state: State, girdi: ZirveGirdi, yil: number,
     const kod = adBul(ad);
     return kod ? cariIdleri.get(kod) : undefined;
   };
-  const DURUM: Record<string, CekDurum> = { Ödendi: 'odendi', 'İade Alınan': 'iade', Çekimiz: 'verildi', Portföyde: 'portfoy', 'Tahsil Edildi': 'tahsil', 'Ciro Edildi': 'ciro' };
+  const DURUM: Record<string, CekDurum> = {
+    Ödendi: 'odendi',
+    'İade Alınan': 'iade',
+    'İade Edilen': 'iade',
+    Çekimiz: 'verildi',
+    Portföyde: 'portfoy',
+    'Tahsil Edildi': 'tahsil',
+    'Ciro Edildi': 'ciro',
+  };
   const DURUM_SIRA: CekDurum[] = ['portfoy', 'verildi', 'ciro', 'tahsil', 'iade', 'odendi'];
-  // Çek listesi (kendi çeklerimiz ve varsa müşteri çekleri): aynı çek birden çok satırla gelebilir, en son durum alınır.
+  // Çek raporu (kendi çeklerimiz ve varsa müşteri çekleri): aynı çek birden çok satırla gelebilir, en son durum alınır.
   const listeCekleri = new Map<string, Cek>();
   for (const c of girdi.cekListesi.cekler) {
-    const kendi = /^Çekimiz|^Senedimiz/i.test(c.tur);
+    const kendi = c.kendi ?? /^Çekimiz|^Senedimiz/i.test(c.tur);
     const id = `zcek_${kendi ? 'k' : 'm'}_${c.portfoyNo}`;
     const durum = DURUM[c.durum] ?? (kendi ? 'verildi' : 'portfoy');
     const onceki = listeCekleri.get(id);
     if (onceki && DURUM_SIRA.indexOf(onceki.durum) >= DURUM_SIRA.indexOf(durum)) continue;
-    const cariId = cariIdAdla(c.cariAdi);
+    const cariId = (c.cariKodu ? cariIdleri.get(c.cariKodu) : undefined) ?? cariIdAdla(c.cariAdi);
     listeCekleri.set(id, {
       id,
       cekNo: c.cekNo || c.portfoyNo,
@@ -939,25 +947,46 @@ export function zirvePaketiHazirla(state: State, girdi: ZirveGirdi, yil: number,
       durum,
       kendiCekimiz: kendi,
       ...(kendi ? { verilenCariId: cariId } : { alinanCariId: cariId }),
+      ...(c.girisTarihi ? { girisTarihi: c.girisTarihi } : {}),
     });
   }
+  /** Rapor müşteri çeklerini de veriyorsa ("Carilere Göre Çek/Senet Kayıtları") ekstre çekleri bu kayıtlarla eşleşir. */
+  const listedeMusteri = [...listeCekleri.values()].some((c) => !c.kendiCekimiz);
   const kullanilanListe = new Set<string>();
-  /** Ekstredeki kendi çekimizi listedeki kayıtla eşleştirir (ekstre ayrı portföy numarası kullanır). */
-  const kendiCekBul = (c: ZirveCek, cariAd: string) => {
-    const adaylar = [...listeCekleri.values()].filter((x) => x.kendiCekimiz && !kullanilanListe.has(x.id) && x.tutar === c.tutar && x.vadeTarihi === c.vadeTarihi);
-    return adaylar.find((x) => adUyar(cariAdlari.get([...cariIdleri].find(([, v]) => v === x.verilenCariId)?.[0] ?? '') ?? '', cariAd)) ?? adaylar[0];
+  /**
+   * Ekstredeki çeki rapordaki kayıtla eşleştirir: ekstre ayrı portföy numarası kullanır, bu yüzden
+   * tutar + vade (+ cari) ile bulunur.
+   */
+  const listeCekiBul = (c: ZirveCek, cariId: string, kendi: boolean) => {
+    const adaylar = [...listeCekleri.values()].filter(
+      (x) => x.kendiCekimiz === kendi && !kullanilanListe.has(x.id) && x.tutar === c.tutar && x.vadeTarihi === c.vadeTarihi,
+    );
+    return (
+      adaylar.find((x) => (kendi ? x.verilenCariId : x.alinanCariId) === cariId) ??
+      adaylar.find((x) => x.id === `zcek_${kendi ? 'k' : 'm'}_${c.portfoyNo}`) ??
+      adaylar[0]
+    );
   };
-  const ekstreKendi = new Map<string, string>();
+  /** Ekstrede olup çek raporunda bulunmayan çekler (rapor vade aralığıyla alınmış olabilir). */
+  const raporsuzCekler: string[] = [];
+  /** Ekstre portföy no → çek kimliği (kendi / müşteri ayrı). */
+  const ekstreCek = new Map<string, string>();
+  const ekstreCekId = (o: (typeof cekOlaylari)[number], kendi: boolean) => {
+    const anahtar = `${kendi ? 'k' : 'm'}|${o.cek.portfoyNo}`;
+    let id = ekstreCek.get(anahtar);
+    if (!id) {
+      const l = kendi || listedeMusteri ? listeCekiBul(o.cek, o.cariId, kendi) : undefined;
+      if (l) kullanilanListe.add(l.id);
+      id = l?.id ?? (kendi ? `zcek_k_e${o.cek.portfoyNo}` : listedeMusteri ? `zcek_m_e${o.cek.portfoyNo}` : `zcek_m_${o.cek.portfoyNo}`);
+      if (!l && listedeMusteri) raporsuzCekler.push(`${o.cariAd} ${o.cek.vadeTarihi.split('-').reverse().join('.')} vadeli ${o.cek.tutar / 100} TL`);
+      ekstreCek.set(anahtar, id);
+    }
+    return id;
+  };
   for (const o of cekOlaylari) {
     const kendi = /^Çekimiz|^Kendi|^Senedimiz/i.test(o.cek.tur);
+    const id = ekstreCekId(o, kendi);
     if (kendi) {
-      let id = ekstreKendi.get(o.cek.portfoyNo);
-      if (!id) {
-        const l = kendiCekBul(o.cek, o.cariAd);
-        id = l?.id ?? `zcek_k_e${o.cek.portfoyNo}`;
-        if (l) kullanilanListe.add(l.id);
-        ekstreKendi.set(o.cek.portfoyNo, id);
-      }
       const onceki = cekler.get(id) ?? listeCekleri.get(id);
       if (o.giris) {
         // Verilen kendi çekimiz geri alındı.
@@ -971,7 +1000,6 @@ export function zirvePaketiHazirla(state: State, girdi: ZirveGirdi, yil: number,
         } as Cek);
       }
     } else {
-      const id = `zcek_m_${o.cek.portfoyNo}`;
       const onceki = cekler.get(id) ?? listeCekleri.get(id);
       if (o.giris) {
         cekler.set(id, {
@@ -979,7 +1007,7 @@ export function zirvePaketiHazirla(state: State, girdi: ZirveGirdi, yil: number,
           id,
           cekNo: onceki?.cekNo ?? o.cek.portfoyNo,
           banka: onceki?.banka ?? '—',
-          kesideci: o.cek.borclu || o.cariAd,
+          kesideci: o.cek.borclu || onceki?.kesideci || o.cariAd,
           vadeTarihi: o.cek.vadeTarihi,
           tutar: o.cek.tutar,
           durum: onceki?.verilenCariId ? 'ciro' : (onceki?.durum ?? 'portfoy'),
@@ -990,7 +1018,8 @@ export function zirvePaketiHazirla(state: State, girdi: ZirveGirdi, yil: number,
       } else {
         cekler.set(id, {
           ...(onceki ?? { id, cekNo: o.cek.portfoyNo, banka: '—', kesideci: o.cek.borclu || buyukHarf(o.cariAd), vadeTarihi: o.cek.vadeTarihi, tutar: o.cek.tutar }),
-          durum: 'ciro',
+          // Rapor müşteriye iade edildi diyorsa iade, yoksa ciro.
+          durum: onceki?.durum === 'iade' ? 'iade' : 'ciro',
           kendiCekimiz: false,
           verilenCariId: o.cariId,
           cikisIslemId: o.islemId,
@@ -998,6 +1027,10 @@ export function zirvePaketiHazirla(state: State, girdi: ZirveGirdi, yil: number,
       }
     }
   }
+  if (raporsuzCekler.length)
+    uyarilar.push(
+      `${raporsuzCekler.length} çek cari ekstresinde var ama çek raporunda yok (rapor bir vade aralığıyla alınmış olabilir); ekstredeki bilgiyle aktarıldı: ${raporsuzCekler.join(', ')}.`,
+    );
   // Listede olup ekstrede görünmeyen çekler (önceki yıl ya da kapanmış cari) olduğu gibi gelir.
   for (const c of listeCekleri.values()) if (!cekler.has(c.id) && !kullanilanListe.has(c.id)) cekler.set(c.id, c);
   // Listedeki durum (ödendi/iade) ekstreden daha güncel.
@@ -1018,6 +1051,8 @@ export function zirvePaketiHazirla(state: State, girdi: ZirveGirdi, yil: number,
   }
 
   /* ---------------- Kasa ---------------- */
+  /** Kasadan tahsil/ödeme satırına bağlanmış çekler (bir çek bir kez bağlanır). */
+  const kasayaBaglananCekler = new Set<string>();
   const kasalar: Kasa[] = [];
   const kasaHareketleri: KasaHareket[] = [];
   const kasaKoda = new Map(state.kasalar.map((k) => [k.kod, k]));
@@ -1093,10 +1128,18 @@ export function zirvePaketiHazirla(state: State, girdi: ZirveGirdi, yil: number,
       } else if (cozum.cek) {
         const giris = k.yon === 'giris';
         const id = `zcek_${giris ? 'm' : 'k'}_${cozum.cek.portfoyNo}`;
+        // Aynı portföy no ve tutar önce; yoksa aynı tutarlı, henüz kasaya bağlanmamış, vadesi kasa tarihine en yakın çek.
+        const uygun = (y: Cek) =>
+          y.kendiCekimiz === !giris && y.tutar === k.tutar && !kasayaBaglananCekler.has(y.id) && ['portfoy', 'verildi', 'tahsil', 'odendi'].includes(y.durum);
         let c = cekler.get(id);
-        if (!c || c.tutar !== k.tutar || (giris && c.durum !== 'portfoy'))
-          c = [...cekler.values()].find((y) => y.kendiCekimiz === !giris && y.tutar === k.tutar && y.durum === (giris ? 'portfoy' : 'verildi'));
+        if (!c || !uygun(c)) {
+          const gun = (t: string) => Date.parse(t) / 864e5;
+          c = [...cekler.values()]
+            .filter(uygun)
+            .sort((a, b) => Math.abs(gun(a.vadeTarihi) - gun(k.tarih)) - Math.abs(gun(b.vadeTarihi) - gun(k.tarih)))[0];
+        }
         if (c) {
+          kasayaBaglananCekler.add(c.id);
           c.durum = giris ? 'tahsil' : 'odendi';
           if (cozum.cek.cekNo && (c.cekNo === cozum.cek.portfoyNo || !c.cekNo)) c.cekNo = cozum.cek.cekNo;
           bagla(x, giris ? 'cek-tahsilat' : 'cek-odeme', { cekId: c.id });
