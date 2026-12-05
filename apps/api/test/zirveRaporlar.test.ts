@@ -144,3 +144,32 @@ describe('Zirve çek listesi', () => {
     expect(c.cariAdi).toBe('YAKIT LTD');
   });
 });
+
+describe('Zirve kasa defteri (PDF satırları)', () => {
+  // pdf.js satırları: parçalar x konumuyla; sol sütun 0-300, sağ sütun 300-600. Toplam etiketleri tutarla aynı satırda.
+  const p = (...l: [number, string][]) => ({ metin: l.map(([, s]) => s).join(' '), parcalar: l.map(([x, s]) => ({ x, w: 40, s })) });
+  const PDF = [
+    p([0, 'Firma : ÖRNEK'], [500, 'Sayfa No : 1 / 1']),
+    p([0, 'Kasa Defteri']),
+    p([0, 'Tarih : 02.01.2026 Kasa Kodu :01 Kasa Adı : MERKEZ KASA']),
+    p([0, 'Tahsilat'], [200, 'Önceki Günden Devreden :'], [260, '1.000,00'], [560, 'Ödeme']),
+    p([0, 'NAKİT GELEN (AYŞE KAYA)'], [250, '150,00'], [310, 'NAKİT ÖDENEN (ALİ VELİ)'], [550, '200,00']),
+    p([310, 'POS'], [550, '50,00']),
+    p([0, '0000000001 Nolu Fatura Tahsilatı (PERAKENDE CARİ)'], [250, '300,00']),
+    p([0, 'Günlük Tahsilat Toplamı :'], [250, '450,00'], [310, 'Günlük Ödeme Toplamı :'], [550, '250,00']),
+    p([0, 'Sonraki Güne Devreden :'], [250, '1.200,00']),
+  ];
+
+  it('sütunları parça konumundan ayırır, aynı satırdaki toplamları okur', () => {
+    const r = zirveKasaOku(PDF);
+    const k = r.kasalar[0]!;
+    expect(r.uyarilar).toEqual([]);
+    expect(k.gunler).toEqual([{ tarih: '2026-01-02', devreden: 100000, tahsilat: 45000, odeme: 25000, sonraki: 120000 }]);
+    expect(k.kalemler.map((x) => [x.yon, x.metin, x.tutar])).toEqual([
+      ['giris', 'NAKİT GELEN (AYŞE KAYA)', 15000],
+      ['giris', '0000000001 Nolu Fatura Tahsilatı (PERAKENDE CARİ)', 30000],
+      ['cikis', 'NAKİT ÖDENEN (ALİ VELİ)', 20000],
+      ['cikis', 'POS', 5000],
+    ]);
+  });
+});
