@@ -65,10 +65,10 @@ export function BolumTablosu({ bolum, id }: { bolum: Bolum; id?: string }) {
         </div>
         <span className="text-xs text-slate-400 print:hidden">{bolum.satirlar.filter((s) => !s.stil || s.stil === 'uyari' || s.stil === 'soluk').length} satır</span>
       </header>
-      <div className="overflow-x-auto print:overflow-visible">
+      <div className={`${bolum.kaydir ? 'max-h-[26rem] overflow-auto overscroll-contain sm:max-h-[32rem]' : 'overflow-x-auto'} print:max-h-none print:overflow-visible`}>
         <table className="w-full text-[13px] print:text-[10px]">
-          <thead>
-            <tr className="border-b border-slate-200 bg-slate-50/60 text-[11px] font-medium text-slate-500 print:bg-transparent">
+          <thead className={bolum.kaydir ? 'sticky top-0 z-10 print:static' : undefined}>
+            <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-medium text-slate-500 print:bg-transparent">
               {kolonlar.map((k, i) => (
                 <th key={i} scope="col" className={`px-3 py-2 font-medium first:pl-4 last:pr-4 print:px-1.5 ${hucreSinif(i)}`}>
                   {k.baslik}
@@ -99,7 +99,7 @@ export function BolumTablosu({ bolum, id }: { bolum: Bolum; id?: string }) {
             ))}
           </tbody>
           {bolum.toplam && bolum.satirlar.length > 0 && (
-            <tfoot>
+            <tfoot className={bolum.kaydir ? 'sticky bottom-0 z-10 print:static' : undefined}>
               <tr className="border-t-2 border-slate-200 bg-slate-50 font-semibold text-slate-900 print:bg-transparent">
                 {bolum.toplam.map((d, i) => (
                   <td key={i} className={`px-3 py-2.5 first:pl-4 last:pr-4 print:px-1.5 ${hucreSinif(i)} ${negatifMi(d, i) ? 'text-rose-600' : ''}`}>

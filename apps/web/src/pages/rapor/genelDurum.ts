@@ -64,6 +64,7 @@ function cekAylik(baslik: string, list: Cek[], aciklama: string): Bolum {
     satirlar: [...aylik.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([k, o]) => ({ hucreler: [ayAdi(k), o.adet, o.tutar] })),
     toplam: ['Toplam', list.length, list.reduce((t, c) => t + c.tutar, 0)],
     bos: 'Çek yok.',
+    kaydir: true,
   };
 }
 
@@ -163,6 +164,7 @@ export function genelDurumRaporu(v: CariStore, f: GenelDurumFiltre): { sonuc: Ra
       satirlar: stokSatirlar,
       toplam: ['', 'Stok durumu toplamları', `${stokSatirlar.length} kart`, stokMiktar, '', stokDeger, null],
       bos: 'Stok kartı yok.',
+      kaydir: true,
     },
     {
       baslik: 'Cari durumu',
@@ -178,6 +180,7 @@ export function genelDurumRaporu(v: CariStore, f: GenelDurumFiltre): { sonuc: Ra
       satirlar: cariSatirlar,
       toplam: ['', 'Cari durumu toplamları', `${cariSatirlar.length} cari`, '', cariNet, null],
       bos: 'Seçilen cari türlerinde bakiyesi olan cari yok.',
+      kaydir: true,
     },
     {
       baslik: 'Cari türlerine göre',
@@ -198,6 +201,7 @@ export function genelDurumRaporu(v: CariStore, f: GenelDurumFiltre): { sonuc: Ra
       satirlar: kasalar.map((k, i) => ({ hucreler: [i + 1, k.kod, k.ad, 'TL', kasaB.get(k.id) ?? 0], link: '/kasa' })),
       toplam: ['', 'Kasa toplamı', '', '', kasaToplam],
       bos: 'Kasa yok.',
+      kaydir: true,
     },
     {
       baslik: 'Banka durumu',
@@ -212,6 +216,7 @@ export function genelDurumRaporu(v: CariStore, f: GenelDurumFiltre): { sonuc: Ra
       satirlar: bankalar.map((b, i) => ({ hucreler: [i + 1, b.kod, b.ad, b.hesapNo ?? b.iban ?? '', 'TL', bankaB.get(b.id) ?? 0], link: '/banka' })),
       toplam: ['', 'Banka toplamı', '', '', '', bankaToplam],
       bos: 'Banka hesabı yok.',
+      kaydir: true,
     },
     cekAylik('Eldeki çekler (portföyde)', eldeki, 'Müşterilerden alınıp henüz tahsil edilmemiş veya ciro edilmemiş çekler, vade ayına göre.'),
     cekAylik('Verilen çekler (kendi çeklerimiz)', verilen, 'Henüz ödenmemiş kendi çeklerimiz, vade ayına göre.'),

@@ -40,6 +40,8 @@ export interface Bolum {
   toplam?: Deger[];
   /** Satır yoksa gösterilecek metin. */
   bos?: string;
+  /** Uzun tablolar ekranda kendi içinde kaydırılır (başlık ve toplam sabit kalır); yazdırmada tamamı basılır. */
+  kaydir?: boolean;
 }
 
 export type KpiTon = 'pozitif' | 'negatif' | 'uyari' | 'notr';
