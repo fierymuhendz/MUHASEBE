@@ -16,6 +16,7 @@ import type { RealtimeChannel } from '@supabase/supabase-js';
 import type { State } from './cariStore';
 import type { Donemler } from './donemler';
 import { SURUM } from './kalicilik';
+import { ac, sikistir } from '@/lib/sikistirma';
 import { bulutHatasi, supabase } from '@/lib/supabase';
 
 /** Bir yılın deposunu değiştiren işlem (yıl yoksa `s` undefined). `d` = o anki tüm yıllar (devir için). */
@@ -68,6 +69,11 @@ export interface SenkronDurumu {
 }
 
 const BEKLEYEN_ANAHTAR = 'muhasebe.bulut.bekleyen';
+
+/** Sunucu satırındaki veri sıkıştırılmışsa açılır (bkz. `lib/sikistirma.ts`; eski satırlar düz jsonb). */
+async function satirAc(r: Satir): Promise<Satir> {
+  return { ...r, veri: (await ac(r.veri)) as State };
+}
 /** Tek yazışın en uzun süresi (büyük yıllarda veri birkaç MB olabilir). */
 const YAZMA_ZAMAN_ASIMI = 120_000;
 
@@ -102,7 +108,7 @@ export class BulutSenkron {
     try {
       const { data, error } = await supabase().from('donemler').select('yil, veri, surum, revizyon');
       if (error) throw bulutHatasi(error, 'Veriler buluttan alınamadı');
-      for (const r of (data ?? []) as Satir[]) this.satirAl(r, false);
+      for (const r of (data ?? []) as Satir[]) this.satirAl(await satirAc(r), false);
       this.yerelHesapla();
       this.bekleyenleriGeriYukle();
       this.dinle();
@@ -243,7 +249,7 @@ export class BulutSenkron {
   private async yilGetir(k: string) {
     const { data, error } = await supabase().from('donemler').select('yil, veri, surum, revizyon').eq('yil', Number(k)).maybeSingle();
     if (error || !data) return;
-    this.satirAl(data as Satir);
+    this.satirAl(await satirAc(data as Satir));
   }
 
   private kaydetPlanla(ms: number) {
@@ -301,6 +307,8 @@ export class BulutSenkron {
         if (!veri) return;
         const taban = this.taban.get(k);
         const yeniRev = (taban?.revizyon ?? 0) + 1;
+        // Sunucuya sıkıştırılmış yazılır (büyük yıllar düz jsonb olarak zaman aşımına uğruyor).
+        const sikistirilmis = await sikistir(veri);
         let basarili: boolean;
         // Askıda kalan istek kaydı sonsuza kadar bekletmesin: süre dolunca iptal edilip yeniden denenir
         // (yazış sunucuda tamamlanmışsa tekrar deneme çakışma olarak görülür ve aksiyonlar güncel verinin üzerine uygulanır).
@@ -310,7 +318,7 @@ export class BulutSenkron {
           if (taban) {
             const { data, error } = await supabase()
               .from('donemler')
-              .update({ veri, surum: SURUM, revizyon: yeniRev })
+              .update({ veri: sikistirilmis, surum: SURUM, revizyon: yeniRev })
               .eq('yil', Number(k))
               .eq('revizyon', taban.revizyon)
               .select('yil')
@@ -318,7 +326,7 @@ export class BulutSenkron {
             if (error) throw error;
             basarili = (data?.length ?? 0) > 0;
           } else {
-            const { error } = await supabase().from('donemler').insert({ yil: Number(k), veri, surum: SURUM, revizyon: yeniRev }).abortSignal(iptal.signal);
+            const { error } = await supabase().from('donemler').insert({ yil: Number(k), veri: sikistirilmis, surum: SURUM, revizyon: yeniRev }).abortSignal(iptal.signal);
             if (error && error.code !== '23505') throw error;
             basarili = !error;
           }
@@ -337,7 +345,7 @@ export class BulutSenkron {
         this.kontrolGerekli.delete(k);
         const { data, error } = await supabase().from('donemler').select('yil, veri, surum, revizyon').eq('yil', Number(k)).maybeSingle();
         if (error) throw error;
-        if (data) this.satirAl(data as Satir);
+        if (data) this.satirAl(await satirAc(data as Satir));
         if (this.durum.yeniSurum) return;
       }
       throw new Error('Kayıt çok kez çakıştı');
