@@ -8,13 +8,14 @@
  * (toplam kalan, fatura sayısı, en erken vade); satıra tıklayınca faturalar tek tek açılır. ?gorunum=fatura → eski düz liste.
  * "Ödendi işaretle" (sağ tık ya da satırdaki düğme) yalnızca takip işaretidir; hareket oluşturmaz.
  */
+import { tiklanabilirSatir } from '@/components/tiklanabilirSatir';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { VADE_DURUM_ETIKET, formatMoney, type FaturaTakip, type VadeDurumu, type VadeYonu } from '@muhasebe/shared';
 import { PageHeader } from '@/components/PageHeader';
 import { bugunISO, formatTarih, inputClass } from '@/components/form';
 import { ArrowDownLeftIcon, ArrowUpRightIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, InvoiceIcon } from '@/components/icons';
-import { useSilme } from '@/components/silme/SilmeProvider';
+import { BelgeIsareti, useSilme } from '@/components/silme/SilmeProvider';
 import { useCariStore } from '@/data/cariStore';
 import { FaturaTurBadge, faturaTaraf } from '../fatura/faturaUi';
 import { KalanGun } from '../cek/cekUi';
@@ -267,7 +268,7 @@ export function VadeTakipPage() {
                 const ilk = g.ilk;
                 return (
                   <tbody key={g.anahtar} className="border-t border-slate-100 first:border-t-0">
-                    <tr className={`group cursor-pointer transition hover:bg-brand-50/40 ${acik ? 'bg-slate-50/80' : ''}`} onClick={() => degistir(g.anahtar)} aria-expanded={acik}>
+                    <tr {...tiklanabilirSatir(() => degistir(g.anahtar))} className={`group cursor-pointer transition hover:bg-brand-50/40 ${acik ? 'bg-slate-50/80' : ''}`} aria-expanded={acik}>
                       <td className="py-2.5 pl-4">
                         <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700">
                           <ChevronRightIcon className={`size-4 text-slate-400 transition ${acik ? 'rotate-90' : ''}`} />
@@ -469,11 +470,12 @@ function FaturaSatiri({ t, vadeli, yon, bugun, ic }: SatirProps): ReactNode {
   const navigate = useNavigate();
   const taraf = faturaTaraf(t.fatura, store.cariById);
   return (
-    <tr {...silme.hedef({ tur: 'islem', islemId: t.fatura.islemId })} className={`group cursor-pointer border-t border-slate-100 transition first:border-t-0 hover:bg-brand-50/40 ${ic ? 'bg-slate-50/50' : ''}`} onClick={() => navigate(`/faturalar/${t.fatura.id}`)}>
+    <tr {...tiklanabilirSatir(() => navigate(`/faturalar/${t.fatura.id}`), silme.hedef({ tur: 'islem', islemId: t.fatura.islemId }))} className={`group cursor-pointer border-t border-slate-100 transition first:border-t-0 hover:bg-brand-50/40 ${ic ? 'bg-slate-50/50' : ''}`}>
       <td className={`py-2.5 ${ic ? 'pl-10' : 'pl-4'}`}>
         <Link to={`/faturalar/${t.fatura.id}`} onClick={(e) => e.stopPropagation()} className="font-mono text-xs font-semibold text-slate-800 hover:text-brand-700 hover:underline">
           {t.fatura.belgeNo}
         </Link>
+        <BelgeIsareti islemId={t.fatura.islemId} className="ml-1" />
         <div className="mt-0.5">
           <FaturaTurBadge tur={t.fatura.tur} />
         </div>
@@ -509,6 +511,7 @@ function FaturaKarti({ t, vadeli, yon, bugun, ic }: SatirProps): ReactNode {
         {ic ? <p className="truncate font-mono text-xs font-semibold text-slate-800">{t.fatura.belgeNo}</p> : <p className="truncate font-medium text-slate-900">{taraf.ad}</p>}
         <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
           {!ic && <span className="font-mono">{t.fatura.belgeNo}</span>}
+          <BelgeIsareti islemId={t.fatura.islemId} />
           <span>
             {ic ? '' : '· '}
             {formatTarih(t.fatura.tarih)}

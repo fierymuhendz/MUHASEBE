@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { type CariKart, type CariTur } from '@muhasebe/shared';
 import { useCariTurleri } from '@/data/cariTurleri';
 import { Modal } from '@/components/Modal';
+import { useKirli } from '@/components/useKirli';
 import { MoneyInput } from '@/components/MoneyInput';
 import { Button, Field, bugunISO, inputClass } from '@/components/form';
 import { useCariStore } from '@/data/cariStore';
@@ -90,8 +91,11 @@ function CariFormInner({ open, onClose, cari, onSaved, incele = false }: Props) 
     onClose();
   }
 
+  const kirli = useKirli([tur, kod, kisi, f, riskLimiti]);
+
   return (
     <Modal
+      kirli={kirli}
       open={open}
       onClose={onClose}
       size="lg"

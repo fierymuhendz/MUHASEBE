@@ -33,4 +33,3 @@ export function KasaTutar({ kurus, className = '' }: { kurus: number; className?
   return <span className={`tabular-nums ${kurus < 0 ? 'text-rose-700' : 'text-slate-900'} ${className}`}>{formatMoney(kurus)}</span>;
 }
 
-export const kasaYonEtiket = (tur: KasaIslemTuru) => (KASA_ISLEM_YON[tur] === 'giris' ? 'Giriş' : 'Çıkış');

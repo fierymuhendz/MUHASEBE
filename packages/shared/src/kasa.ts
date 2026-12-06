@@ -187,3 +187,35 @@ export function kasaBakiye(hareketler: Pick<KasaHareket, 'giris' | 'cikis'>[]): 
   }
   return { giris, cikis, bakiye: giris - cikis };
 }
+
+/**
+ * Gün sonu bakiyelerinin en düşüğü (`baslangic` tarihinden itibaren, o gün dahil). Kasa ve vadesiz banka hesabı
+ * yalnızca bugünkü toplamda değil, geçmişteki hiçbir gün sonunda da eksiye düşmemeli: 1 Mart'ta gelen parayla
+ * 15 Ocak tarihli ödeme yapılamaz. Hareket yoksa null.
+ */
+export function enDusukGunSonuBakiye(hareketler: Pick<KasaHareket, 'tarih' | 'giris' | 'cikis'>[], baslangic = ''): { tarih: string; bakiye: number } | null {
+  const gunluk = new Map<string, number>();
+  for (const h of hareketler) gunluk.set(h.tarih, (gunluk.get(h.tarih) ?? 0) + h.giris - h.cikis);
+  let bakiye = 0;
+  let enDusuk: { tarih: string; bakiye: number } | null = null;
+  for (const tarih of [...gunluk.keys()].sort()) {
+    bakiye += gunluk.get(tarih)!;
+    if (tarih >= baslangic && (!enDusuk || bakiye < enDusuk.bakiye)) enDusuk = { tarih, bakiye };
+  }
+  return enDusuk;
+}
+
+/**
+ * Değişiklik (ekleme/silme/düzenleme) hesabı herhangi bir gün sonunda eksiye düşürüyor mu? Değişiklikten önce de
+ * eksi olan (ör. aktarılmış eski) günler yeni işlemi engellemez; yalnızca durumu kötüleştiren değişiklik engellenir.
+ * Engel varsa eksiye düşülen gün ve bakiye döner.
+ */
+export function eksiGunSonu(
+  once: Pick<KasaHareket, 'tarih' | 'giris' | 'cikis'>[],
+  sonra: Pick<KasaHareket, 'tarih' | 'giris' | 'cikis'>[],
+): { tarih: string; bakiye: number } | null {
+  const s = enDusukGunSonuBakiye(sonra);
+  if (!s || s.bakiye >= 0) return null;
+  const o = enDusukGunSonuBakiye(once);
+  return s.bakiye < Math.min(0, o?.bakiye ?? 0) ? s : null;
+}

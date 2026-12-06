@@ -1,4 +1,6 @@
-import { Link, useNavigate } from 'react-router-dom';
+import { useState, type ReactNode } from 'react';
+import { bulutBekleyenVar } from '@/data/bulutSenkron';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { KULLANICI_ROL_ETIKET } from '@muhasebe/shared';
 import { LogoutIcon } from '@/components/icons';
 import { useAuth } from './AuthContext';
@@ -10,6 +12,7 @@ export function KullaniciMenu() {
   const { kullanici, cikis } = useAuth();
   const { firmaSec } = useFirma();
   const navigate = useNavigate();
+  const [cikisOnayi, setCikisOnayi] = useState(false);
   if (!kullanici) return null;
 
   const basHarf = kullanici.adSoyad
@@ -19,6 +22,11 @@ export function KullaniciMenu() {
     .join('');
 
   async function cikisYap() {
+    // Buluta yazılmamış değişiklik varsa ilk tıklamada uyarılır (çıkışta tarayıcıdaki bekleyenler silinir).
+    if (bulutBekleyenVar() && !cikisOnayi) {
+      setCikisOnayi(true);
+      return;
+    }
     await cikis();
     firmaSec(null); // bir sonraki girişte firma ve çalışma yılı yeniden sorulur
     navigate('/giris', { replace: true });
@@ -46,10 +54,33 @@ export function KullaniciMenu() {
         className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-100 hover:text-slate-900"
       >
         <LogoutIcon className="size-4" />
-        <span className="hidden sm:inline">Çıkış</span>
+        {cikisOnayi ? (
+          <span className="text-rose-700">Kaydedilmemiş değişiklikler kaybolacak · Yine de çık</span>
+        ) : (
+          <span className="hidden sm:inline">Çıkış</span>
+        )}
       </button>
     </div>
   );
+}
+
+/** Seçili firmada yalnızca görüntüleme yetkisi varsa sürekli görünen bilgi. */
+export function SaltOkunurUyarisi({ className = '' }: { className?: string }) {
+  const { saltOkunur } = useFirma();
+  if (!saltOkunur) return null;
+  return (
+    <div role="status" className={`rounded-xl border border-sky-200 bg-sky-50 px-4 py-2.5 text-sm text-sky-800 print:hidden ${className}`}>
+      <span className="font-medium">Salt okunur:</span> Bu firmada yalnızca görüntüleme yetkiniz var; kayıt ekleyemez, değiştiremez ve silemezsiniz.
+    </div>
+  );
+}
+
+/** Geçici şifreyle girildiyse şifre değiştirilmeden uygulama kullanılamaz (yalnızca Hesabım sayfası açılır). */
+export function GeciciSifreKapisi({ children }: { children: ReactNode }) {
+  const { kullanici } = useAuth();
+  const { pathname } = useLocation();
+  if (!kullanici?.sifreDegistirilmeli || pathname.endsWith('/hesap')) return <>{children}</>;
+  return <Navigate to="/hesap" replace />;
 }
 
 /** Varsayılan/geçici şifreyle giriş yapıldıysa şifre değiştirme uyarısı. */
@@ -62,7 +93,7 @@ export function SifreUyarisi({ className = '' }: { className?: string }) {
       className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-800 print:hidden ${className}`}
     >
       <span>
-        <span className="font-medium">Varsayılan/geçici şifreyle giriş yaptınız.</span> Güvenliğiniz için şifrenizi
+        <span className="font-medium">Geçici şifreyle giriş yaptınız.</span> Devam etmek için önce şifrenizi
         değiştirin.
       </span>
       <Link to="/hesap" className="font-medium text-amber-900 underline underline-offset-2 hover:no-underline">

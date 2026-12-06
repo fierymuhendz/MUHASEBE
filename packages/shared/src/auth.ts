@@ -9,7 +9,7 @@ export const KULLANICI_ROL_ETIKET: Record<KullaniciRol, string> = {
 };
 
 /** Şifre en az bu kadar karakter olmalı (test ortamı için düşük tutuldu). */
-export const SIFRE_MIN_UZUNLUK = 6;
+export const SIFRE_MIN_UZUNLUK = 8;
 
 /** Kullanıcının istemciye gönderilen hali (şifre özeti asla taşınmaz). */
 export interface Kullanici {
@@ -27,6 +27,8 @@ export interface Kullanici {
    * Yalnızca yönetici kullanıcı listesinde ve oturumdaki kullanıcının kendi kaydında dolu gelir.
    */
   firmalar?: FirmaKimlik[];
+  /** `firmalar` içinden yalnızca görüntüleyebildiği (değiştiremediği) firmalar. */
+  saltOkunur?: FirmaKimlik[];
 }
 
 export interface GirisIstek {
@@ -53,6 +55,8 @@ export interface KullaniciOlusturIstek {
   rol: KullaniciRol;
   /** Kullanıcı rolündeyse girebileceği firmalar. */
   firmalar?: FirmaKimlik[];
+  /** Bu firmalardan yalnızca görüntüleyebileceği olanlar. */
+  saltOkunur?: FirmaKimlik[];
 }
 
 /** E-postayı karşılaştırma için normalleştirir (baştaki/sondaki boşluk, büyük harf). */

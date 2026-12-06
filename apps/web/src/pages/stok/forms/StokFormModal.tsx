@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { KDV_ORANLARI, STOK_TDHP, STOK_TURLERI, STOK_TUR_ETIKET, formatMoney, type StokKart, type StokTur } from '@muhasebe/shared';
 import { Modal } from '@/components/Modal';
+import { useKirli } from '@/components/useKirli';
 import { MoneyInput } from '@/components/MoneyInput';
 import { Button, Field, inputClass } from '@/components/form';
 import { BoxIcon } from '@/components/icons';
@@ -95,8 +96,11 @@ function StokFormInner({ onClose, stok, onSaved }: Props) {
 
   const acilisTutar = Math.round(parseMiktar(f.acilisMiktari) * (acilisMaliyeti ?? alis ?? 0));
 
+  const kirli = useKirli([tur, kod, f, kdv, alis, satis, acilisMaliyeti]);
+
   return (
     <Modal
+      kirli={kirli}
       open
       onClose={onClose}
       size="lg"

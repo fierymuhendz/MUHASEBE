@@ -108,12 +108,24 @@ export function faturaTakipListesi(faturalar: Fatura[], isaretler: FaturaOdemeIs
     if (l) l.push(i);
     else isaretMap.set(i.faturaId, [i]);
   }
-  // İade faturaları: iade edilen fatura no + cari + taraf ile eşleşir.
+  // İade faturaları: iade edilen fatura no + cari + taraf ile eşleşir. Aynı numara birden fazla faturada olabilir
+  // (ör. önceki yıldan devreden fatura ile bu yılın faturası); iade yalnızca BİR faturaya düşer: iade tarihinden
+  // önceki en yeni eşleşen fatura (yoksa en yeni eşleşen).
+  const adaylar = new Map<string, Fatura[]>();
+  for (const f of faturalar) {
+    if (FATURA_TARAF[f.tur].iade) continue;
+    const k = `${FATURA_TARAF[f.tur].taraf}|${f.cariId ?? ''}|${f.belgeNo.trim()}`;
+    const l = adaylar.get(k);
+    if (l) l.push(f);
+    else adaylar.set(k, [f]);
+  }
   const iadeMap = new Map<string, number>();
   for (const f of faturalar) {
     if (!FATURA_TARAF[f.tur].iade || !f.iadeFaturaNo) continue;
     const k = `${FATURA_TARAF[f.tur].taraf}|${f.cariId ?? ''}|${f.iadeFaturaNo.trim()}`;
-    iadeMap.set(k, (iadeMap.get(k) ?? 0) + f.toplam.cariTutar);
+    const l = (adaylar.get(k) ?? []).slice().sort((a, b) => b.tarih.localeCompare(a.tarih));
+    const hedef = l.find((x) => x.tarih <= f.tarih) ?? l[0];
+    if (hedef) iadeMap.set(hedef.id, (iadeMap.get(hedef.id) ?? 0) + f.toplam.cariTutar);
   }
   const sonuc: FaturaTakip[] = [];
   for (const f of faturalar) {
@@ -122,7 +134,7 @@ export function faturaTakipListesi(faturalar: Fatura[], isaretler: FaturaOdemeIs
     const taraf = FATURA_TARAF[f.tur].taraf;
     const fIsaretler = (isaretMap.get(f.id) ?? []).slice().sort((a, b) => a.tarih.localeCompare(b.tarih) || a.zaman.localeCompare(b.zaman));
     const odenen = fIsaretler.reduce((t, i) => t + i.tutar, 0);
-    const iade = iadeMap.get(`${taraf}|${f.cariId ?? ''}|${f.belgeNo}`) ?? 0;
+    const iade = iadeMap.get(f.id) ?? 0;
     const tutar = f.toplam.cariTutar;
     const acik = Math.max(0, tutar - odenen - iade);
     const cariKapali = acik > 0 && !!f.cariId && !!kapaliCariler?.has(f.cariId);

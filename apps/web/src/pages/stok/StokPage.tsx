@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState, type RefObject } from 'react';
+import { tiklanabilirSatir } from '@/components/tiklanabilirSatir';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   STOK_HAREKET_ETIKET,
@@ -12,6 +13,11 @@ import {
 } from '@muhasebe/shared';
 import { PageHeader } from '@/components/PageHeader';
 import { Button, formatTarih, inputClass } from '@/components/form';
+import { DahaFazlaGoster, useKademeli } from '@/components/islem/KademeliListe';
+import { useIslemKisayollari } from '@/components/islem/useIslemKisayollari';
+import { Kbd } from '@/components/Kbd';
+import { kisayolMetni } from '@/lib/kisayol';
+import { KISAYOL } from '@/lib/kisayolHaritasi';
 import { ArrowDownLeftIcon, ArrowUpRightIcon, BoxIcon, ChartIcon, PlusIcon, SearchIcon } from '@/components/icons';
 import { useSilme } from '@/components/silme/SilmeProvider';
 import { useCariStore } from '@/data/cariStore';
@@ -29,6 +35,13 @@ export function StokPage() {
   const store = useCariStore();
   const navigate = useNavigate();
   const [yeniAcik, setYeniAcik] = useState(false);
+  const araRef = useRef<HTMLInputElement>(null);
+
+  useIslemKisayollari({
+    etkin: !yeniAcik,
+    yeni: () => setYeniAcik(true),
+    ara: sekme === 'kartlar' ? () => araRef.current?.focus() : undefined,
+  });
 
   const setParam = (k: string, v: string | null) =>
     setParams(
@@ -62,9 +75,10 @@ export function StokPage() {
         title="Stok"
         description="Stok kartları, kodlar, giriş-çıkış hareketleri ve stok değeri"
         actions={
-          <Button onClick={() => setYeniAcik(true)}>
+          <Button onClick={() => setYeniAcik(true)} title={`Yeni stok kartı (${kisayolMetni(KISAYOL.yeni)})`} aria-keyshortcuts={kisayolMetni(KISAYOL.yeni)}>
             <PlusIcon className="size-4" />
             Yeni stok kartı
+            <Kbd kisayol={KISAYOL.yeni} className="hidden pointer-fine:inline-flex" />
           </Button>
         }
       />
@@ -105,7 +119,7 @@ export function StokPage() {
         ))}
       </div>
 
-      {sekme === 'kartlar' ? <KartListesi params={params} setParam={setParam} /> : <HareketListesi params={params} setParam={setParam} />}
+      {sekme === 'kartlar' ? <KartListesi params={params} setParam={setParam} araRef={araRef} /> : <HareketListesi params={params} setParam={setParam} />}
 
       <StokFormModal open={yeniAcik} onClose={() => setYeniAcik(false)} onSaved={(s) => navigate(`/stok/${s.id}`)} />
     </div>
@@ -118,7 +132,7 @@ type ParamProps = { params: URLSearchParams; setParam: (k: string, v: string | n
 /* Stok kartları                                                        */
 /* ------------------------------------------------------------------ */
 
-function KartListesi({ params, setParam }: ParamProps) {
+function KartListesi({ params, setParam, araRef }: ParamProps & { araRef: RefObject<HTMLInputElement | null> }) {
   const store = useCariStore();
   const silme = useSilme();
   const navigate = useNavigate();
@@ -142,6 +156,7 @@ function KartListesi({ params, setParam }: ParamProps) {
       .sort((a, b) => a.kod.localeCompare(b.kod, 'tr-TR', { numeric: true }));
   }, [store, q, tur, grup, kritik]);
 
+  const kademeli = useKademeli(liste, `${q}|${tur}|${kritik}|${grup}`);
   const toplamDeger = liste.reduce((t, s) => t + store.stokHesabi(s.id).ozet.deger, 0);
 
   return (
@@ -151,7 +166,7 @@ function KartListesi({ params, setParam }: ParamProps) {
           <label className="relative block min-w-0 flex-1">
             <span className="sr-only">Stok ara</span>
             <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400" />
-            <input type="search" value={q} onChange={(e) => setParam('q', e.target.value || null)} placeholder="Stok adı, kodu veya barkod ile ara…" className={`${inputClass} pl-9`} />
+            <input ref={araRef} aria-keyshortcuts="/" type="search" value={q} onChange={(e) => setParam('q', e.target.value || null)} placeholder="Stok adı, kodu veya barkod ile ara…" className={`${inputClass} pl-9`} />
           </label>
           <select aria-label="Stok grubu" className={`${inputClass} md:w-48`} value={grup} onChange={(e) => setParam('grup', e.target.value || null)}>
             <option value="">Tüm gruplar</option>
@@ -193,12 +208,12 @@ function KartListesi({ params, setParam }: ParamProps) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {liste.map((s) => {
+                {kademeli.parca.map((s) => {
                   const o = store.stokHesabi(s.id).ozet;
                   const hizmet = s.tur === 'hizmet';
                   const kr = store.stokKritik(s.id);
                   return (
-                    <tr key={s.id} {...silme.hedef({ tur: 'stok', id: s.id })} className="group cursor-pointer hover:bg-brand-50/40" onClick={() => navigate(`/stok/${s.id}`)}>
+                    <tr key={s.id} {...tiklanabilirSatir(() => navigate(`/stok/${s.id}`), silme.hedef({ tur: 'stok', id: s.id }))} className="group cursor-pointer hover:bg-brand-50/40">
                       <td className="py-2.5 pl-4 font-mono text-xs text-slate-500">{s.kod}</td>
                       <td className="px-3 py-2.5">
                         <Link to={`/stok/${s.id}`} onClick={(e) => e.stopPropagation()} className="block font-medium text-slate-900 group-hover:text-brand-700">
@@ -241,7 +256,7 @@ function KartListesi({ params, setParam }: ParamProps) {
             </table>
           </div>
           <ul className="divide-y divide-slate-100 md:hidden">
-            {liste.map((s) => {
+            {kademeli.parca.map((s) => {
               const o = store.stokHesabi(s.id).ozet;
               const kr = store.stokKritik(s.id);
               return (
@@ -273,6 +288,7 @@ function KartListesi({ params, setParam }: ParamProps) {
               );
             })}
           </ul>
+          <DahaFazlaGoster kalan={kademeli.kalan} onClick={kademeli.dahaFazla} />
         </>
       )}
     </section>
