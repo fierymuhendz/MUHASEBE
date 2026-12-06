@@ -9,7 +9,7 @@ import { useIslemKisayollari } from '@/components/islem/useIslemKisayollari';
 import { Kbd } from '@/components/Kbd';
 import { kisayolMetni } from '@/lib/kisayol';
 import { KISAYOL } from '@/lib/kisayolHaritasi';
-import { ArrowDownLeftIcon, ArrowUpRightIcon, CheckIcon, ChevronDownIcon, CloseIcon, PlusIcon, SearchIcon, SortIcon, UsersIcon } from '@/components/icons';
+import { ArrowDownLeftIcon, ArrowUpRightIcon, CheckIcon, CloseIcon, PlusIcon, SearchIcon, SortIcon, UsersIcon } from '@/components/icons';
 import { SatirMenusu, useSilme } from '@/components/silme/SilmeProvider';
 import { useYeniParam } from '@/lib/yeniParam';
 import { useCariStore } from '@/data/cariStore';
@@ -70,7 +70,6 @@ export function CariListPage() {
   const silme = useSilme();
   const navigate = useNavigate();
   const [adQ, setAdQ] = useState('');
-  const [soyadQ, setSoyadQ] = useState('');
   const [tur, setTur] = useState<CariTur | 'hepsi'>('hepsi');
   const [sort, setSort] = useState<Sort>({ key: 'ad', dir: 'asc' });
   const [yeniAcik, setYeniAcik] = useState(false);
@@ -113,7 +112,7 @@ export function CariListPage() {
       else r = (bakiyeler.get(x.id) ?? 0) - (bakiyeler.get(y.id) ?? 0);
       return r * yon;
     });
-  }, [store.cariler, adQ, soyadQ, tur, sort, bakiyeler]);
+  }, [store.cariler, adQ, tur, sort, bakiyeler]);
 
   const ozet = useMemo(() => {
     let borclu = 0;
@@ -145,8 +144,8 @@ export function CariListPage() {
   const basliktanSirala = (key: SortKey) =>
     setSort((s) => ({ key, dir: s.key === key && s.dir === 'asc' ? 'desc' : 'asc' }));
 
-  const filtreVar = adQ || soyadQ || tur !== 'hepsi';
-  const kademeli = useKademeli(liste, `${adQ}|${soyadQ}|${tur}|${sort.key}${sort.dir}`);
+  const filtreVar = adQ || tur !== 'hepsi';
+  const kademeli = useKademeli(liste, `${adQ}|${tur}|${sort.key}${sort.dir}`);
 
   useIslemKisayollari({
     etkin: !yeniAcik && !topluTurAcik,
@@ -260,7 +259,6 @@ export function CariListPage() {
                 className="text-sm font-medium text-brand-600 hover:underline"
                 onClick={() => {
                   setAdQ('');
-                  setSoyadQ('');
                   setTur('hepsi');
                 }}
               >
@@ -338,8 +336,7 @@ export function CariListPage() {
                   <CariSatirMobil
                     cari={c}
                     bakiye={bakiyeler.get(c.id) ?? 0}
-                    adQ={adQ.trim()}
-                    soyadQ={adQ.trim()}
+                    q={adQ.trim()}
                     secim={secimModu ? { secili: secim.has(c.id), degistir: () => secDegistir(c.id) } : undefined}
                   />
                   {!secimModu && <SatirMenusu hedef={{ tur: 'cari', id: c.id }} />}
@@ -400,14 +397,13 @@ export function CariListPage() {
 function CariSatirMobil({
   cari,
   bakiye,
-  adQ,
-  soyadQ,
+  q,
   secim,
 }: {
   cari: CariKart;
   bakiye: number;
-  adQ: string;
-  soyadQ: string;
+  /** Arama metni (ad ve soyadda vurgulanır). */
+  q: string;
   /** Seçim kipinde satıra dokunmak kartı açmaz, seçer. */
   secim?: { secili: boolean; degistir: () => void };
 }) {
@@ -417,11 +413,11 @@ function CariSatirMobil({
       <CariAvatar cari={cari} />
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium text-slate-900">
-          <Vurgu text={cari.ad} q={adQ} />
+          <Vurgu text={cari.ad} q={q} />
           {cari.soyad && (
             <>
               {' '}
-              <Vurgu text={cari.soyad} q={soyadQ} />
+              <Vurgu text={cari.soyad} q={q} />
             </>
           )}
         </p>

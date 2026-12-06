@@ -36,7 +36,7 @@ export function AppLayout() {
   const [hizli, setHizli] = useState(false);
   const { kullanici } = useAuth();
   const yonetici = kullanici?.rol === 'admin';
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const baslik = sayfaBasligi(pathname);
 
   // Her sekmenin kendi başlığı olsun: "Kasa · Muhasebe".
@@ -48,7 +48,19 @@ export function AppLayout() {
   useEffect(() => {
     setOpen(false);
     setHizli(false);
-  }, [pathname]);
+  }, [pathname, search]);
+
+  // Escape açık mobil paneli kapatır.
+  useEffect(() => {
+    if (!open && !hizli) return;
+    const kapat = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      setOpen(false);
+      setHizli(false);
+    };
+    window.addEventListener('keydown', kapat);
+    return () => window.removeEventListener('keydown', kapat);
+  }, [open, hizli]);
 
   const seciliMi = (item: NavItem) =>
     item.path === '/' ? pathname === '/' : pathname === item.path || pathname.startsWith(`${item.path}/`) || !!item.altYollar?.some((y) => pathname === y || pathname.startsWith(`${y}/`));
@@ -60,8 +72,9 @@ export function AppLayout() {
         {open && <div className="fixed inset-0 z-40 bg-slate-900/40 lg:hidden" onClick={() => setOpen(false)} />}
 
         <aside
-          className={`fixed inset-y-0 left-0 z-50 w-64 transform border-r border-slate-200 bg-white transition-transform print:hidden lg:static lg:z-auto lg:w-60 lg:translate-x-0 ${
-            open ? 'translate-x-0' : '-translate-x-full'
+          className={`fixed inset-y-0 left-0 z-50 w-64 transform border-r border-slate-200 bg-white transition-[transform,visibility] print:hidden lg:static lg:z-auto lg:w-60 lg:translate-x-0 ${
+            // Kapalıyken mobilde görünmez: klavye/ekran okuyucu ekran dışındaki bağlantılara gitmesin.
+            open ? 'translate-x-0' : '-translate-x-full max-lg:invisible'
           }`}
         >
           <div className="flex h-14 items-center justify-between border-b border-slate-200 px-4">
@@ -140,13 +153,14 @@ export function AppLayout() {
                 onClick={() => setHizli(true)}
                 aria-label="Hızlı işlem"
                 aria-haspopup="dialog"
+                aria-expanded={hizli}
                 className="-mt-5 grid size-14 place-items-center rounded-full bg-brand-600 text-white shadow-lg shadow-brand-600/30 active:scale-95"
               >
                 <PlusIcon className="size-6" />
               </button>
             </div>
             <AltSekme to="/faturalar" etiket="Fatura" Simge={InvoiceIcon} secili={pathname.startsWith('/faturalar')} />
-            <button type="button" onClick={() => setOpen(true)} className="flex min-h-14 flex-col items-center justify-center gap-0.5 text-xs font-medium text-slate-500">
+            <button type="button" onClick={() => setOpen(true)} aria-expanded={open} className="flex min-h-14 flex-col items-center justify-center gap-0.5 text-xs font-medium text-slate-500">
               <MenuIcon className="size-5" />
               Menü
             </button>
@@ -165,8 +179,8 @@ export function AppLayout() {
               </button>
             </div>
             <div className="grid grid-cols-2 gap-2">
-              {HIZLI_ISLEMLER.map((h) => (
-                <Link key={h.to} to={h.to} className="flex min-h-14 items-center gap-3 rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-medium text-slate-800 active:bg-slate-50">
+              {HIZLI_ISLEMLER.map((h, i) => (
+                <Link key={h.to} to={h.to} autoFocus={i === 0} onClick={() => setHizli(false)} className="flex min-h-14 items-center gap-3 rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-medium text-slate-800 active:bg-slate-50">
                   <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand-700">
                     <h.Simge className="size-[18px]" />
                   </span>

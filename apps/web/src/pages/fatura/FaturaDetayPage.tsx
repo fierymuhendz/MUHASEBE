@@ -48,7 +48,6 @@ export function FaturaDetayPage() {
 
   const t = faturaTaraf(f, store.cariById);
   const mustahsil = f.tur === 'mustahsil-makbuzu';
-  const perakende = FATURA_TARAF[f.tur].perakende;
   const iadeEdilen = store.faturaByBelgeNo(f.iadeFaturaNo);
   const kasa = store.kasaById(f.kasaId);
   const kdvDagilim = new Map<number, { matrah: number; kdv: number }>();

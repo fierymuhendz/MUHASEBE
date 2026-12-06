@@ -1,6 +1,6 @@
 /* Kasa sayfalarında ortak küçük parçalar. */
 import type { ComponentType } from 'react';
-import { KASA_ISLEM_YON, formatMoney, type KasaIslemTuru } from '@muhasebe/shared';
+import { formatMoney, type KasaIslemTuru } from '@muhasebe/shared';
 import { ArrowDownLeftIcon, ArrowUpRightIcon, BankIcon, ChequeIcon, FileIcon, InvoiceIcon } from '@/components/icons';
 
 type IconC = ComponentType<{ className?: string }>;

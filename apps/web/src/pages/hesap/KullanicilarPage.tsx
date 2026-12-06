@@ -20,7 +20,7 @@ import { authArka } from '@/lib/authArka';
 const BOS = { eposta: '', adSoyad: '', sifre: '', rol: 'kullanici' as KullaniciRol, firmalar: [] as FirmaKimlik[], saltOkunur: [] as FirmaKimlik[] };
 
 /**
- * Firma yetkisi seçimi: her firma bir düğme; tıklandıkça yetkisiz → tam yetki (✓) → salt okunur (👁) → yetkisiz.
+ * Firma yetkisi seçimi: her firma bir düğme; tıklandıkça yetkisiz → tam yetki (onay simgesi) → salt okunur (göz simgesi) → yetkisiz.
  * Yönetici rolü tüm firmalara tam yetkiyle girer.
  */
 function FirmaSecimi({
@@ -153,7 +153,7 @@ export function KullanicilarPage() {
       <AyarlaraDon />
       <PageHeader
         title="Kullanıcılar"
-        description={`Sisteme giriş yapabilecek kişiler ve girebilecekleri firmalar. Yöneticiler tüm firmalara girer; kullanıcılar yalnızca işaretli firmaları görür; 👁 işaretli firmada yalnızca görüntüleyebilir, değişiklik yapamaz.${demo ? ' (Demo: bu tarayıcıda saklanır)' : ''}`}
+        description={`Sisteme giriş yapabilecek kişiler ve girebilecekleri firmalar. Yöneticiler tüm firmalara girer; kullanıcılar yalnızca işaretli firmaları görür; göz simgeli (salt okunur) firmada yalnızca görüntüleyebilir, değişiklik yapamaz.${demo ? ' (Demo: bu tarayıcıda saklanır)' : ''}`}
         actions={
           !formAcik && (
             <Button onClick={() => setFormAcik(true)}>

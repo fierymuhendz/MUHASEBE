@@ -412,7 +412,6 @@ export function zirveDokumPaketi(state: State, d: ZirveDokum, simdi = new Date()
   for (const [ad, n] of bilinmeyen) uyarilar.push(`${n} adet "${ad}" fişi tanınmadı, alınmadı.`);
 
   /* ---------------- Çekler ---------------- */
-  const bordro = new Map(d.cekBordrolari.map((b) => [`${b.BRDTUR}|${b.BRDNO}`, b]));
   /** Bordro → cari hareketinin islemId'si. */
   const bordroIslem = new Map<string, string>();
   const BORDRO_CARI: Record<number, { tur: CariIslemTuru; borc: boolean; kisa: string }> = {

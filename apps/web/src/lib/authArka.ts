@@ -8,7 +8,6 @@
 import {
   FIRMALAR,
   VARSAYILAN_FIRMA,
-  epostaNormal,
   firmaBul,
   firmaKimlikMi,
   girisEpostasi,

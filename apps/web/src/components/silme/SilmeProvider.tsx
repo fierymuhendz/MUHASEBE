@@ -13,7 +13,7 @@ import { useAuth } from '@/auth/AuthContext';
 import { Modal } from '@/components/Modal';
 import { Button, Field, bugunISO, inputClass } from '@/components/form';
 import { OdemeIsaretModal } from '@/components/vade/OdemeIsaretModal';
-import { CheckIcon, ChevronRightIcon, DotsIcon, EyeIcon, PaperclipIcon, PencilIcon, PlusIcon, TrashIcon } from '@/components/icons';
+import { CheckIcon, ChevronRightIcon, CloseIcon, DotsIcon, EyeIcon, PaperclipIcon, PencilIcon, PlusIcon, TrashIcon } from '@/components/icons';
 import { BelgePenceresi, type BelgeKipi } from '@/components/belge/BelgePenceresi';
 import { DuzenlePenceresi, type Ekran } from './DuzenlePenceresi';
 import { CariFormModal } from '@/pages/cari/forms/CariFormModal';
@@ -250,7 +250,13 @@ export function SatirMenusu({ hedef: h, secenek, className = '' }: { hedef: Silm
         const r = e.currentTarget.getBoundingClientRect();
         menuyuAc(h, r.right - 240, r.bottom + 4, secenek);
       }}
-      onContextMenu={(e) => e.stopPropagation()}
+      onContextMenu={(e) => {
+        // Düğmeye sağ tık da aynı menüyü açar (tarayıcı menüsü değil).
+        e.preventDefault();
+        e.stopPropagation();
+        const r = e.currentTarget.getBoundingClientRect();
+        menuyuAc(h, r.right - 240, r.bottom + 4, secenek);
+      }}
       className={`islem-menusu inline-grid size-8 shrink-0 place-items-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 focus-visible:bg-slate-100 focus-visible:text-slate-700 ${className}`}
     >
       <DotsIcon className="size-5" />
@@ -601,7 +607,7 @@ function SilindiBildirimi({ id, baslik, onKapat }: { id: string; baslik: string;
             Geri al
           </button>
           <button type="button" onClick={onKapat} aria-label="Kapat" className="shrink-0 text-slate-400 hover:text-white">
-            ✕
+            <CloseIcon className="size-4" />
           </button>
         </div>
         {hata && <p className="mt-2 text-xs text-rose-300">{hata}</p>}
