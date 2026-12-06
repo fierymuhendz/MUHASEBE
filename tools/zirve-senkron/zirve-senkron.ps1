@@ -28,7 +28,8 @@ try {
   $servis = Get-Service -Name $Ayar.sqlServis -ErrorAction SilentlyContinue
   if (-not $servis -or $servis.Status -ne 'Running') { return }
 
-  $yillar = @($simdi.Year - 1, $simdi.Year)
+  # Parantez şart: PowerShell'de virgül eksiden önce gelir.
+  $yillar = @(($simdi.Year - 1), $simdi.Year)
   foreach ($yil in $yillar) {
     $vt = $Ayar.veritabaniDeseni -replace '\{yil\}', $yil
     $izDosyasi = Join-Path $DurumKlasor "parmakizi-$yil.txt"
