@@ -34,6 +34,14 @@ import { durumdanSatirlar, farkHesapla, parcala, satirlariUygula, degisikliktenS
 export const BULUT_SURUM = 6;
 /** Tek yazıştaki en fazla kayıt (büyük yazışlar parçalanır). */
 const PARCA_BOYUTU = 1000;
+/** Zaman aşımında parça bu boyuta kadar küçültülür. */
+const EN_KUCUK_PARCA = 50;
+
+/** Sunucu ifadesi zaman aşımına uğradı mı (PostgreSQL 57014; işlem geri alınmıştır, aynı revizyonla tekrar denenebilir). */
+function zamanAsimiMi(e: unknown): boolean {
+  const h = e as { code?: string; message?: string } | null;
+  return h?.code === '57014' || /statement timeout/i.test(h?.message ?? '');
+}
 /** Satır okumada sayfa boyutu (Supabase varsayılan üst sınırı). */
 const OKUMA_SAYFASI = 1000;
 
@@ -550,10 +558,25 @@ export class BulutSenkron {
         let ara = taban ? { veri: taban.veri, siralar: taban.siralar } : undefined;
         try {
           // Fark yoksa (ör. değişiklik zaten yazılmış) sunucuya gitmeye gerek yok; yeni yıl ise yine de oluşturulur.
-          for (const parca of taban && !degisiklikler.length ? [] : parcala(degisiklikler, PARCA_BOYUTU)) {
-            rev = await this.yaz(k, rev, etiket(gonderilen), parca);
-            ara = satirlariUygula(ara?.veri, ara?.siralar, parca.map(degisikliktenSatir));
-            this.taban.set(k, { ...ara, revizyon: rev });
+          // Sunucu bir parçayı zaman aşımıyla keserse (işlem geri alınır) aynı yer daha küçük parçayla yeniden denenir.
+          if (!taban || degisiklikler.length) {
+            let boyut = PARCA_BOYUTU;
+            let i = 0;
+            do {
+              const parca = degisiklikler.slice(i, i + boyut);
+              try {
+                rev = await this.yaz(k, rev, etiket(gonderilen), parca);
+              } catch (e) {
+                if (zamanAsimiMi(e) && parca.length > EN_KUCUK_PARCA) {
+                  boyut = Math.max(EN_KUCUK_PARCA, Math.floor(parca.length / 2));
+                  continue;
+                }
+                throw e;
+              }
+              ara = satirlariUygula(ara?.veri, ara?.siralar, parca.map(degisikliktenSatir));
+              this.taban.set(k, { ...ara, revizyon: rev });
+              i += parca.length;
+            } while (i < degisiklikler.length);
           }
         } catch (e) {
           const kod = hataKodu(e);
