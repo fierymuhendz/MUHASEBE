@@ -10,14 +10,13 @@ import { Bildirim } from '@/components/islem/Bildirim';
 import { KisayolYardimi } from '@/components/islem/KisayolYardimi';
 import { DahaFazlaGoster, useKademeli } from '@/components/islem/KademeliListe';
 import { FiltreCipleri, hareketFiltreUygun } from '@/components/islem/hareketFiltre';
-import { Rakam } from '@/components/islem/Rakam';
 import { YeniIslemPaneli, type IslemGrubu as PanelGrubu } from '@/components/islem/YeniIslemPaneli';
 import { useIslemKisayollari } from '@/components/islem/useIslemKisayollari';
 import { Kbd } from '@/components/Kbd';
 import { kisayolMetni, type Kisayol } from '@/lib/kisayol';
 import { KISAYOL } from '@/lib/kisayolHaritasi';
 import { BankIcon, CashIcon, CheckIcon, CopyIcon, FileIcon, PercentIcon, PlusIcon, SearchIcon, SwapIcon, UsersIcon } from '@/components/icons';
-import { BelgeIsareti, useSilme } from '@/components/silme/SilmeProvider';
+import { BelgeIsareti, SatirMenusu, useSilme } from '@/components/silme/SilmeProvider';
 import { useCariStore } from '@/data/cariStore';
 import { cariAdi, trLower } from '../cari/cariUi';
 import { BankaHesapFormModal } from './forms/BankaHesapFormModal';
@@ -190,7 +189,7 @@ export function BankaPage() {
   if (!hesap) {
     return (
       <div className="mx-auto max-w-7xl">
-        <PageHeader title="Banka" description="Henüz banka hesabı tanımlı değil." actions={<Button onClick={() => setYeniHesap(true)}>Yeni hesap</Button>} />
+        <PageHeader title="Banka" actions={<Button onClick={() => setYeniHesap(true)}>Yeni hesap</Button>} />
         {yeniHesap && <BankaHesapFormModal onClose={() => setYeniHesap(false)} onSaved={(h, m) => hesapEklendi(h.id, m)} />}
       </div>
     );
@@ -237,7 +236,6 @@ export function BankaPage() {
     <div className="mx-auto max-w-7xl">
       <PageHeader
         title="Banka"
-        description={`${hesaplar.length} hesap · toplam ${formatMoney(toplamBakiye)}`}
         actions={
           <Button variant="secondary" onClick={() => setYeniHesap(true)} title={`Yeni hesap (${kisayolMetni(YENI_HESAP_KISAYOL)})`} aria-keyshortcuts={kisayolMetni(YENI_HESAP_KISAYOL)}>
             <PlusIcon className="size-4" />
@@ -252,33 +250,30 @@ export function BankaPage() {
         {hesaplar.map((b) => {
           const secili = b.id === hesap.id;
           return (
-            <button
+            <div
               key={b.id}
               {...silme.hedef({ tur: 'banka-hesabi', id: b.id })}
-              type="button"
-              role="tab"
-              aria-selected={secili}
-              onClick={() => setHesapId(b.id)}
-              className={`flex w-60 shrink-0 flex-col gap-3 rounded-2xl border bg-white p-4 text-left transition sm:w-64 ${
-                secili ? 'border-brand-500 ring-4 ring-brand-500/10' : 'border-slate-200 opacity-80 hover:opacity-100'
-              }`}
+              className={`relative w-60 shrink-0 rounded-2xl border bg-white transition sm:w-64 ${secili ? 'border-brand-500 ring-4 ring-brand-500/10' : 'border-slate-200 opacity-80 hover:opacity-100'}`}
             >
-              <span className="flex items-center gap-3">
-                <span className={`grid size-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br text-white shadow-sm ${bankaRenk(b.banka)}`}>
-                  <BankIcon className="size-[18px]" />
-                </span>
-                <span className="min-w-0">
-                  <span className="block truncate text-sm font-semibold text-slate-900">{b.banka}</span>
-                  <span className="block truncate text-xs text-slate-500">
-                    {b.sube ?? '—'} · {b.kod}
+              <button type="button" role="tab" aria-selected={secili} onClick={() => setHesapId(b.id)} className="flex w-full flex-col gap-3 rounded-2xl p-4 pr-12 text-left">
+                <span className="flex items-center gap-3">
+                  <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700">
+                    <BankIcon className="size-[18px]" />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-semibold text-slate-900">{b.banka}</span>
+                    <span className="block truncate text-xs text-slate-500">
+                      {b.sube ?? '—'} · {b.kod}
+                    </span>
                   </span>
                 </span>
-              </span>
-              <span className="flex items-end justify-between gap-2">
-                <span className="truncate font-mono text-xs text-slate-400">{b.iban ? `…${b.iban.replace(/\s+/g, '').slice(-6)}` : b.hesapNo ? `No ${b.hesapNo}` : 'IBAN yok'}</span>
-                <BankaTutar kurus={store.bankaBakiyesi(b.id)} className="text-base font-semibold" />
-              </span>
-            </button>
+                <span className="flex items-end justify-between gap-2">
+                  <span className="truncate font-mono text-xs text-slate-400">{b.iban ? `…${b.iban.replace(/\s+/g, '').slice(-6)}` : b.hesapNo ? `No ${b.hesapNo}` : 'IBAN yok'}</span>
+                  <BankaTutar kurus={store.bankaBakiyesi(b.id)} className="text-base font-semibold" />
+                </span>
+              </button>
+              <SatirMenusu hedef={{ tur: 'banka-hesabi', id: b.id }} className="absolute top-2 right-2" />
+            </div>
           );
         })}
         <button
@@ -294,66 +289,63 @@ export function BankaPage() {
       </div>
 
       {/* Hesap özeti */}
-      <section className="relative overflow-hidden rounded-3xl border border-slate-200/80 bg-white p-5 shadow-sm sm:p-6">
-        <div className="pointer-events-none absolute -top-24 -right-24 size-64 rounded-full bg-sky-400/15 blur-3xl" />
-        <div className="relative flex flex-col gap-5 lg:flex-row lg:items-center">
-          <div className="flex min-w-0 flex-1 items-center gap-4">
-            <span className={`grid size-14 shrink-0 place-items-center rounded-2xl bg-gradient-to-br text-white shadow-sm ${bankaRenk(hesap.banka)}`}>
-              <BankIcon className="size-7" />
-            </span>
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="truncate text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl">{hesap.ad}</h2>
-                {hesap.varsayilan && <span className="rounded-full bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-700 ring-1 ring-sky-500/20 ring-inset">Varsayılan</span>}
-              </div>
-              <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-slate-500">
-                {hesap.iban ? (
-                  <>
-                    <span className="font-mono">{hesap.iban}</span>
-                    <button type="button" onClick={ibanKopyala} className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-brand-600 hover:bg-brand-50" aria-label="IBAN'ı kopyala">
-                      {kopyalandi ? <CheckIcon className="size-3.5" /> : <CopyIcon className="size-3.5" />}
-                      {kopyalandi ? 'Kopyalandı' : 'Kopyala'}
-                    </button>
-                  </>
-                ) : (
-                  <span className="text-slate-400">IBAN girilmemiş</span>
-                )}
-              </div>
-              <p className="text-xs text-slate-400">
+      <section className="flex flex-col gap-3 rounded-2xl border border-slate-200/80 bg-white px-4 py-3 shadow-sm sm:flex-row sm:items-center sm:gap-6">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700">
+            <BankIcon className="size-5" />
+          </span>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="truncate text-base font-semibold text-slate-900">{hesap.ad}</h2>
+              {hesap.varsayilan && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">Varsayılan</span>}
+            </div>
+            <div className="flex flex-wrap items-center gap-x-2 text-xs text-slate-500">
+              {hesap.iban ? (
+                <>
+                  <span className="font-mono">{hesap.iban}</span>
+                  <button type="button" onClick={ibanKopyala} className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-brand-600 hover:bg-brand-50" aria-label="IBAN'ı kopyala">
+                    {kopyalandi ? <CheckIcon className="size-3.5" /> : <CopyIcon className="size-3.5" />}
+                    {kopyalandi ? 'Kopyalandı' : 'Kopyala'}
+                  </button>
+                </>
+              ) : (
+                <span className="text-slate-400">IBAN girilmemiş</span>
+              )}
+              <span className="font-mono">
                 {hesap.kod}
                 {hesap.hesapNo ? ` · Hesap no ${hesap.hesapNo}` : ''} · {hesap.paraBirimi} vadesiz
-              </p>
+              </span>
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-2 rounded-2xl bg-slate-50 p-3 ring-1 ring-slate-200/70 ring-inset sm:grid-cols-4 sm:gap-4 sm:p-4 lg:w-[38rem]">
-            <Rakam label="Toplam giriş" value={<span className="text-emerald-700">{formatMoney(tumGiris)}</span>} />
-            <Rakam label="Toplam çıkış" value={<span className="text-rose-700">{formatMoney(tumCikis)}</span>} />
-            <Rakam label="Masraf / komisyon" value={formatMoney(tumMasraf)} />
-            <Rakam label="Hesap bakiyesi" value={<BankaTutar kurus={bakiye} />} vurgulu />
-          </div>
         </div>
+        <dl className="flex flex-wrap items-baseline gap-x-6 gap-y-1 text-sm">
+          <div className="flex items-baseline gap-1.5">
+            <dt className="text-xs text-slate-500">Giriş</dt>
+            <dd className="font-medium text-emerald-700 tabular-nums">{formatMoney(tumGiris)}</dd>
+          </div>
+          <div className="flex items-baseline gap-1.5">
+            <dt className="text-xs text-slate-500">Çıkış</dt>
+            <dd className="font-medium text-rose-700 tabular-nums">{formatMoney(tumCikis)}</dd>
+          </div>
+          <div className="flex items-baseline gap-1.5">
+            <dt className="text-xs text-slate-500">Masraf</dt>
+            <dd className="font-medium text-slate-900 tabular-nums">{formatMoney(tumMasraf)}</dd>
+          </div>
+          <div className="flex items-baseline gap-2 sm:border-l sm:border-slate-200 sm:pl-6">
+            <dt className="text-xs font-medium text-slate-500">Bakiye</dt>
+            <dd className="text-2xl font-semibold tabular-nums">
+              <BankaTutar kurus={bakiye} />
+            </dd>
+          </div>
+        </dl>
       </section>
 
       <YeniIslemPaneli
         kimlik="banka-yeni-islem"
         aciklama="Bu hesaba havale, kasa, virman, masraf veya açılış kaydı ekleyin"
         gruplar={PANEL_GRUPLARI}
-        izgara="sm:grid-cols-2 lg:grid-cols-3"
         onSec={setAktif}
         onYardim={() => setYardim(true)}
-        baslikSagi={
-          <span className="hidden items-center gap-3 text-xs text-slate-500 md:flex">
-            <span className="flex items-center gap-1.5">
-              <YonIsareti yon="giris" /> Hesaba giriş
-            </span>
-            <span className="flex items-center gap-1.5">
-              <YonIsareti yon="cikis" /> Hesaptan çıkış
-            </span>
-            <span className="flex items-center gap-1.5">
-              <YonIsareti yon="transfer" /> Hesaplar arası
-            </span>
-          </span>
-        }
       />
 
       {/* Banka hareketleri */}
@@ -393,6 +385,7 @@ export function BankaPage() {
                   <th className="px-3 py-2.5 text-right font-medium">Giriş</th>
                   <th className="px-3 py-2.5 text-right font-medium">Çıkış</th>
                   <th className="py-2.5 pr-4 text-right font-medium">Bakiye</th>
+                  <th className="w-12" />
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -405,6 +398,7 @@ export function BankaPage() {
                     <td className="py-2.5 pr-4 text-right font-medium">
                       <BankaTutar kurus={devreden} />
                     </td>
+                    <td />
                   </tr>
                 )}
                 {kademeli.parca.map((h) => (
@@ -431,6 +425,9 @@ export function BankaPage() {
                     <td className="py-2.5 pr-4 text-right font-medium whitespace-nowrap">
                       <BankaTutar kurus={h.bakiye} />
                     </td>
+                    <td className="py-2.5 pr-2 text-right">
+                      <SatirMenusu hedef={{ tur: 'islem', islemId: h.islemId }} />
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -444,6 +441,7 @@ export function BankaPage() {
                   <td className="py-3 pr-4 text-right">
                     <BankaTutar kurus={aralikta[aralikta.length - 1]?.bakiye ?? devreden ?? 0} />
                   </td>
+                  <td />
                 </tr>
               </tfoot>
             </table>
@@ -474,6 +472,7 @@ export function BankaPage() {
                       Bakiye <BankaTutar kurus={h.bakiye} />
                     </p>
                   </div>
+                  <SatirMenusu hedef={{ tur: 'islem', islemId: h.islemId }} className="-mr-2 self-center" />
                 </li>
               ))}
             </ul>

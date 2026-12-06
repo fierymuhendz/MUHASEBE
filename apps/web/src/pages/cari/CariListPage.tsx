@@ -10,7 +10,8 @@ import { Kbd } from '@/components/Kbd';
 import { kisayolMetni } from '@/lib/kisayol';
 import { KISAYOL } from '@/lib/kisayolHaritasi';
 import { ArrowDownLeftIcon, ArrowUpRightIcon, CheckIcon, ChevronDownIcon, CloseIcon, PlusIcon, SearchIcon, SortIcon, UsersIcon } from '@/components/icons';
-import { useSilme } from '@/components/silme/SilmeProvider';
+import { SatirMenusu, useSilme } from '@/components/silme/SilmeProvider';
+import { useYeniParam } from '@/lib/yeniParam';
 import { useCariStore } from '@/data/cariStore';
 import { gorunenTurler, useCariTurleri } from '@/data/cariTurleri';
 import { Bakiye, CariAvatar, TurBadge, turStili, trCompare, trLower } from './cariUi';
@@ -73,6 +74,7 @@ export function CariListPage() {
   const [tur, setTur] = useState<CariTur | 'hepsi'>('hepsi');
   const [sort, setSort] = useState<Sort>({ key: 'ad', dir: 'asc' });
   const [yeniAcik, setYeniAcik] = useState(false);
+  useYeniParam(() => setYeniAcik(true));
   // Toplu işlem seçimi (kimlikler). Yalnızca listede görünen seçili kartlar işleme girer.
   const [secim, setSecim] = useState<Set<string>>(() => new Set());
   // Mobilde satıra dokunmak kartı açar; "Seç" ile seçim kipine geçilir.
@@ -95,12 +97,9 @@ export function CariListPage() {
 
   const liste = useMemo(() => {
     const a = trLower(adQ.trim());
-    const s = trLower(soyadQ.trim());
+    // Tek arama kutusu: ad, soyad, ünvan ve kod birlikte aranır.
     const filtreli = store.cariler.filter(
-      (c) =>
-        (tur === 'hepsi' || c.tur === tur) &&
-        (!a || trLower(c.ad).includes(a)) &&
-        (!s || trLower(c.soyad ?? '').includes(s)),
+      (c) => (tur === 'hepsi' || c.tur === tur) && (!a || trLower(`${c.ad} ${c.soyad ?? ''} ${c.kod}`).includes(a) || trLower(`${c.soyad ?? ''} ${c.ad}`).includes(a)),
     );
     const yon = sort.dir === 'asc' ? 1 : -1;
     return filtreli.sort((x, y) => {
@@ -182,8 +181,7 @@ export function CariListPage() {
         {/* Araç çubuğu */}
         <div className="space-y-3 border-b border-slate-100 p-4">
           <div className="flex flex-col gap-2 md:flex-row">
-            <SearchBox label="Ad ile ara" value={adQ} onChange={setAdQ} placeholder="Ad / ünvan ile ara…" inputRef={araRef} />
-            <SearchBox label="Soyad ile ara" value={soyadQ} onChange={setSoyadQ} placeholder="Soyad ile ara…" />
+            <SearchBox label="Cari ara" value={adQ} onChange={setAdQ} placeholder="Ad, soyad, ünvan ya da kod ile ara…" inputRef={araRef} />
             <label className="relative md:w-64">
               <span className="sr-only">Sıralama</span>
               <SortIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400" />
@@ -204,7 +202,6 @@ export function CariListPage() {
                   <option value={`${sort.key}-${sort.dir}`}>Özel sıralama</option>
                 )}
               </select>
-              <ChevronDownIcon className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-slate-400" />
             </label>
           </div>
           {bilgi && (
@@ -291,9 +288,10 @@ export function CariListPage() {
                   </Th>
                   <th className="px-3 py-2.5 font-medium">Tür</th>
                   <th className="hidden px-3 py-2.5 font-medium lg:table-cell">İl</th>
-                  <Th onClick={() => basliktanSirala('bakiye')} aktif={sort.key === 'bakiye'} dir={sort.dir} className="pr-4 text-right" alignRight>
+                  <Th onClick={() => basliktanSirala('bakiye')} aktif={sort.key === 'bakiye'} dir={sort.dir} className="pr-1 text-right" alignRight>
                     Bakiye
                   </Th>
+                  <th className="w-12" />
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -317,13 +315,16 @@ export function CariListPage() {
                         </span>
                       </Link>
                     </td>
-                    <td className="px-3 py-2.5 text-slate-700">{c.soyad ? <Vurgu text={c.soyad} q={soyadQ.trim()} /> : <span className="text-slate-300">—</span>}</td>
+                    <td className="px-3 py-2.5 text-slate-700">{c.soyad ? <Vurgu text={c.soyad} q={adQ.trim()} /> : <span className="text-slate-300">—</span>}</td>
                     <td className="px-3 py-2.5">
                       <TurBadge tur={c.tur} />
                     </td>
                     <td className="hidden px-3 py-2.5 text-slate-500 lg:table-cell">{c.il ?? '—'}</td>
-                    <td className="py-2.5 pr-4 text-right font-medium">
+                    <td className="py-2.5 pr-1 text-right font-medium">
                       <Bakiye kurus={bakiyeler.get(c.id) ?? 0} />
+                    </td>
+                    <td className="py-2.5 pr-2 text-right" onClick={(e) => e.stopPropagation()}>
+                      <SatirMenusu hedef={{ tur: 'cari', id: c.id }} />
                     </td>
                   </tr>
                 ))}
@@ -333,14 +334,15 @@ export function CariListPage() {
             {/* Mobil kart listesi */}
             <ul className="divide-y divide-slate-100 md:hidden">
               {kademeli.parca.map((c) => (
-                <li key={c.id} {...silme.hedef({ tur: 'cari', id: c.id })}>
+                <li key={c.id} {...silme.hedef({ tur: 'cari', id: c.id })} className="flex items-center pr-2">
                   <CariSatirMobil
                     cari={c}
                     bakiye={bakiyeler.get(c.id) ?? 0}
                     adQ={adQ.trim()}
-                    soyadQ={soyadQ.trim()}
+                    soyadQ={adQ.trim()}
                     secim={secimModu ? { secili: secim.has(c.id), degistir: () => secDegistir(c.id) } : undefined}
                   />
+                  {!secimModu && <SatirMenusu hedef={{ tur: 'cari', id: c.id }} />}
                 </li>
               ))}
             </ul>
@@ -434,14 +436,14 @@ function CariSatirMobil({
   );
   if (secim) {
     return (
-      <label className={`flex cursor-pointer items-center gap-3 px-4 py-3 ${secim.secili ? 'bg-brand-50/70' : 'active:bg-slate-50'}`}>
+      <label className={`flex min-w-0 flex-1 cursor-pointer items-center gap-3 px-4 py-3 ${secim.secili ? 'bg-brand-50/70' : 'active:bg-slate-50'}`}>
         <SecimKutusu checked={secim.secili} onChange={secim.degistir} label={`${cari.ad} seç`} />
         {icerik}
       </label>
     );
   }
   return (
-    <Link to={`/cari/${cari.id}`} className="flex items-center gap-3 px-4 py-3 active:bg-slate-50">
+    <Link to={`/cari/${cari.id}`} className="flex min-w-0 flex-1 items-center gap-3 py-3 pl-4 active:bg-slate-50">
       {icerik}
     </Link>
   );

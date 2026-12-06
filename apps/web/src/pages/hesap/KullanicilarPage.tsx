@@ -13,7 +13,7 @@ import {
 } from '@muhasebe/shared';
 import { PageHeader } from '@/components/PageHeader';
 import { Button, Field, formatTarih, inputClass } from '@/components/form';
-import { PlusIcon, TrashIcon } from '@/components/icons';
+import { CheckIcon, EyeIcon, PlusIcon, TrashIcon } from '@/components/icons';
 import { useAuth } from '@/auth/AuthContext';
 import { authArka } from '@/lib/authArka';
 
@@ -60,7 +60,7 @@ function FirmaSecimi({
                   : 'border-slate-200 bg-white text-slate-400 hover:text-slate-600'
             } ${kilitli ? 'opacity-60' : ''}`}
           >
-            {okur ? '👁 ' : acik ? '✓ ' : ''}
+            {okur ? <EyeIcon className="mr-1 inline size-3.5 align-[-2px]" /> : acik ? <CheckIcon className="mr-1 inline size-3.5 align-[-2px]" /> : null}
             {f.kisaAd}
             {okur ? ' (salt okunur)' : ''}
           </button>

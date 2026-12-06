@@ -17,14 +17,14 @@ export function CalismaYiliRozeti({ className = '', kisa = false }: { className?
   const donus = sonra !== '/' ? `?sonra=${encodeURIComponent(sonra)}` : '';
   const f = firmaBul(firma);
   return (
-    <div className={`flex min-w-0 items-center gap-2 text-sm text-slate-500 ${className}`}>
+    <div className={`flex min-w-0 items-center ${kisa ? 'gap-1' : 'gap-2'} text-sm text-slate-500 ${className}`}>
       <Link to={`/firma-sec${donus}`} title="Firmayı değiştir" className={`${rozet} min-w-0`}>
-        <BuildingIcon className="size-3.5 shrink-0" />
+        <BuildingIcon className={`size-3.5 shrink-0 ${kisa ? 'hidden min-[400px]:block' : ''}`} />
         <span className={`truncate ${kisa ? '' : 'sm:hidden'}`}>{f?.kisaAd ?? '—'}</span>
         {!kisa && <span className="hidden truncate sm:inline">{f?.ad ?? '—'}</span>}
       </Link>
       <Link to={`/yil-sec${donus}`} title="Çalışma yılını değiştir" className={rozet}>
-        <CalendarIcon className="size-3.5" />
+        <CalendarIcon className={`size-3.5 ${kisa ? 'hidden min-[400px]:block' : ''}`} />
         {yil ?? '—'} {!kisa && <span className="hidden font-normal text-slate-400 sm:inline">çalışma yılı</span>}
       </Link>
     </div>

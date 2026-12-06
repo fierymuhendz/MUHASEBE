@@ -7,17 +7,17 @@ import { Button, bugunISO, formatTarih, inputClass } from '@/components/form';
 import { AcilisFisiModal } from '@/components/AcilisFisiModal';
 import { YonIsareti } from '@/components/IslemMenusu';
 import { Bildirim } from '@/components/islem/Bildirim';
+import { useYeniParam } from '@/lib/yeniParam';
 import { KisayolYardimi } from '@/components/islem/KisayolYardimi';
 import { DahaFazlaGoster, useKademeli } from '@/components/islem/KademeliListe';
 import { FiltreCipleri, hareketFiltreUygun } from '@/components/islem/hareketFiltre';
-import { Rakam } from '@/components/islem/Rakam';
 import { YeniIslemPaneli, type IslemGrubu as PanelGrubu } from '@/components/islem/YeniIslemPaneli';
 import { useIslemKisayollari } from '@/components/islem/useIslemKisayollari';
 import { Kbd } from '@/components/Kbd';
 import { kisayolMetni, type Kisayol } from '@/lib/kisayol';
 import { KISAYOL } from '@/lib/kisayolHaritasi';
 import { BankIcon, CashIcon, ChequeIcon, FileIcon, PlusIcon, SearchIcon, UsersIcon } from '@/components/icons';
-import { BelgeIsareti, useSilme } from '@/components/silme/SilmeProvider';
+import { BelgeIsareti, SatirMenusu, useSilme } from '@/components/silme/SilmeProvider';
 import { useCariStore } from '@/data/cariStore';
 import { cariAdi, trLower } from '../cari/cariUi';
 import { KasaFormModal } from './forms/KasaFormModal';
@@ -139,6 +139,8 @@ export function KasaPage() {
   const araRef = useRef<HTMLInputElement>(null);
   const bildirimiKapat = useCallback(() => setBildirim(null), []);
 
+  useYeniParam((d) => setAktif(d === 'odeme' ? 'cari-odeme' : 'cari-tahsilat'));
+
   const kasa = store.kasaById(kasaId) ?? store.varsayilanKasa;
   const kasalar = store.kasalar.filter((k) => k.aktif);
 
@@ -186,7 +188,7 @@ export function KasaPage() {
   if (!kasa) {
     return (
       <div className="mx-auto max-w-7xl">
-        <PageHeader title="Kasa" description="Henüz kasa tanımlı değil." actions={<Button onClick={() => setYeniKasa(true)}>Yeni kasa</Button>} />
+        <PageHeader title="Kasa" actions={<Button onClick={() => setYeniKasa(true)}>Yeni kasa</Button>} />
         {yeniKasa && <KasaFormModal onClose={() => setYeniKasa(false)} onSaved={(k, m) => (setYeniKasa(false), setKasaId(k.id), setBildirim(m))} />}
       </div>
     );
@@ -214,7 +216,6 @@ export function KasaPage() {
     <div className="mx-auto max-w-7xl">
       <PageHeader
         title="Kasa"
-        description="Nakit giriş-çıkışları ve kasa defteri"
         actions={
           <Button variant="secondary" onClick={() => setYeniKasa(true)} title={`Yeni kasa (${kisayolMetni(YENI_KASA_KISAYOL)})`} aria-keyshortcuts={kisayolMetni(YENI_KASA_KISAYOL)}>
             <PlusIcon className="size-4" />
@@ -230,55 +231,63 @@ export function KasaPage() {
           {kasalar.map((k) => {
             const secili = k.id === kasa.id;
             return (
-              <button
+              <div
                 key={k.id}
                 {...silme.hedef({ tur: 'kasa', id: k.id })}
-                type="button"
-                role="tab"
-                aria-selected={secili}
-                onClick={() => setKasaId(k.id)}
-                className={`flex shrink-0 items-center gap-3 rounded-2xl border px-4 py-2.5 text-left transition ${
-                  secili ? 'border-brand-500 bg-white ring-4 ring-brand-500/10' : 'border-slate-200 bg-white/60 hover:bg-white'
-                }`}
+                className={`flex shrink-0 items-center rounded-2xl border pr-1 transition ${secili ? 'border-brand-500 bg-white ring-4 ring-brand-500/10' : 'border-slate-200 bg-white/60 hover:bg-white'}`}
               >
-                <span className={`grid size-8 place-items-center rounded-xl ${secili ? 'bg-amber-100 text-amber-700' : 'bg-slate-100 text-slate-500'}`}>
-                  <CashIcon className="size-4" />
-                </span>
-                <span>
-                  <span className="block text-sm font-medium text-slate-900">{k.ad}</span>
-                  <span className="block text-xs text-slate-500 tabular-nums">{formatMoney(store.kasaBakiyesi(k.id))}</span>
-                </span>
-              </button>
+                <button type="button" role="tab" aria-selected={secili} onClick={() => setKasaId(k.id)} className="flex items-center gap-3 rounded-2xl py-2.5 pr-2 pl-4 text-left">
+                  <span className={`grid size-8 place-items-center rounded-xl ${secili ? 'bg-brand-50 text-brand-700' : 'bg-slate-100 text-slate-500'}`}>
+                    <CashIcon className="size-4" />
+                  </span>
+                  <span>
+                    <span className="block text-sm font-medium text-slate-900">{k.ad}</span>
+                    <span className="block text-xs text-slate-500 tabular-nums">{formatMoney(store.kasaBakiyesi(k.id))}</span>
+                  </span>
+                </button>
+                <SatirMenusu hedef={{ tur: 'kasa', id: k.id }} />
+              </div>
             );
           })}
         </div>
       )}
 
       {/* Kasa özeti */}
-      <section className="relative overflow-hidden rounded-3xl border border-slate-200/80 bg-white p-5 shadow-sm sm:p-6">
-        <div className="pointer-events-none absolute -top-24 -right-24 size-64 rounded-full bg-amber-400/15 blur-3xl" />
-        <div className="relative flex flex-col gap-5 lg:flex-row lg:items-center">
-          <div className="flex min-w-0 flex-1 items-center gap-4">
-            <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 text-white shadow-sm">
-              <CashIcon className="size-7" />
-            </span>
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="truncate text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl">{kasa.ad}</h2>
-                {kasa.varsayilan && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700 ring-1 ring-amber-500/20 ring-inset">Varsayılan</span>}
-              </div>
-              <p className="mt-0.5 font-mono text-sm text-slate-500">
-                {kasa.kod} · {kasa.paraBirimi}
-              </p>
+      <section className="flex flex-col gap-3 rounded-2xl border border-slate-200/80 bg-white px-4 py-3 shadow-sm sm:flex-row sm:items-center sm:gap-6">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700">
+            <CashIcon className="size-5" />
+          </span>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="truncate text-base font-semibold text-slate-900">{kasa.ad}</h2>
+              {kasa.varsayilan && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">Varsayılan</span>}
             </div>
-          </div>
-          <div className="grid grid-cols-2 gap-2 rounded-2xl bg-slate-50 p-3 ring-1 ring-slate-200/70 ring-inset sm:grid-cols-4 sm:gap-4 sm:p-4 lg:w-[36rem]">
-            <Rakam label="Toplam giriş" value={<span className="text-emerald-700">{formatMoney(tumGiris)}</span>} />
-            <Rakam label="Toplam çıkış" value={<span className="text-rose-700">{formatMoney(tumCikis)}</span>} />
-            <Rakam label="Bugün" value={`${bugunSayisi} hareket`} />
-            <Rakam label="Kasa bakiyesi" value={<KasaTutar kurus={bakiye} />} vurgulu />
+            <p className="font-mono text-xs text-slate-500">
+              {kasa.kod} · {kasa.paraBirimi}
+            </p>
           </div>
         </div>
+        <dl className="flex flex-wrap items-baseline gap-x-6 gap-y-1 text-sm">
+          <div className="flex items-baseline gap-1.5">
+            <dt className="text-xs text-slate-500">Giriş</dt>
+            <dd className="font-medium text-emerald-700 tabular-nums">{formatMoney(tumGiris)}</dd>
+          </div>
+          <div className="flex items-baseline gap-1.5">
+            <dt className="text-xs text-slate-500">Çıkış</dt>
+            <dd className="font-medium text-rose-700 tabular-nums">{formatMoney(tumCikis)}</dd>
+          </div>
+          <div className="flex items-baseline gap-1.5">
+            <dt className="text-xs text-slate-500">Bugün</dt>
+            <dd className="font-medium text-slate-900">{bugunSayisi} hareket</dd>
+          </div>
+          <div className="flex items-baseline gap-2 sm:border-l sm:border-slate-200 sm:pl-6">
+            <dt className="text-xs font-medium text-slate-500">Bakiye</dt>
+            <dd className="text-2xl font-semibold tabular-nums">
+              <KasaTutar kurus={bakiye} />
+            </dd>
+          </div>
+        </dl>
       </section>
 
       <YeniIslemPaneli
@@ -287,16 +296,6 @@ export function KasaPage() {
         gruplar={PANEL_GRUPLARI}
         onSec={setAktif}
         onYardim={() => setYardim(true)}
-        baslikSagi={
-          <span className="hidden items-center gap-3 text-xs text-slate-500 sm:flex">
-            <span className="flex items-center gap-1.5">
-              <YonIsareti yon="giris" /> Kasaya giriş
-            </span>
-            <span className="flex items-center gap-1.5">
-              <YonIsareti yon="cikis" /> Kasadan çıkış
-            </span>
-          </span>
-        }
       />
 
       {/* Kasa hareketleri */}
@@ -336,6 +335,7 @@ export function KasaPage() {
                   <th className="px-3 py-2.5 text-right font-medium">Giriş</th>
                   <th className="px-3 py-2.5 text-right font-medium">Çıkış</th>
                   <th className="py-2.5 pr-4 text-right font-medium">Bakiye</th>
+                  <th className="w-12" />
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -348,6 +348,7 @@ export function KasaPage() {
                     <td className="py-2.5 pr-4 text-right font-medium">
                       <KasaTutar kurus={devreden} />
                     </td>
+                    <td />
                   </tr>
                 )}
                 {kademeli.parca.map((h) => (
@@ -374,6 +375,9 @@ export function KasaPage() {
                     <td className="py-2.5 pr-4 text-right font-medium whitespace-nowrap">
                       <KasaTutar kurus={h.bakiye} />
                     </td>
+                    <td className="py-2.5 pr-2 text-right">
+                      <SatirMenusu hedef={{ tur: 'islem', islemId: h.islemId }} />
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -387,6 +391,7 @@ export function KasaPage() {
                   <td className="py-3 pr-4 text-right">
                     <KasaTutar kurus={aralikta[aralikta.length - 1]?.bakiye ?? devreden ?? 0} />
                   </td>
+                  <td />
                 </tr>
               </tfoot>
             </table>
@@ -417,6 +422,7 @@ export function KasaPage() {
                       Bakiye <KasaTutar kurus={h.bakiye} />
                     </p>
                   </div>
+                  <SatirMenusu hedef={{ tur: 'islem', islemId: h.islemId }} className="-mr-2 self-center" />
                 </li>
               ))}
             </ul>
