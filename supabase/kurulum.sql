@@ -588,6 +588,62 @@ begin
 end;
 $$;
 
+-- Yılın satırlarını tek çağrıda (büyük yıllarda birkaç sayfada) okur: tablo tablo, kimlik sırasıyla en fazla
+-- `sinir` satır. `sonra` > 0 ise yalnızca o revizyondan sonra değişen (silinenler dahil) satırlar gelir.
+-- Yanıt: {revizyon, surum, satirlar: [[tablo, id, veri, sira, silindi], ...], devam: [tablo, id] | null}.
+-- `devam` doluysa sonraki sayfa için `imlec_tablo`/`imlec_id` olarak geri gönderilir. Revizyon satırlardan önce
+-- okunur: arada başka bir yazış girerse onun satırları da gelebilir, bir sonraki artımlı okuma eksiği tamamlar.
+create or replace function public.donem_oku(f text, y integer, sonra bigint, imlec_tablo text default null, imlec_id text default null, sinir integer default 10000)
+returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare
+  tablolar text[] := public.kayit_tablolari();
+  d public.donem_durumu%rowtype;
+  t text;
+  i integer;
+  bas integer := 1;
+  kalan integer := least(greatest(coalesce(sinir, 10000), 1), 20000);
+  parca jsonb;
+  adet integer;
+  satirlar jsonb := '[]'::jsonb;
+  son_id text;
+begin
+  if not public.firma_erisimi(f) then
+    raise exception using errcode = 'MU403', message = 'Bu firmaya erişim yetkiniz yok.';
+  end if;
+  select * into d from public.donem_durumu where firma_id = f and yil = y;
+  if not found then
+    return jsonb_build_object('revizyon', 0, 'surum', 0, 'satirlar', '[]'::jsonb, 'devam', null);
+  end if;
+  if imlec_tablo is not null then
+    bas := array_position(tablolar, imlec_tablo);
+    if bas is null then
+      raise exception using errcode = 'MU422', message = 'Geçersiz okuma imleci.';
+    end if;
+  end if;
+  for i in bas .. array_length(tablolar, 1) loop
+    t := tablolar[i];
+    execute format($q$
+      select coalesce(jsonb_agg(jsonb_build_array($6, s.id, s.veri, s.sira, s.silindi) order by s.id), '[]'::jsonb), count(*), max(s.id)
+      from (
+        select k.id, k.veri, k.sira, k.silindi from public.%I k
+        where k.firma_id = $1 and k.yil = $2 and k.rev > $3 and ($3 > 0 or not k.silindi)
+          and ($4::text is null or k.id > $4)
+        order by k.id
+        limit $5
+      ) s$q$, t)
+    into parca, adet, son_id
+    using f, y, sonra, case when i = bas then imlec_id end, kalan, t;
+    satirlar := satirlar || parca;
+    kalan := kalan - adet;
+    if kalan <= 0 then
+      return jsonb_build_object('revizyon', d.revizyon, 'surum', d.surum, 'satirlar', satirlar, 'devam', jsonb_build_array(t, son_id));
+    end if;
+  end loop;
+  return jsonb_build_object('revizyon', d.revizyon, 'surum', d.surum, 'satirlar', satirlar, 'devam', null);
+end;
+$$;
+
 -- Hesapların (kasa ya da banka) yıl içindeki en düşük gün sonu bakiyesi.
 create or replace function public.en_dusuk_bakiyeler(f text, y integer, tablo text, kolon text, hesaplar text[])
 returns table (hesap text, tarih text, bakiye numeric)
@@ -935,6 +991,8 @@ begin
 end $$;
 revoke execute on function public.donem_yaz(text, integer, bigint, integer, text, jsonb), public.tasima_baslat(text), public.tasima_bitir(text, jsonb) from public, anon;
 grant execute on function public.donem_yaz(text, integer, bigint, integer, text, jsonb), public.tasima_baslat(text), public.tasima_bitir(text, jsonb) to authenticated;
+revoke execute on function public.donem_oku(text, integer, bigint, text, text, integer) from public, anon;
+grant execute on function public.donem_oku(text, integer, bigint, text, text, integer) to authenticated;
 -- İç fonksiyonlar dışarıdan çağrılamaz.
 revoke execute on function public.donem_gecmisi_seyrelt(text, integer) from public, anon, authenticated;
 revoke execute on function public.en_dusuk_bakiyeler(text, integer, text, text, text[]), public.bakiye_denetle(text, integer, text, text, text, text[], jsonb, text) from public, anon, authenticated;
