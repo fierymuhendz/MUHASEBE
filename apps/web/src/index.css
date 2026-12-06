@@ -185,13 +185,16 @@ select:not([multiple]) {
 .ust-guvenli.h-14 {
   height: calc(3.5rem + env(safe-area-inset-top, 0px));
 }
-html {
-  -webkit-tap-highlight-color: transparent;
-}
 @media (display-mode: standalone) {
-  /* Uygulama gibi: sayfa kenardan çekilince esneyip boşluk göstermesin. */
-  html,
-  body {
-    overscroll-behavior-y: none;
+  /* Her ekranda (yükleme ekranları, kayan sayfalar dahil) durum çubuğunun altı sabit şeritle örtülür:
+     içerik kayarken saat/pil yazısının altından geçip okunmaz hale gelmez. */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0 0 auto;
+    height: env(safe-area-inset-top, 0px);
+    background: var(--durum-cubugu);
+    z-index: 80;
+    pointer-events: none;
   }
 }

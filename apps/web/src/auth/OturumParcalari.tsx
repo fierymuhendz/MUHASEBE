@@ -6,6 +6,7 @@ import { LogoutIcon } from '@/components/icons';
 import { useAuth } from './AuthContext';
 import { useFirma } from '@/data/firma';
 import { TemaDugmesi } from '@/components/TemaDugmesi';
+import { bildirimleriTemizle } from '@/lib/bildirim';
 
 /** Üst çubuktaki kullanıcı adı (Hesabım'a gider) ve çıkış düğmesi. */
 export function KullaniciMenu() {
@@ -28,6 +29,7 @@ export function KullaniciMenu() {
       return;
     }
     await cikis();
+    void bildirimleriTemizle(); // rozet ve kilit ekranındaki tutarlar kalmasın
     firmaSec(null); // bir sonraki girişte firma ve çalışma yılı yeniden sorulur
     navigate('/giris', { replace: true });
   }

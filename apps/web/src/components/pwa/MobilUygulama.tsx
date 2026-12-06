@@ -5,7 +5,8 @@ import { useState } from 'react';
 import { Button } from '@/components/form';
 import { BellIcon, CheckIcon, SmartphoneIcon, CloseIcon, PlusSquareIcon, ShareIcon } from '@/components/icons';
 import { bildirimleriAc, bildirimleriKapat, useBildirimDurumu } from '@/lib/bildirim';
-import { iosMu, tamEkranMi, useYukleme } from '@/lib/pwa';
+import { iosMu, tamEkranMi, useYeniSurum, useYukleme } from '@/lib/pwa';
+import { BULUT_MODU } from '@/lib/supabase';
 
 /** iPhone/iPad Safari'de ana ekrana ekleme adımları. */
 function IosAdimlari() {
@@ -13,7 +14,7 @@ function IosAdimlari() {
     <ol className="mt-2 space-y-1.5 text-sm text-slate-600">
       <li className="flex items-center gap-2">
         <span className="grid size-6 shrink-0 place-items-center rounded-full bg-slate-100 text-xs font-semibold text-slate-600">1</span>
-        Safari'de alttaki <ShareIcon className="size-4 text-brand-600" /> <b className="font-medium text-slate-800">Paylaş</b> düğmesine dokunun.
+        Tarayıcıda <ShareIcon className="size-4 text-brand-600" /> <b className="font-medium text-slate-800">Paylaş</b> düğmesine dokunun (Safari'de altta ya da ••• menüsünde).
       </li>
       <li className="flex items-center gap-2">
         <span className="grid size-6 shrink-0 place-items-center rounded-full bg-slate-100 text-xs font-semibold text-slate-600">2</span>
@@ -69,7 +70,8 @@ function BildirimSatiri() {
       <div className="min-w-0 flex-1">
         <p className="text-sm font-medium text-slate-900">Vade bildirimleri</p>
         <p className="text-xs text-slate-500">
-          Vadesi gelen tahsilat ve ödemeler ile 3 gün içinde vadesi gelen çekler için günde bir hatırlatma; uygulama simgesinde bekleyen sayısı.
+          Uygulamayı açtığınızda, vadesi gelen tahsilat ve ödemeler ile 3 gün içinde vadesi gelen çekler için günde bir hatırlatma;
+          uygulama simgesinde bekleyen sayısı.
         </p>
         {durum === 'engelli' && (
           <p className="mt-1 text-xs text-amber-700">Bildirim izni tarayıcı/telefon ayarlarında kapalı. Açmak için oradan bu siteye izin verin.</p>
@@ -102,12 +104,51 @@ function BildirimSatiri() {
   );
 }
 
+/**
+ * Veriler nerede: bulutta ise ana ekran uygulaması aynı verileri görür. Bulutsuz demoda iPhone/iPad ana ekran
+ * uygulaması Safari'den ayrı depolama kullanır (tarayıcıdaki veriler orada görünmez); Android'de ortaktır.
+ */
+function VeriNotu() {
+  if (BULUT_MODU) {
+    return <p className="mt-1 text-xs text-slate-500">Veriler bulutta: uygulamada da aynı veriler görünür, ilk açılışta yeniden giriş yapmanız yeterli.</p>;
+  }
+  if (!iosMu()) return null;
+  return (
+    <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800">
+      iPhone/iPad'de ana ekran uygulaması bu tarayıcıdaki verileri görmez (ayrı depolama). Veriler bu sitede tarayıcıda tutulduğu için
+      ekledikten sonra uygulama boş açılır; mevcut verileriniz Safari'de kalır, silinmez.
+    </p>
+  );
+}
+
+/** Sayfa açıkken yeni sürüm yayınlandıysa: "Yenile" önerisi (kendiliğinden yenilemez, açık işlem kaybolmasın). */
+export function YeniSurumUyarisi() {
+  const yeni = useYeniSurum();
+  const [gizli, setGizli] = useState(false);
+  if (!yeni || gizli) return null;
+  return (
+    <div
+      role="status"
+      className="fixed inset-x-3 top-[calc(0.75rem+env(safe-area-inset-top))] z-[70] mx-auto flex max-w-md items-center gap-3 rounded-2xl bg-slate-900 py-2.5 pr-2 pl-4 text-sm text-white shadow-xl print:hidden"
+    >
+      <span className="min-w-0 flex-1">Uygulamanın yeni sürümü hazır.</span>
+      <button type="button" onClick={() => location.reload()} className="shrink-0 rounded-lg bg-white px-3 py-1.5 font-medium text-slate-900">
+        Yenile
+      </button>
+      <button type="button" onClick={() => setGizli(true)} aria-label="Sonra" className="grid size-8 shrink-0 place-items-center rounded-lg text-slate-400 hover:text-white">
+        <CloseIcon className="size-4" />
+      </button>
+    </div>
+  );
+}
+
 /** Ayarlar → "Mobil uygulama" kartı. */
 export function MobilUygulamaAyari() {
   return (
     <div className="mb-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
       <h2 className="text-sm font-semibold text-slate-900">Mobil uygulama</h2>
-      <p className="mt-0.5 text-sm text-slate-500">Telefonunuzda gerçek bir uygulama gibi kullanın. Veriler aynı yerde kalır, hiçbir şey taşınmaz.</p>
+      <p className="mt-0.5 text-sm text-slate-500">Telefonunuzda gerçek bir uygulama gibi kullanın.</p>
+      <VeriNotu />
       <div className="mt-3 grid gap-3">
         <YuklemeSatiri />
         <BildirimSatiri />
@@ -130,7 +171,7 @@ export function YuklemeOnerisi({ className = '' }: { className?: string }) {
   });
   const [adimlar, setAdimlar] = useState(false);
   const telefon = typeof window !== 'undefined' && matchMedia('(pointer: coarse)').matches;
-  if (gizli || durum === 'yuklu' || !telefon || durum === 'elle') return null;
+  if (gizli || durum === 'yuklu' || !telefon || durum === 'elle' || (durum === 'ios' && !BULUT_MODU)) return null;
   const kapat = () => {
     try {
       localStorage.setItem(GIZLE, '1');

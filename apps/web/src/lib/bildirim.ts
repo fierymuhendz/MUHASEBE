@@ -1,7 +1,8 @@
 /*
  * Telefon bildirimleri ve uygulama simgesi rozeti.
  * Tercih ve "bugün bildirildi" bilgisi kendi anahtarlarında tutulur; muhasebe verisine dokunulmaz.
- * Bildirimler uygulama açıldığında / öne geldiğinde günde bir kez gösterilir (sunucudan anlık bildirim yok).
+ * Bildirimler uygulama açıldığında / öne geldiğinde günde bir kez gösterilir; uygulama kapalıyken bildirim
+ * için sunucudan anlık bildirim (Web Push) gerekir, henüz yok.
  */
 import { useSyncExternalStore } from 'react';
 
@@ -49,18 +50,19 @@ export async function bildirimGoster(baslik: string, govde: string, secenek: { u
   const ayar: NotificationOptions = {
     body: govde,
     icon: `${BASE}icons/icon-192.png`,
-    badge: `${BASE}icons/favicon-32.png`,
+    badge: `${BASE}icons/badge-96.png`,
     tag: secenek.etiket,
     lang: 'tr',
     data: { url: (secenek.url ?? '/').replace(/^\//, '') },
   };
   try {
-    const kayit = await navigator.serviceWorker.getRegistration(BASE);
+    // Telefonlarda bildirim yalnızca etkin hizmet çalışanı üzerinden gösterilebilir; en fazla 10 sn beklenir.
+    const kayit = await Promise.race([navigator.serviceWorker.ready, new Promise<null>((r) => setTimeout(() => r(null), 10_000))]);
     if (kayit) {
       await kayit.showNotification(baslik, ayar);
       return true;
     }
-    new Notification(baslik, ayar);
+    new Notification(baslik, ayar); // masaüstü yedeği (geliştirme ortamında hizmet çalışanı yok)
     return true;
   } catch {
     return false;
@@ -87,13 +89,29 @@ export function bildirimleriKapat() {
   bildir();
 }
 
-/** Bugün bu anahtar (firma|yıl) için bildirim gösterildi mi; gösterilmediyse işaretler ve true döner. */
-export function bugunIlkMi(anahtar: string, bugun: string) {
-  const kayit = guvenli(() => JSON.parse(localStorage.getItem(SON) ?? '{}') as Record<string, string>, {});
-  if (kayit[anahtar] === bugun) return false;
+const sonKayit = () => guvenli(() => JSON.parse(localStorage.getItem(SON) ?? '{}') as Record<string, string>, {});
+
+/** Bugün bu anahtar (firma) için hatırlatma gösterildi mi. */
+export function bugunGosterildi(anahtar: string, bugun: string) {
+  return sonKayit()[anahtar] === bugun;
+}
+
+/** Hatırlatma gerçekten gösterildikten sonra işaretlenir (gösterilemezse o gün yeniden denenir). */
+export function bugunIsaretle(anahtar: string, bugun: string) {
+  const kayit = sonKayit();
   kayit[anahtar] = bugun;
   guvenli(() => localStorage.setItem(SON, JSON.stringify(kayit)), undefined);
-  return true;
+}
+
+/** Çıkışta: rozet ve ekranda duran bildirimler (tutarlar kilit ekranında kalmasın) temizlenir. */
+export async function bildirimleriTemizle() {
+  rozetAyarla(0);
+  try {
+    const kayit = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration(BASE) : undefined;
+    for (const b of (await kayit?.getNotifications()) ?? []) b.close();
+  } catch {
+    /* desteklenmiyor */
+  }
 }
 
 /** Uygulama simgesindeki sayı rozeti (destekleyen telefon/bilgisayarlarda; 0 = kaldır). */

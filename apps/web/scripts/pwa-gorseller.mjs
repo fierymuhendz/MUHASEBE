@@ -1,7 +1,9 @@
 /*
  * Mobil uygulama görsellerini üretir (simgeler, iOS açılış ekranları, kısayol simgeleri) → public/.
  * Çalıştırma (kökten): node apps/web/scripts/pwa-gorseller.mjs
- * Ön koşul: Playwright + Chromium (geliştirme ortamında hazır). Çıktılar depoya eklenir; derlemede çalışmaz.
+ * Ön koşul: Playwright + Chromium ve python3 + Pillow (depoda bağımlılık değil; geliştirme ortamında hazır).
+ * Çıktılar depoya eklenir; derlemede çalışmaz. SPLASH listesi değişirse index.html'deki apple-touch-startup-image
+ * satırlarını da güncelleyin.
  */
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -61,9 +63,9 @@ const KISAYOLLAR = {
 };
 
 /** iOS açılış ekranları (dikey, CSS piksel × oran). Kaynak: Apple cihaz ekran ölçüleri. */
-export const SPLASH = [
-  [440, 956, 3], [430, 932, 3], [428, 926, 3], [414, 896, 3], [414, 896, 2], [414, 736, 3], [402, 874, 3],
-  [393, 852, 3], [390, 844, 3], [375, 812, 3], [375, 667, 2], [1024, 1366, 2], [834, 1194, 2], [820, 1180, 2], [768, 1024, 2],
+const SPLASH = [
+  [440, 956, 3], [420, 912, 3], [430, 932, 3], [428, 926, 3], [414, 896, 3], [414, 896, 2], [414, 736, 3], [402, 874, 3],
+  [393, 852, 3], [390, 844, 3], [375, 812, 3], [375, 667, 2], [1032, 1376, 2], [1024, 1366, 2], [834, 1210, 2], [834, 1194, 2], [834, 1112, 2], [820, 1180, 2], [810, 1080, 2], [768, 1024, 2], [744, 1133, 2],
 ];
 
 const splashHtml = (koyu) => `<!doctype html><html><head><style>${fontCss}
@@ -91,6 +93,12 @@ await svgPng(simge(), 512, 'icons/maskable-512.png');
 await svgPng(simge(), 180, 'icons/apple-touch-icon.png');
 await svgPng(simge(true), 32, 'icons/favicon-32.png');
 writeFileSync(join(cikti, 'icons/favicon.svg'), simge(true).trim());
+// Android bildirim rozeti: saydam zemin üzerinde tek renk (beyaz) işaret; sistem kendisi renklendirir.
+await svgPng(
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><path d="M26 66 V32 L48 56 L70 32 V66" fill="none" stroke="#fff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/><rect x="26" y="74" width="44" height="6" rx="3" fill="#fff"/></svg>`,
+  96,
+  'icons/badge-96.png',
+);
 for (const [ad, yol] of Object.entries(KISAYOLLAR)) await svgPng(kisayol(yol, ad === 'tahsilat' ? '#047857' : ad === 'odeme' ? '#be123c' : '#1d4ed8'), 96, `icons/kisayol-${ad}.png`);
 
 // Açılış ekranları (açık + koyu tema).

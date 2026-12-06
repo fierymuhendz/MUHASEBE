@@ -131,7 +131,7 @@ export function AppLayout() {
               <KullaniciMenu />
             </div>
           </header>
-          <main className="flex-1 overflow-y-auto p-4 pb-24 lg:p-8 print:overflow-visible print:p-0">
+          <main className="flex-1 overflow-y-auto p-4 pb-[calc(6rem+env(safe-area-inset-bottom))] lg:p-8 print:overflow-visible print:p-0">
             <BulutUyarilari className="mb-4" />
             <SifreUyarisi className="mb-4" />
             <SaltOkunurUyarisi className="mb-4" />

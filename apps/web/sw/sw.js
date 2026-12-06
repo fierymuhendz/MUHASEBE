@@ -17,6 +17,18 @@ const VARLIK = 'muhasebe-varlik';
 const VARLIK_SINIR = 400;
 
 const KAPSAM = new URL(self.registration.scope);
+
+/** Başarılı ve HTML olmayan yanıt: tek sayfa yedeği yapan sunucular eksik dosya yerine index.html döndürebilir; o önbelleğe yazılmaz. */
+const jsYaniti = (y) => y.ok && !(y.headers.get('content-type') || '').includes('text/html');
+
+/** Önbelleğe yazma hatası (kota dolu vb.) yanıtı asla bozmasın. */
+async function sakla(ad, anahtar, yanit) {
+  try {
+    await (await caches.open(ad)).put(anahtar, yanit);
+  } catch {
+    /* kota dolu: önbelleksiz devam */
+  }
+}
 const INDEX = new URL('./', KAPSAM).href;
 
 /** Kurulumda uygulama kabuğu ve tüm sayfa dosyaları indirilir: hiç açılmamış sayfa da bağlantısız açılır. */
@@ -33,7 +45,7 @@ self.addEventListener('install', (e) => {
           if (await c.match(url, { ignoreVary: true })) continue;
           try {
             const y = await fetch(url);
-            if (y.ok) await c.put(url, y);
+            if (jsYaniti(y)) await c.put(url, y);
           } catch {
             /* bağlantı koparsa sonraki açılışta istenince alınır */
           }
@@ -68,14 +80,11 @@ async function varlikSinirla() {
 }
 
 /** Sayfa açılışı: önce ağ (her zaman en yeni sürüm), bağlantı yoksa son kaydedilen uygulama kabuğu. */
-async function sayfa(istek) {
+async function sayfa(istek, olay) {
   try {
     const yanit = await fetch(istek);
     // GitHub Pages derin bağlantılarda 404.html (aynı uygulama) döner; yalnızca kök sayfa kabuk olarak saklanır.
-    if (yanit.ok && new URL(istek.url).href === INDEX) {
-      const kopya = yanit.clone();
-      caches.open(KABUK).then((c) => c.put(INDEX, kopya));
-    }
+    if (yanit.ok && new URL(istek.url).href === INDEX) olay.waitUntil(sakla(KABUK, INDEX, yanit.clone()));
     return yanit;
   } catch {
     const kayitli = await caches.match(INDEX, { cacheName: KABUK, ignoreVary: true });
@@ -90,26 +99,21 @@ async function sayfa(istek) {
 }
 
 /** Derlenmiş dosyalar: önce önbellek (değişmezler), yoksa ağdan alıp sakla. */
-async function varlik(istek) {
-  const c = await caches.open(VARLIK);
+async function varlik(istek, olay) {
   // ignoreVary: modül içe aktarmaları Origin başlığı gönderir; sunucunun Vary başlığı yüzünden kayıt kaçmasın.
-  const kayitli = await c.match(istek.url, { ignoreVary: true });
+  const kayitli = await caches.match(istek.url, { cacheName: VARLIK, ignoreVary: true });
   if (kayitli) return kayitli;
   const yanit = await fetch(istek);
-  if (yanit.ok) {
-    await c.put(istek.url, yanit.clone());
-    varlikSinirla();
-  }
+  if (jsYaniti(yanit)) olay.waitUntil(sakla(VARLIK, istek.url, yanit.clone()).then(varlikSinirla));
   return yanit;
 }
 
 /** Simge, açılış ekranı, uygulama tanımı: önbellekten hemen, arkada güncelle. */
-async function gorsel(istek) {
-  const c = await caches.open(KABUK);
-  const kayitli = await c.match(istek.url, { ignoreVary: true });
+async function gorsel(istek, olay) {
+  const kayitli = await caches.match(istek.url, { cacheName: KABUK, ignoreVary: true });
   const ag = fetch(istek)
     .then((y) => {
-      if (y.ok) c.put(istek.url, y.clone());
+      if (jsYaniti(y)) olay.waitUntil(sakla(KABUK, istek.url, y.clone()));
       return y;
     })
     .catch(() => kayitli);
@@ -123,9 +127,11 @@ self.addEventListener('fetch', (e) => {
   // Başka alan adları (bulut veritabanı, yazı tipleri vb.) ve kapsam dışı yollar: hiç karışma.
   if (url.origin !== KAPSAM.origin || !url.pathname.startsWith(KAPSAM.pathname)) return;
   const yol = url.pathname.slice(KAPSAM.pathname.length);
-  if (istek.mode === 'navigate') return e.respondWith(sayfa(istek));
-  if (yol.startsWith('assets/')) return e.respondWith(varlik(istek));
-  if (yol.startsWith('icons/') || yol.startsWith('splash/') || yol === 'manifest.webmanifest') return e.respondWith(gorsel(istek));
+  // araclar/ (Zirve bilgisayarına indirilen dosyalar) ve /api uygulama değildir: hep doğrudan ağ.
+  if (yol.startsWith('araclar/') || yol.startsWith('api/')) return;
+  if (istek.mode === 'navigate') return e.respondWith(sayfa(istek, e));
+  if (yol.startsWith('assets/')) return e.respondWith(varlik(istek, e));
+  if (yol.startsWith('icons/') || yol.startsWith('splash/') || yol === 'manifest.webmanifest') return e.respondWith(gorsel(istek, e));
   // Diğer her şey (ör. araclar/ indirmeleri, /api): doğrudan ağ.
 });
 

@@ -1,14 +1,15 @@
 /*
  * Günlük vade hatırlatması: uygulama açılınca / öne gelince, vadesi gelmiş faturalar ve 3 gün içinde vadesi
- * gelen açık çekler için günde bir kez (firma + yıl başına) bildirim gösterir, simge rozetini günceller.
- * Yalnızca okur; depoya hiçbir şey yazmaz.
+ * gelen açık çekler için günde bir kez (firma başına) bildirim gösterir, simge rozetini günceller.
+ * Yalnızca içinde bulunulan takvim yılı açıkken çalışır (geçmiş yılın kapanmamış kayıtları "bugün" sayılmasın)
+ * ve bulut verisi ilk eşitlemeyi bitirdikten sonra bakar. Yalnızca okur; depoya hiçbir şey yazmaz.
  */
 import { useEffect, useMemo, useState } from 'react';
 import { firmaBul, formatMoney } from '@muhasebe/shared';
-import { useCalismaYili, useCariStore } from '@/data/cariStore';
+import { useBulut, useCalismaYili, useCariStore } from '@/data/cariStore';
 import { useFirma } from '@/data/firma';
 import { bugunISO, gunEkle } from '@/components/form';
-import { bildirimGoster, bugunIlkMi, rozetAyarla, useBildirimDurumu } from '@/lib/bildirim';
+import { bildirimGoster, bugunGosterildi, bugunIsaretle, rozetAyarla, useBildirimDurumu } from '@/lib/bildirim';
 
 const CEK_GUN = 3;
 
@@ -56,6 +57,8 @@ export function VadeHatirlatici() {
   const { firma } = useFirma();
   const { yil } = useCalismaYili();
   const durum = useBildirimDurumu();
+  const bulut = useBulut();
+  const veriHazir = !bulut || bulut.durum.asama === 'hazir';
   // Gün değişince (uygulama gece açık kaldıysa) ve öne gelince yeniden bakılır.
   const [bugun, setBugun] = useState(() => bugunISO());
   useEffect(() => {
@@ -69,21 +72,28 @@ export function VadeHatirlatici() {
   }, []);
   const oz = useVadeOzeti(bugun);
   const metin = vadeMetni(oz);
+  const buYil = yil === Number(bugun.slice(0, 4));
+  const etkin = durum === 'acik' && veriHazir && buYil && !!firma;
 
   useEffect(() => {
-    if (durum === 'acik') rozetAyarla(oz.acil);
-  }, [durum, oz.acil]);
+    if (etkin) rozetAyarla(oz.acil);
+  }, [etkin, oz.acil]);
 
   useEffect(() => {
-    if (durum !== 'acik' || !firma || !yil || !metin) return;
-    // Veri buluttan yüklenirken art arda değişebilir: kısa bekleyip son hali bildir.
-    const zaman = window.setTimeout(() => {
-      if (!bugunIlkMi(`${firma}|${yil}`, bugun)) return;
+    if (!etkin || !firma || !metin || bugunGosterildi(firma, bugun)) return;
+    // Veri art arda değişebilir (açılışta, eşitlemede): kısa bekleyip son hali bildir.
+    let iptal = false;
+    const zaman = window.setTimeout(async () => {
+      if (iptal || bugunGosterildi(firma, bugun)) return;
       const ad = firmaBul(firma)?.kisaAd ?? 'Muhasebe';
-      void bildirimGoster(`Vade hatırlatması · ${ad}`, metin, { url: '/cari/vade-takibi?liste=gelen', etiket: `vade-${firma}` });
+      const gosterildi = await bildirimGoster(`Vade hatırlatması · ${ad}`, metin, { url: '/cari/vade-takibi?liste=gelen', etiket: `vade-${firma}` });
+      if (gosterildi) bugunIsaretle(firma, bugun);
     }, 4000);
-    return () => window.clearTimeout(zaman);
-  }, [durum, firma, yil, bugun, metin]);
+    return () => {
+      iptal = true;
+      window.clearTimeout(zaman);
+    };
+  }, [etkin, firma, bugun, metin]);
 
   return null;
 }
