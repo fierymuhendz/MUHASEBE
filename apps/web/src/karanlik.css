@@ -62,6 +62,11 @@
   html.dark .group:hover .group-hover\:bg-white\/90:not(.acik-tema, .acik-tema *) {
     background-color: color-mix(in oklab, #111a2c 90%, transparent);
   }
+  html.dark .bg-white\/95:not(.acik-tema, .acik-tema *),
+  html.dark .hover\:bg-white\/95:hover:not(.acik-tema, .acik-tema *),
+  html.dark .group:hover .group-hover\:bg-white\/95:not(.acik-tema, .acik-tema *) {
+    background-color: color-mix(in oklab, #111a2c 95%, transparent);
+  }
   html.dark .hover\:bg-white:hover:not(.acik-tema, .acik-tema *) {
     background-color: #1a2539;
   }
