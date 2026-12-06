@@ -15,11 +15,11 @@ export function BelgelerKarti({ islemId }: { islemId: string }) {
         <PaperclipIcon className="size-4 text-slate-400" />
         <h2 className="flex-1 text-xs font-semibold tracking-wide text-slate-500 uppercase">Belgeler</h2>
         {belgeler.length > 0 && (
-          <button type="button" onClick={() => belgeleriAc(islemId, 'sil')} aria-label="Belge sil" title="Belge sil" className="grid size-7 place-items-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600">
+          <button type="button" onClick={() => belgeleriAc(islemId, 'sil')} aria-label="Belge sil" title="Belge sil" className="dokunma-serbest dokunma-genis grid size-7 place-items-center rounded-xl text-slate-400 hover:bg-rose-50 hover:text-rose-600">
             <TrashIcon className="size-4" />
           </button>
         )}
-        <button type="button" onClick={() => belgeleriAc(islemId, 'ekle')} className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-brand-700 hover:bg-brand-50">
+        <button type="button" onClick={() => belgeleriAc(islemId, 'ekle')} className="inline-flex items-center gap-1 rounded-xl px-2 py-1 text-xs font-medium text-brand-700 hover:bg-brand-50">
           <PlusIcon className="size-3.5" />
           Ekle
         </button>

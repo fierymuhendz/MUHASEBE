@@ -77,8 +77,8 @@ export function AyarlarPage() {
               to={b.to}
               className="flex items-center gap-3 rounded-xl border border-slate-200 p-3 hover:border-brand-300 hover:bg-brand-50"
             >
-              <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-600">
-                <b.icon className="size-[18px]" />
+              <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-600">
+                <b.icon className="size-4.5" />
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block text-sm font-medium text-slate-900">{b.label}</span>
@@ -105,7 +105,7 @@ export function AyarlarPage() {
       <div className="mb-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
         <h2 className="text-sm font-semibold text-slate-900">Çalışma yılları</h2>
         {ozet.length ? (
-          <div className="mt-3 overflow-x-auto">
+          <div className="tablo-kaydir mt-3 overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="text-left text-xs text-slate-500">
                 <tr>

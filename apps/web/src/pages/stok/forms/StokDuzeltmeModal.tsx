@@ -98,7 +98,7 @@ export function StokDuzeltmeModal({
         </div>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Belge no" required>
-            {(id) => <input id={id} className={`${inputClass} font-mono`} value={belgeNo} onChange={(e) => setBelgeNo(e.target.value)} />}
+            {(id) => <input id={id} autoCapitalize="characters" autoCorrect="off" spellCheck={false} enterKeyHint="next" className={`${inputClass} font-mono`} value={belgeNo} onChange={(e) => setBelgeNo(e.target.value)} />}
           </Field>
           <Field label="Tarih" required>
             {(id) => <TarihInput id={id} className={inputClass} {...yilAraligi()} value={tarih} onChange={(e) => setTarih(e.target.value)} />}

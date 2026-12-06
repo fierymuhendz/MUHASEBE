@@ -9,7 +9,7 @@ export function TemaDugmesi() {
     <button
       type="button"
       onClick={() => temaSec(koyu ? 'acik' : 'koyu')}
-      className="grid size-9 shrink-0 place-items-center rounded-full text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+      className="dokunma-serbest dokunma-genis grid size-9 shrink-0 place-items-center rounded-full text-slate-600 hover:bg-slate-100 hover:text-slate-900"
       title={etiket}
       aria-label={etiket}
     >
@@ -42,7 +42,7 @@ export function TemaSecimi() {
               secili ? 'border-brand-500 bg-brand-50 ring-4 ring-brand-500/10' : 'border-slate-200 bg-white hover:bg-slate-50'
             }`}
           >
-            <span className={`grid size-9 shrink-0 place-items-center rounded-lg ${secili ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-600'}`}>
+            <span className={`grid size-9 shrink-0 place-items-center rounded-xl ${secili ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-600'}`}>
               <Icon className="size-5" />
             </span>
             <span className="min-w-0">

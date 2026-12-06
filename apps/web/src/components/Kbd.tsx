@@ -5,8 +5,10 @@ import { kisayolTuslari } from '@/lib/kisayol';
 /** Klavye tuşu rozeti. `kisayol` verilirse tuşları (Shift + harf) sırayla çizer. */
 export function Kbd({ kisayol, children, className = '' }: { kisayol?: Kisayol; children?: ReactNode; className?: string }) {
   const tuslar = kisayol ? kisayolTuslari(kisayol) : [children];
+  // `hidden pointer-fine:inline-flex` gibi görünürlük verildiyse taban `inline-flex` onu ezmesin (dokunmatikte rozet görünmez).
+  const gorunum = /(^|\s)hidden(\s|$)/.test(className) ? '' : 'inline-flex';
   return (
-    <span className={`inline-flex items-center gap-0.5 ${className}`}>
+    <span className={`${gorunum} items-center gap-0.5 ${className}`}>
       {tuslar.map((t, i) => (
         <kbd
           key={i}

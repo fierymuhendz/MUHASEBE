@@ -18,7 +18,7 @@ export function hareketFiltreUygun<F extends string, T extends string>(
 /** Süzgeç çipleri (yatay kaydırılabilir). */
 export function FiltreCipleri<F extends string>({ secenekler, deger, onDegis, className = '' }: { secenekler: readonly (readonly [F, string])[]; deger: F; onDegis: (f: F) => void; className?: string }) {
   return (
-    <div className={`flex gap-1.5 overflow-x-auto ${className}`}>
+    <div className={`flex gap-1.5 overflow-x-auto kaydir-ipucu ${className}`}>
       {secenekler.map(([k, l]) => (
         <button
           key={k}

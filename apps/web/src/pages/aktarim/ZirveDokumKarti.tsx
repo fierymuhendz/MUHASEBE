@@ -67,7 +67,7 @@ export function ZirveDokumKarti() {
         bağlantılarıyla birlikte {yil} çalışma yılına aktarılır; altı rapora gerek kalmaz. Aynı dökümü tekrar aktarmak güvenlidir.
       </p>
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <label className="cursor-pointer rounded-lg border border-brand-200 bg-brand-50 px-3 py-1.5 text-sm font-medium text-brand-700">
+        <label className="cursor-pointer rounded-xl border border-brand-200 bg-brand-50 px-3 py-1.5 text-sm font-medium text-brand-700">
           {dokum ? 'Başka döküm seç' : 'Döküm dosyası seç'}
           <input type="file" accept=".gz,.json,application/json,application/gzip" className="sr-only" disabled={okunuyor} onChange={(e) => { void sec(e.target.files); e.target.value = ''; }} />
         </label>
@@ -78,10 +78,10 @@ export function ZirveDokumKarti() {
           </span>
         )}
       </div>
-      {hata && <p className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{hata}</p>}
-      {sonuc && <p className="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{sonuc}</p>}
+      {hata && <p className="mt-3 rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700">{hata}</p>}
+      {sonuc && <p className="mt-3 rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{sonuc}</p>}
       {yilUyumsuz && dokum && (
-        <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+        <p className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800">
           Bu döküm {dokum.veri.yil} yılına ait, seçili çalışma yılı {yil}. Önce sağ üstten {dokum.veri.yil} yılını seçin (yoksa yıl seçim ekranından oluşturun), sonra dökümü yeniden
           yükleyin.
         </p>
@@ -104,7 +104,7 @@ export function ZirveDokumKarti() {
               </div>
             ))}
           </div>
-          <div className="overflow-x-auto rounded-xl border border-slate-200">
+          <div className="tablo-kaydir overflow-x-auto rounded-xl border border-slate-200">
             <table className="w-full text-sm">
               <thead className="bg-slate-50 text-left text-xs text-slate-500">
                 <tr>

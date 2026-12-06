@@ -249,7 +249,7 @@ function SlotAlani({
         <button
           type="button"
           onClick={() => sec(dosyaRef)}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700"
+          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700"
         >
           <FileIcon className="size-3.5" />
           Dosya seç
@@ -257,7 +257,7 @@ function SlotAlani({
         <button
           type="button"
           onClick={() => sec(kameraRef)}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700 sm:hidden"
+          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700 sm:hidden"
         >
           <CameraIcon className="size-3.5" />
           Fotoğraf çek
@@ -305,7 +305,7 @@ function DosyaSatiri({
   onKaldir: () => void;
 }) {
   return (
-    <li className="flex items-center gap-2 rounded-lg bg-slate-50 px-2 py-1.5">
+    <li className="flex items-center gap-2 rounded-xl bg-slate-50 px-2 py-1.5">
       <KucukResim mime={mime} kaynak={kaynak} />
       <div className="min-w-0 flex-1">
         <p className="truncate text-xs font-medium text-slate-700" title={ad}>
@@ -315,7 +315,7 @@ function DosyaSatiri({
           {formatBoyut(boyut)} · {etiket}
         </p>
       </div>
-      <button type="button" onClick={onKaldir} aria-label={`${ad} kaldır`} className="grid size-7 shrink-0 place-items-center rounded-full text-slate-400 hover:bg-rose-50 hover:text-rose-600">
+      <button type="button" onClick={onKaldir} aria-label={`${ad} kaldır`} className="dokunma-serbest dokunma-genis grid size-7 shrink-0 place-items-center rounded-full text-slate-400 hover:bg-rose-50 hover:text-rose-600">
         <CloseIcon className="size-4" />
       </button>
     </li>

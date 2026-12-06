@@ -1,4 +1,5 @@
 import { useYeniParam } from '@/lib/yeniParam';
+import { BosDurum } from '@/components/BosDurum';
 import { useMemo, useRef, useState } from 'react';
 import { tiklanabilirSatir } from '@/components/tiklanabilirSatir';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
@@ -149,11 +150,11 @@ export function FaturaListPage() {
       />
 
       <section aria-label="Fatura özeti" className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <OzetKutu icon={<InvoiceIcon className="size-[18px]" />} tone="bg-brand-50 text-brand-600" label={filtreVar ? 'Listelenen fatura' : 'Fatura'} value={liste.length} hint={`Toplam ${store.faturalar.length} belge`} />
-        <OzetKutu icon={<ArrowUpRightIcon className="size-[18px]" />} tone="bg-emerald-50 text-emerald-600" label="Net satış (KDV dahil)" value={formatMoney(ozet.satis)} hint="Satış + perakende − iadeler" />
-        <OzetKutu icon={<ArrowDownLeftIcon className="size-[18px]" />} tone="bg-violet-50 text-violet-600" label="Net alış (KDV dahil)" value={formatMoney(ozet.alis)} hint="Alış + müstahsil − iadeler" />
+        <OzetKutu icon={<InvoiceIcon className="size-4.5" />} tone="bg-brand-50 text-brand-600" label={filtreVar ? 'Listelenen fatura' : 'Fatura'} value={liste.length} hint={`Toplam ${store.faturalar.length} belge`} />
+        <OzetKutu icon={<ArrowUpRightIcon className="size-4.5" />} tone="bg-emerald-50 text-emerald-600" label="Net satış (KDV dahil)" value={formatMoney(ozet.satis)} hint="Satış + perakende − iadeler" />
+        <OzetKutu icon={<ArrowDownLeftIcon className="size-4.5" />} tone="bg-violet-50 text-violet-600" label="Net alış (KDV dahil)" value={formatMoney(ozet.alis)} hint="Alış + müstahsil − iadeler" />
         <OzetKutu
-          icon={<PercentIcon className="size-[18px]" />}
+          icon={<PercentIcon className="size-4.5" />}
           tone="bg-amber-50 text-amber-600"
           label={ozet.kdv >= 0 ? 'KDV farkı (ödenecek)' : 'KDV farkı (devreden)'}
           value={formatMoney(Math.abs(ozet.kdv))}
@@ -194,7 +195,7 @@ export function FaturaListPage() {
               ))}
             </select>
           </div>
-          <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-0.5" role="tablist" aria-label="Fatura türü">
+          <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-0.5 kaydir-ipucu" role="tablist" aria-label="Fatura türü">
             <Chip aktif={!tur} onClick={() => setParam({ tur: null })} label="Tümü" sayi={turHaric.length} />
             {FATURA_TURLERI.map((t) => (
               <Chip key={t} aktif={tur === t} onClick={() => setParam({ tur: t })} label={FATURA_STIL[t].kisa} sayi={turHaric.filter((f) => f.tur === t).length} dot={FATURA_STIL[t].dot} />
@@ -204,7 +205,7 @@ export function FaturaListPage() {
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <span className="inline-flex items-center gap-1 rounded-full bg-brand-50 py-1 pr-1 pl-2.5 font-medium text-brand-700">
                 {seciliCari ? cariAdi(seciliCari) : 'Perakende müşteri'}
-                <button type="button" aria-label="Cari filtresini kaldır" onClick={() => setParam({ cari: null })} className="grid size-5 place-items-center rounded-full hover:bg-brand-100">
+                <button type="button" aria-label="Cari filtresini kaldır" onClick={() => setParam({ cari: null })} className="dokunma-serbest dokunma-genis grid size-5 place-items-center rounded-full hover:bg-brand-100">
                   <CloseIcon className="size-3" />
                 </button>
               </span>
@@ -218,14 +219,16 @@ export function FaturaListPage() {
         </div>
 
         {liste.length === 0 ? (
-          <div className="px-4 py-14 text-center">
-            <p className="text-sm text-slate-500">{filtreVar ? 'Filtrelere uygun fatura bulunamadı.' : 'Henüz fatura yok.'}</p>
-            {filtreVar && (
-              <button type="button" onClick={() => setParams({}, { replace: true })} className="mt-2 text-sm font-medium text-brand-600 hover:underline">
-                Filtreleri temizle
-              </button>
-            )}
-          </div>
+          <BosDurum
+            baslik={filtreVar ? 'Filtrelere uygun fatura bulunamadı' : 'Henüz fatura yok'}
+            eylem={
+              filtreVar && (
+                <button type="button" onClick={() => setParams({}, { replace: true })} className="text-sm font-medium text-brand-600 hover:underline">
+                  Filtreleri temizle
+                </button>
+              )
+            }
+          />
         ) : (
           <>
             <div className="hidden overflow-x-auto md:block">
@@ -311,7 +314,7 @@ function FaturaSatiri({ f, onClick }: { f: Fatura; onClick: () => void }) {
   return (
     <tr {...tiklanabilirSatir(onClick, silme.hedef({ tur: 'islem', islemId: f.islemId }))} className="group cursor-pointer hover:bg-brand-50/40">
       <td className="py-2.5 pl-4">
-        <Link to={`/faturalar/${f.id}`} onClick={(e) => e.stopPropagation()} className="font-mono text-[13px] font-medium text-slate-900 group-hover:text-brand-700">
+        <Link to={`/faturalar/${f.id}`} onClick={(e) => e.stopPropagation()} className="font-mono text-sm font-medium text-slate-900 group-hover:text-brand-700">
           {f.belgeNo}
         </Link>
         <BelgeIsareti islemId={f.islemId} className="ml-1" />

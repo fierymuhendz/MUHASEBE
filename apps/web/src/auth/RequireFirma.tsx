@@ -1,3 +1,4 @@
+import { Yukleniyor } from '@/components/Yukleniyor';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useFirma } from '@/data/firma';
 
@@ -9,7 +10,7 @@ export function RequireFirma() {
   const { firma, firmalar } = useFirma();
   const location = useLocation();
   if (firmalar === null) {
-    return <div className="grid min-h-dvh place-items-center text-sm text-slate-500">Firmalar yükleniyor…</div>;
+    return <Yukleniyor tamEkran metin="Firmalar yükleniyor…" />;
   }
   if (!firma) {
     const sonra = location.pathname + location.search;

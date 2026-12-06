@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { BosDurum } from '@/components/BosDurum';
+import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
+import { bildir } from '@/components/islem/Bildirim';
 import { Link, useSearchParams } from 'react-router-dom';
 import { formatMoney, type CariKart, type Cek } from '@muhasebe/shared';
 import { PageHeader } from '@/components/PageHeader';
@@ -8,7 +10,7 @@ import { useIslemKisayollari } from '@/components/islem/useIslemKisayollari';
 import { Kbd } from '@/components/Kbd';
 import { kisayolMetni } from '@/lib/kisayol';
 import { KISAYOL } from '@/lib/kisayolHaritasi';
-import { ArrowDownLeftIcon, ArrowUpRightIcon, CheckIcon, ChequeIcon, SearchIcon } from '@/components/icons';
+import { ArrowDownLeftIcon, ArrowUpRightIcon, ChequeIcon, SearchIcon } from '@/components/icons';
 import { BelgeIsareti, SatirMenusu, useSilme } from '@/components/silme/SilmeProvider';
 import { useYeniParam } from '@/lib/yeniParam';
 import { useCariStore } from '@/data/cariStore';
@@ -63,7 +65,6 @@ export function CekPage() {
   const silme = useSilme();
   const [params, setParams] = useSearchParams();
   const [islem, setIslem] = useState<Islem | null>(null);
-  const [bildirim, setBildirim] = useState<string | null>(null);
   const araRef = useRef<HTMLInputElement>(null);
   useYeniParam((d) => setIslem({ tur: 'cari-sec', amac: d === 'cikis' ? 'cikis' : 'giris' }));
 
@@ -92,11 +93,6 @@ export function CekPage() {
     [setParams],
   );
 
-  useEffect(() => {
-    if (!bildirim) return;
-    const t = setTimeout(() => setBildirim(null), 3500);
-    return () => clearTimeout(t);
-  }, [bildirim]);
 
   const sinir = useMemo(() => vadeSinirlari(bugunISO()), []);
   const dilim = useCallback((c: Cek) => vadeDilimi(c, sinir), [sinir]);
@@ -173,7 +169,7 @@ export function CekPage() {
           key: id || 'yok',
           ad: cari ? cariAdi(cari) : '',
           baslik: cari ? (
-            <Link to={`/cari/${cari.id}`} className="hover:text-brand-700 hover:underline">
+            <Link to={`/cari/${cari.id}`} className="dokunma-genis hover:text-brand-700 hover:underline">
               {cariAdi(cari)} <span className="font-mono text-xs font-normal text-slate-500">{cari.kod}</span>
             </Link>
           ) : (
@@ -202,7 +198,7 @@ export function CekPage() {
   const kapat = useCallback(() => setIslem(null), []);
   const kaydedildi = useCallback((m: string) => {
     setIslem(null);
-    setBildirim(m);
+    bildir(m);
   }, []);
 
   useIslemKisayollari<'giris' | 'cikis'>({
@@ -220,7 +216,7 @@ export function CekPage() {
     const alinan = store.cariById(c.alinanCariId);
     const verilen = store.cariById(c.verilenCariId);
     const lnk = (k: CariKart) => (
-      <Link to={`/cari/${k.id}`} className="font-medium text-brand-600 hover:underline">
+      <Link to={`/cari/${k.id}`} className="dokunma-genis font-medium text-brand-600 hover:underline">
         {cariAdi(k)}
       </Link>
     );
@@ -290,7 +286,7 @@ export function CekPage() {
       <section aria-label="Çek özeti" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <OzetKart
           baslik="Tahsil edilecek"
-          icon={<ArrowDownLeftIcon className="size-[18px]" />}
+          icon={<ArrowDownLeftIcon className="size-4.5" />}
           tutar={formatMoney(ozet.tahsil.tutar)}
           alt={`${ozet.tahsil.adet} çek portföyde`}
           uyari={ozet.tahsil.gecmisAdet ? `${ozet.tahsil.gecmisAdet} çekin vadesi geçti · ${formatMoney(ozet.tahsil.gecmis)}` : undefined}
@@ -299,7 +295,7 @@ export function CekPage() {
         />
         <OzetKart
           baslik="Ödenecek"
-          icon={<ArrowUpRightIcon className="size-[18px]" />}
+          icon={<ArrowUpRightIcon className="size-4.5" />}
           tutar={formatMoney(ozet.odenecek.tutar)}
           alt={`${ozet.odenecek.adet} kendi çekimiz`}
           uyari={ozet.odenecek.gecmisAdet ? `${ozet.odenecek.gecmisAdet} çekin vadesi geçti · ${formatMoney(ozet.odenecek.gecmis)}` : undefined}
@@ -308,7 +304,7 @@ export function CekPage() {
         />
         <OzetKart
           baslik="Bu hafta vadesi gelen"
-          icon={<ChequeIcon className="size-[18px]" />}
+          icon={<ChequeIcon className="size-4.5" />}
           tutar={
             <span className="flex flex-col text-sm leading-snug">
               <span className="text-emerald-700">Tahsil: {formatMoney(ozet.hafta.tahsil)}</span>
@@ -321,7 +317,7 @@ export function CekPage() {
         />
         <OzetKart
           baslik="Net çek pozisyonu"
-          icon={<ChequeIcon className="size-[18px]" />}
+          icon={<ChequeIcon className="size-4.5" />}
           tutar={<span className={ozet.net < 0 ? 'text-rose-700' : 'text-emerald-700'}>{formatMoney(ozet.net)}</span>}
           alt={`Ciroda: ${formatMoney(ozet.ciro.tutar)} (${ozet.ciro.adet} çek)`}
           onClick={() => guncelle({ sekme: 'ciro', vade: '' })}
@@ -331,7 +327,7 @@ export function CekPage() {
 
       {/* Sekmeler */}
       <div className="kaydir-ipucu mt-5">
-        <div role="tablist" aria-label="Çek listeleri" className="flex gap-5 overflow-x-auto border-b border-slate-200">
+        <div role="tablist" aria-label="Çek listeleri" className="flex gap-5 overflow-x-auto border-b border-slate-200 kaydir-ipucu">
           {SEKMELER.map((t) => {
             const secili = t.key === sekme;
             return (
@@ -405,7 +401,7 @@ export function CekPage() {
                   type="button"
                   aria-pressed={gorunum === k}
                   onClick={() => guncelle({ gorunum: k === 'liste' ? '' : k })}
-                  className={`flex-1 rounded-lg px-2.5 py-1 text-xs font-medium whitespace-nowrap ${gorunum === k ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}
+                  className={`flex-1 rounded-xl px-2.5 py-1 text-xs font-medium whitespace-nowrap ${gorunum === k ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}
                 >
                   {l}
                 </button>
@@ -418,7 +414,7 @@ export function CekPage() {
         </div>
 
         {gorunen.length === 0 ? (
-          <p className="px-4 py-10 text-center text-sm text-slate-500">Seçilen ölçütlere uygun çek yok.</p>
+          <BosDurum baslik="Seçilen ölçütlere uygun çek yok" />
         ) : (
           <>
             <table className="hidden w-full text-sm md:table">
@@ -574,15 +570,6 @@ export function CekPage() {
       )}
       {islem?.tur === 'giris' && <CekGirisModal cari={islem.cari} onClose={kapat} onSaved={kaydedildi} />}
       {islem?.tur === 'cikis' && <CekCikisModal cari={islem.cari} cekId={islem.cekId} onClose={kapat} onSaved={kaydedildi} />}
-
-      {bildirim && (
-        <div role="status" className="login-enter fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] left-1/2 lg:bottom-5 z-[60] flex -translate-x-1/2 items-center gap-2 rounded-full bg-slate-900 px-4 py-2.5 text-sm font-medium text-white shadow-xl">
-          <span className="grid size-5 place-items-center rounded-full bg-emerald-500">
-            <CheckIcon className="size-3.5" />
-          </span>
-          {bildirim}
-        </div>
-      )}
     </div>
   );
 }
@@ -609,7 +596,7 @@ function SatirDugme({ children, onClick, disabled }: { children: ReactNode; onCl
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className="rounded-lg bg-white px-2.5 py-2 text-xs sm:py-1 font-medium whitespace-nowrap text-slate-700 ring-1 ring-slate-200 transition ring-inset hover:text-brand-700 hover:ring-brand-500/40 disabled:cursor-not-allowed disabled:text-slate-400"
+      className="rounded-xl bg-white px-2.5 py-2 text-xs sm:py-1 font-medium whitespace-nowrap text-slate-700 ring-1 ring-slate-200 transition ring-inset hover:text-brand-700 hover:ring-brand-500/40 disabled:cursor-not-allowed disabled:text-slate-400"
     >
       {children}
     </button>

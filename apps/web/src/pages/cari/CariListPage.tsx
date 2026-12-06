@@ -1,4 +1,6 @@
+import { BosDurum } from '@/components/BosDurum';
 import { useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
+import { OzetKutu } from '@/components/OzetKutu';
 import { tiklanabilirSatir } from '@/components/tiklanabilirSatir';
 import { Link, useNavigate } from 'react-router-dom';
 import { formatMoney, type CariKart, type CariTur } from '@muhasebe/shared';
@@ -170,17 +172,17 @@ export function CariListPage() {
 
       {/* Özet */}
       <section aria-label="Cari özet" className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <OzetKutu icon={<UsersIcon className="size-[18px]" />} tone="bg-brand-50 text-brand-600" label="Listelenen kart" value={`${liste.length} / ${store.cariler.length}`} />
-        <OzetKutu icon={<ArrowDownLeftIcon className="size-[18px]" />} tone="bg-emerald-50 text-emerald-600" label="Borçlu cariler (alacağımız)" value={formatMoney(ozet.borclu)} />
-        <OzetKutu icon={<ArrowUpRightIcon className="size-[18px]" />} tone="bg-rose-50 text-rose-600" label="Alacaklı cariler (borcumuz)" value={formatMoney(ozet.alacakli)} />
-        <OzetKutu icon={<SortIcon className="size-[18px]" />} tone="bg-slate-100 text-slate-600" label="Net bakiye" value={<Bakiye kurus={ozet.net} />} />
+        <OzetKutu icon={<UsersIcon className="size-4.5" />} tone="bg-brand-50 text-brand-600" label="Listelenen kart" value={`${liste.length} / ${store.cariler.length}`} />
+        <OzetKutu icon={<ArrowDownLeftIcon className="size-4.5" />} tone="bg-emerald-50 text-emerald-600" label="Borçlu cariler (alacağımız)" value={formatMoney(ozet.borclu)} />
+        <OzetKutu icon={<ArrowUpRightIcon className="size-4.5" />} tone="bg-rose-50 text-rose-600" label="Alacaklı cariler (borcumuz)" value={formatMoney(ozet.alacakli)} />
+        <OzetKutu icon={<SortIcon className="size-4.5" />} tone="bg-slate-100 text-slate-600" label="Net bakiye" value={<Bakiye kurus={ozet.net} />} />
       </section>
 
       <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
         {/* Araç çubuğu */}
         <div className="space-y-3 border-b border-slate-100 p-4">
           <div className="flex flex-col gap-2 md:flex-row">
-            <SearchBox label="Cari ara" value={adQ} onChange={setAdQ} placeholder="Ad, soyad, ünvan ya da kod ile ara…" inputRef={araRef} />
+            <SearchBox label="Cari ara" value={adQ} onChange={setAdQ} placeholder="Ad, ünvan ya da kod ara…" inputRef={araRef} />
             <label className="relative md:w-64">
               <span className="sr-only">Sıralama</span>
               <SortIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400" />
@@ -228,7 +230,7 @@ export function CariListPage() {
             ) : (
               <button
                 type="button"
-                className="ml-auto inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm font-medium text-brand-600 hover:bg-brand-50"
+                className="ml-auto inline-flex items-center gap-1.5 rounded-xl px-2 py-1 text-sm font-medium text-brand-600 hover:bg-brand-50"
                 onClick={() => {
                   setSecimModu(true);
                   setBilgi(null);
@@ -239,7 +241,7 @@ export function CariListPage() {
               </button>
             )}
           </div>
-          <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-0.5" role="tablist" aria-label="Kod türü">
+          <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-0.5 kaydir-ipucu" role="tablist" aria-label="Kod türü">
             <TurChip aktif={tur === 'hepsi'} onClick={() => setTur('hepsi')} label="Tümü" sayi={store.cariler.length} />
             {gorunenTurler(cariTurleri.hepsi, turSayilari.keys()).map((t) => (
               <TurChip key={t.kod} aktif={tur === t.kod} onClick={() => setTur(t.kod)} label={t.ad} sayi={turSayilari.get(t.kod) ?? 0} dot={turStili(t.kod).dot} />
@@ -248,12 +250,9 @@ export function CariListPage() {
         </div>
 
         {liste.length === 0 ? (
-          <div className="grid place-items-center gap-2 px-6 py-16 text-center">
-            <span className="grid size-12 place-items-center rounded-2xl bg-slate-100 text-slate-400">
-              <SearchIcon className="size-6" />
-            </span>
-            <p className="font-medium text-slate-700">Aramanıza uygun cari bulunamadı</p>
-            {filtreVar && (
+          <BosDurum
+            baslik="Aramanıza uygun cari bulunamadı"
+            eylem={filtreVar && (
               <button
                 type="button"
                 className="text-sm font-medium text-brand-600 hover:underline"
@@ -265,7 +264,7 @@ export function CariListPage() {
                 Filtreleri temizle
               </button>
             )}
-          </div>
+          />
         ) : (
           <>
             {/* Masaüstü tablo */}
@@ -352,7 +351,8 @@ export function CariListPage() {
       {seciliListe.length > 0 && (
         <>
           <div className="h-20" aria-hidden />
-          <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:bottom-4 sm:pb-3">
+          {/* Mobilde alt sekme çubuğunun üstünde durur (--alt-cubuk-h); bildirimler de bunun üstüne çıkar (.toplu-cubuk). */}
+          <div className="toplu-cubuk pointer-events-none fixed inset-x-0 bottom-[calc(var(--alt-cubuk-h)+env(safe-area-inset-bottom))] z-(--z-cubuk) flex justify-center p-3 lg:bottom-4">
             <div
               role="toolbar"
               aria-label="Toplu işlemler"
@@ -371,7 +371,7 @@ export function CariListPage() {
                 <UsersIcon className="size-4" />
                 Cari türünü değiştir
               </button>
-              <button type="button" aria-label="Seçimi kapat" className="grid size-9 place-items-center rounded-xl text-white/70 hover:text-white" onClick={secimiBitir}>
+              <button type="button" aria-label="Seçimi kapat" className="dokunma-serbest dokunma-genis grid size-10 place-items-center rounded-xl text-white/70 hover:text-white" onClick={secimiBitir}>
                 <CloseIcon className="size-4" />
               </button>
             </div>
@@ -461,17 +461,6 @@ function SecimKutusu({ checked, indeterminate = false, onChange, label }: { chec
   );
 }
 
-function OzetKutu({ icon, tone, label, value }: { icon: ReactNode; tone: string; label: string; value: ReactNode }) {
-  return (
-    <div className="flex items-center gap-3 rounded-2xl border border-slate-200/80 bg-white px-4 py-3 shadow-sm">
-      <span className={`hidden size-9 shrink-0 place-items-center rounded-xl sm:grid ${tone}`}>{icon}</span>
-      <div className="min-w-0">
-        <p className="text-xs leading-tight font-medium text-slate-500 sm:text-xs">{label}</p>
-        <p className="truncate text-[15px] font-semibold text-slate-900 tabular-nums sm:text-base">{value}</p>
-      </div>
-    </div>
-  );
-}
 
 function TurChip({ aktif, onClick, label, sayi, dot }: { aktif: boolean; onClick: () => void; label: string; sayi: number; dot?: string }) {
   return (

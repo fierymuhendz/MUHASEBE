@@ -109,7 +109,7 @@ export function RaporlarPage() {
                 type="button"
                 aria-pressed={cariTurleri.length === 0}
                 onClick={() => turleriAyarla([])}
-                className={`rounded-lg px-3 py-1.5 text-sm font-medium transition ${cariTurleri.length === 0 ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
+                className={`rounded-xl px-3 py-1.5 text-sm font-medium transition ${cariTurleri.length === 0 ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
               >
                 Tümü
               </button>
@@ -121,7 +121,7 @@ export function RaporlarPage() {
                     type="button"
                     aria-pressed={secili}
                     onClick={() => turDegistir(t)}
-                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition ${secili ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
+                    className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-medium transition ${secili ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
                   >
                     {secili && <CheckIcon className="size-3.5" />}
                     {ad}

@@ -7,6 +7,7 @@ import { FirmaProvider } from './data/firma';
 import { router } from './router';
 import { BulutKapisi } from './components/bulut/BulutParcalari';
 import { pwaBaslat } from './lib/pwa';
+import { BildirimAlani } from './components/islem/Bildirim';
 import './index.css';
 
 // Ana ekrana eklenen uygulama: hizmet çalışanı + bildirime dokununca sayfaya git.
@@ -19,6 +20,7 @@ createRoot(document.getElementById('root')!).render(
         <CariStoreProvider>
           <BulutKapisi>
             <RouterProvider router={router} />
+            <BildirimAlani />
           </BulutKapisi>
         </CariStoreProvider>
       </FirmaProvider>

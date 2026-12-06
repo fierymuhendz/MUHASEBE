@@ -23,7 +23,7 @@ export function BankaIslemSimge({ tur, className = 'size-9' }: { tur: BankaIslem
   const { icon: Icon, tone } = BANKA_ISLEM_STIL[tur];
   return (
     <span className={`grid shrink-0 place-items-center rounded-xl ${tone} ${className}`}>
-      <Icon className="size-[18px]" />
+      <Icon className="size-4.5" />
     </span>
   );
 }

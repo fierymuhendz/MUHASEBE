@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { bildir } from '@/components/islem/Bildirim';
+import { useEffect, useMemo, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
   CARI_ISLEM_ETIKET,
@@ -11,7 +12,7 @@ import {
   faturaOdemeTipi,
 } from '@muhasebe/shared';
 import { Button, formatTarih } from '@/components/form';
-import { ArrowLeftIcon, BoxIcon, CashIcon, CheckIcon, InvoiceIcon, PrinterIcon, UsersIcon } from '@/components/icons';
+import { ArrowLeftIcon, BoxIcon, CashIcon, InvoiceIcon, PrinterIcon, UsersIcon } from '@/components/icons';
 import { DuzenleDugmesi, SilDugmesi } from '@/components/silme/SilmeProvider';
 import { BelgelerKarti } from '@/components/belge/BelgelerKarti';
 import { useCariStore } from '@/data/cariStore';
@@ -26,13 +27,12 @@ export function FaturaDetayPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const f = store.faturaById(id);
-  const [bildirim, setBildirim] = useState<string | null>((location.state as { bildirim?: string } | null)?.bildirim ?? null);
-
+  // Kaydedip bu sayfaya gelindiyse (yönlendirmenin taşıdığı) bildirim bir kez gösterilir.
+  const gelenBildirim = (location.state as { bildirim?: string } | null)?.bildirim;
   useEffect(() => {
-    if (!bildirim) return;
-    const t = setTimeout(() => setBildirim(null), 2800);
-    return () => clearTimeout(t);
-  }, [bildirim]);
+    if (gelenBildirim) bildir(gelenBildirim);
+  }, [gelenBildirim]);
+
 
   const bagli = useMemo(() => {
     if (!f) return null;
@@ -231,7 +231,7 @@ export function FaturaDetayPage() {
             ) : (
               <div className="flex items-center gap-3">
                 <span className="grid size-9 place-items-center rounded-xl bg-slate-100 text-slate-500">
-                  <UsersIcon className="size-[18px]" />
+                  <UsersIcon className="size-4.5" />
                 </span>
                 <div>
                   <p className="text-sm font-medium text-slate-900">{t.ad}</p>
@@ -306,15 +306,6 @@ export function FaturaDetayPage() {
           )}
         </aside>
       </div>
-
-      {bildirim && (
-        <div role="status" className="login-enter fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] left-1/2 lg:bottom-5 z-[60] flex -translate-x-1/2 items-center gap-2 rounded-full bg-slate-900 px-4 py-2.5 text-sm font-medium text-white shadow-xl print:hidden">
-          <span className="grid size-5 place-items-center rounded-full bg-emerald-500">
-            <CheckIcon className="size-3.5" />
-          </span>
-          {bildirim}
-        </div>
-      )}
     </div>
   );
 }
@@ -341,7 +332,7 @@ function Kayit({ icon, tone, to, children }: { icon: ReactNode; tone: string; to
   return (
     <li>
       <Link to={to} className="-m-1 flex items-center gap-2.5 rounded-xl p-1 hover:bg-slate-50">
-        <span className={`grid size-8 shrink-0 place-items-center rounded-lg ${tone}`}>{icon}</span>
+        <span className={`grid size-8 shrink-0 place-items-center rounded-xl ${tone}`}>{icon}</span>
         <span className="flex min-w-0 flex-col">{children}</span>
       </Link>
     </li>

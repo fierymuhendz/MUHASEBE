@@ -28,8 +28,8 @@ function YuklemeSatiri() {
   const { durum, yukle } = useYukleme();
   return (
     <div className="flex items-start gap-3 rounded-xl border border-slate-200 p-3">
-      <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-600">
-        <SmartphoneIcon className="size-[18px]" />
+      <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-600">
+        <SmartphoneIcon className="size-4.5" />
       </span>
       <div className="min-w-0 flex-1">
         <p className="text-sm font-medium text-slate-900">Ana ekrana ekle</p>
@@ -64,8 +64,8 @@ function BildirimSatiri() {
   const iosTarayici = iosMu() && !tamEkranMi();
   return (
     <div className="flex items-start gap-3 rounded-xl border border-slate-200 p-3">
-      <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-600">
-        <BellIcon className="size-[18px]" />
+      <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-600">
+        <BellIcon className="size-4.5" />
       </span>
       <div className="min-w-0 flex-1">
         <p className="text-sm font-medium text-slate-900">Vade bildirimleri</p>
@@ -129,13 +129,13 @@ export function YeniSurumUyarisi() {
   return (
     <div
       role="status"
-      className="fixed inset-x-3 top-[calc(0.75rem+env(safe-area-inset-top))] z-[70] mx-auto flex max-w-md items-center gap-3 rounded-2xl bg-slate-900 py-2.5 pr-2 pl-4 text-sm text-white shadow-xl print:hidden"
+      className="fixed inset-x-3 top-[calc(0.75rem+env(safe-area-inset-top))] z-(--z-uyari) mx-auto flex max-w-md items-center gap-3 rounded-2xl bg-slate-900 py-2.5 pr-2 pl-4 text-sm text-white shadow-xl print:hidden"
     >
       <span className="min-w-0 flex-1">Uygulamanın yeni sürümü hazır.</span>
-      <button type="button" onClick={() => location.reload()} className="shrink-0 rounded-lg bg-white px-3 py-1.5 font-medium text-slate-900">
+      <button type="button" onClick={() => location.reload()} className="shrink-0 rounded-xl bg-white px-3 py-1.5 font-medium text-slate-900">
         Yenile
       </button>
-      <button type="button" onClick={() => setGizli(true)} aria-label="Sonra" className="grid size-8 shrink-0 place-items-center rounded-lg text-slate-400 hover:text-white">
+      <button type="button" onClick={() => setGizli(true)} aria-label="Sonra" className="dokunma-serbest dokunma-genis grid size-8 shrink-0 place-items-center rounded-xl text-slate-400 hover:text-white">
         <CloseIcon className="size-4" />
       </button>
     </div>
@@ -197,7 +197,7 @@ export function YuklemeOnerisi({ className = '' }: { className?: string }) {
             Nasıl?
           </Button>
         )}
-        <button type="button" onClick={kapat} aria-label="Öneriyi kapat" className="-mr-1 grid size-9 shrink-0 place-items-center rounded-lg text-slate-400 hover:bg-white/70 hover:text-slate-600">
+        <button type="button" onClick={kapat} aria-label="Öneriyi kapat" className="dokunma-serbest dokunma-genis -mr-1 grid size-9 shrink-0 place-items-center rounded-xl text-slate-400 hover:bg-white/70 hover:text-slate-600">
           <CloseIcon className="size-4" />
         </button>
       </div>

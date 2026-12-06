@@ -1,5 +1,6 @@
 /* Ortak form parçaları: etiketli alan, giriş/seçim sınıfları, düğmeler. */
 import { useId, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { CheckIcon } from './icons';
 
 export const inputClass =
   'block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 shadow-xs outline-none transition placeholder:text-slate-400 focus:border-brand-500 focus:ring-4 focus:ring-brand-500/15 disabled:bg-slate-50 disabled:text-slate-500';
@@ -63,4 +64,13 @@ export function formatTarih(iso: string | undefined) {
   if (!iso) return '';
   const [y, m, d] = iso.split('-');
   return `${d}.${m}.${y}`;
+}
+
+/** Seçim listelerinde (cari, çek, kasa seçimi) satırın sağındaki yuvarlak işaret: seçiliyse dolu + tik. */
+export function SecimNoktasi({ secili }: { secili: boolean }) {
+  return (
+    <span aria-hidden className={`grid size-5 shrink-0 place-items-center rounded-full ${secili ? 'bg-brand-600 text-white' : 'ring-1 ring-slate-300'}`}>
+      {secili && <CheckIcon className="size-3.5" />}
+    </span>
+  );
 }

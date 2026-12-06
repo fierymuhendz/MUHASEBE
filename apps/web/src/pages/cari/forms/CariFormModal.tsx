@@ -177,7 +177,7 @@ function CariFormInner({ open, onClose, cari, onSaved, incele = false }: Props) 
                   type="button"
                   onClick={() => setKisi(o.v)}
                   aria-pressed={kisi === o.v}
-                  className={`rounded-lg px-3 py-1.5 text-sm font-medium transition ${kisi === o.v ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'}`}
+                  className={`rounded-xl px-3 py-1.5 text-sm font-medium transition ${kisi === o.v ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'}`}
                 >
                   {o.l}
                 </button>
@@ -202,10 +202,10 @@ function CariFormInner({ open, onClose, cari, onSaved, incele = false }: Props) 
             {(id) => <input id={id} className={inputClass} value={f.vergiDairesi} onChange={set('vergiDairesi')} />}
           </Field>
           <Field label="Telefon">
-            {(id) => <input id={id} type="tel" className={inputClass} value={f.telefon} onChange={set('telefon')} />}
+            {(id) => <input id={id} type="tel" autoComplete="tel" className={inputClass} value={f.telefon} onChange={set('telefon')} />}
           </Field>
           <Field label="E-posta">
-            {(id) => <input id={id} type="email" className={inputClass} value={f.eposta} onChange={set('eposta')} />}
+            {(id) => <input id={id} type="email" autoComplete="email" className={inputClass} value={f.eposta} onChange={set('eposta')} />}
           </Field>
           <Field label="İl">
             {(id) => <input id={id} className={inputClass} value={f.il} onChange={set('il')} />}
@@ -217,7 +217,7 @@ function CariFormInner({ open, onClose, cari, onSaved, incele = false }: Props) 
             {(id) => <textarea id={id} rows={2} className={inputClass} value={f.adres} onChange={set('adres')} />}
           </Field>
           <Field label="Vade (gün)">
-            {(id) => <input id={id} type="number" min={0} className={inputClass} value={f.vadeGun} onChange={set('vadeGun')} />}
+            {(id) => <input id={id} type="number" inputMode="numeric" min={0} className={inputClass} value={f.vadeGun} onChange={set('vadeGun')} />}
           </Field>
           <Field label="Risk limiti">{(id) => <MoneyInput id={id} value={riskLimiti} onChange={setRiskLimiti} />}</Field>
           </div>

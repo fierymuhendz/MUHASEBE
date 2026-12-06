@@ -1,3 +1,4 @@
+import { BosDurum } from '@/components/BosDurum';
 import { TarihInput } from '@/components/TarihInput';
 import { useCallback, useMemo, useRef, useState, type ComponentType } from 'react';
 import { Link } from 'react-router-dom';
@@ -6,7 +7,7 @@ import { PageHeader } from '@/components/PageHeader';
 import { Button, bugunISO, formatTarih, inputClass } from '@/components/form';
 import { AcilisFisiModal } from '@/components/AcilisFisiModal';
 import { YonIsareti } from '@/components/IslemMenusu';
-import { Bildirim } from '@/components/islem/Bildirim';
+import { bildir } from '@/components/islem/Bildirim';
 import { useYeniParam } from '@/lib/yeniParam';
 import { KisayolYardimi } from '@/components/islem/KisayolYardimi';
 import { DahaFazlaGoster, useKademeli } from '@/components/islem/KademeliListe';
@@ -134,10 +135,8 @@ export function KasaPage() {
   const [baslangic, setBaslangic] = useState('');
   const [bitis, setBitis] = useState('');
   const [q, setQ] = useState('');
-  const [bildirim, setBildirim] = useState<string | null>(null);
   const [yardim, setYardim] = useState(false);
   const araRef = useRef<HTMLInputElement>(null);
-  const bildirimiKapat = useCallback(() => setBildirim(null), []);
 
   useYeniParam((d) => setAktif(d === 'odeme' ? 'cari-odeme' : 'cari-tahsilat'));
 
@@ -169,7 +168,7 @@ export function KasaPage() {
   const kaydedildi = useCallback((m: string) => {
     setAktif(null);
     setFiltre('hepsi');
-    setBildirim(m);
+    bildir(m);
   }, []);
 
   // En yeni işlem en üstte. Yürüyen bakiye eskiden yeniye hesaplandığı için her satırda doğru kalır;
@@ -191,7 +190,7 @@ export function KasaPage() {
     return (
       <div className="mx-auto max-w-7xl">
         <PageHeader title="Kasa" actions={<Button onClick={() => setYeniKasa(true)}>Yeni kasa</Button>} />
-        {yeniKasa && <KasaFormModal onClose={() => setYeniKasa(false)} onSaved={(k, m) => (setYeniKasa(false), setKasaId(k.id), setBildirim(m))} />}
+        {yeniKasa && <KasaFormModal onClose={() => setYeniKasa(false)} onSaved={(k, m) => (setYeniKasa(false), setKasaId(k.id), bildir(m))} />}
       </div>
     );
   }
@@ -229,7 +228,7 @@ export function KasaPage() {
 
       {/* Kasa seçimi (birden fazla kasa varsa) */}
       {kasalar.length > 1 && (
-        <div role="tablist" aria-label="Kasalar" className="-mx-1 mb-4 flex gap-2 overflow-x-auto px-1 pb-1">
+        <div role="tablist" aria-label="Kasalar" className="-mx-1 mb-4 flex gap-2 overflow-x-auto px-1 pb-1 kaydir-ipucu">
           {kasalar.map((k) => {
             const secili = k.id === kasa.id;
             return (
@@ -307,25 +306,25 @@ export function KasaPage() {
             Kasa hareketleri <span className="font-normal text-slate-400">({gorunen.length})</span>
           </h2>
           <FiltreCipleri className="max-w-full" secenekler={FILTRELER} deger={filtre} onDegis={setFiltre} />
-          <div className="flex w-full flex-wrap items-center gap-2 xl:ml-auto xl:w-auto">
-            <label className="relative block min-w-40 flex-1">
+          <div className="grid w-full grid-cols-2 items-center gap-2 sm:flex sm:flex-wrap xl:ml-auto xl:w-auto">
+            <label className="relative col-span-2 block min-w-40 flex-1">
               <span className="sr-only">Hareketlerde ara</span>
               <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400" />
               <input ref={araRef} type="search" aria-keyshortcuts="/" className={`${inputClass} py-1.5 pl-9`} placeholder="Belge, açıklama, cari…" value={q} onChange={(e) => setQ(e.target.value)} />
             </label>
-            <label className="flex items-center gap-1.5 text-xs text-slate-500">
+            <label className="flex min-w-0 items-center gap-1.5 text-xs text-slate-500">
               <span className="sr-only sm:not-sr-only">Başlangıç</span>
-              <TarihInput aria-label="Başlangıç tarihi" className={`${inputClass} w-36 py-1.5`} value={baslangic} onChange={(e) => setBaslangic(e.target.value)} />
+              <TarihInput aria-label="Başlangıç tarihi" className={`${inputClass} w-full py-1.5 sm:w-36`} value={baslangic} onChange={(e) => setBaslangic(e.target.value)} />
             </label>
-            <label className="flex items-center gap-1.5 text-xs text-slate-500">
+            <label className="flex min-w-0 items-center gap-1.5 text-xs text-slate-500">
               <span className="sr-only sm:not-sr-only">Bitiş</span>
-              <TarihInput aria-label="Bitiş tarihi" className={`${inputClass} w-36 py-1.5`} value={bitis} onChange={(e) => setBitis(e.target.value)} />
+              <TarihInput aria-label="Bitiş tarihi" className={`${inputClass} w-full py-1.5 sm:w-36`} value={bitis} onChange={(e) => setBitis(e.target.value)} />
             </label>
           </div>
         </div>
 
         {gorunen.length === 0 ? (
-          <p className="px-4 py-10 text-center text-sm text-slate-500">Seçilen ölçütlere uygun kasa hareketi yok.</p>
+          <BosDurum baslik="Seçilen ölçütlere uygun kasa hareketi yok" />
         ) : (
           <>
             <table className="hidden w-full text-sm md:table">
@@ -463,12 +462,10 @@ export function KasaPage() {
           onSaved={(k, m) => {
             setYeniKasa(false);
             setKasaId(k.id);
-            setBildirim(m);
+            bildir(m);
           }}
         />
       )}
-
-      <Bildirim mesaj={bildirim} onKapat={bildirimiKapat} />
     </div>
   );
 }

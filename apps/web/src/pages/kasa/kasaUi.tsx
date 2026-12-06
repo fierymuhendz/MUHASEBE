@@ -23,7 +23,7 @@ export function KasaIslemSimge({ tur, className = 'size-9' }: { tur: KasaIslemTu
   const { icon: Icon, tone } = KASA_ISLEM_STIL[tur];
   return (
     <span className={`grid shrink-0 place-items-center rounded-xl ${tone} ${className}`}>
-      <Icon className="size-[18px]" />
+      <Icon className="size-4.5" />
     </span>
   );
 }

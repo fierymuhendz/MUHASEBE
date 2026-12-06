@@ -1,3 +1,4 @@
+import { BosDurum } from '@/components/BosDurum';
 import { useCallback, useMemo, useState, type ComponentType, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
@@ -13,7 +14,7 @@ import {
 } from '@muhasebe/shared';
 import { AcilisFisiModal } from '@/components/AcilisFisiModal';
 import { Button, bugunISO, formatTarih } from '@/components/form';
-import { Bildirim } from '@/components/islem/Bildirim';
+import { bildir } from '@/components/islem/Bildirim';
 import { KisayolYardimi } from '@/components/islem/KisayolYardimi';
 import { DahaFazlaGoster, useKademeli } from '@/components/islem/KademeliListe';
 import { FiltreCipleri, hareketFiltreUygun } from '@/components/islem/hareketFiltre';
@@ -132,10 +133,8 @@ export function CariKartPage() {
   const [duzenle, setDuzenle] = useState(false);
   const [sekme, setSekme] = useState<'hareket' | 'cek' | 'bilgi'>('hareket');
   const [filtre, setFiltre] = useState<Filtre>('hepsi');
-  const [bildirim, setBildirim] = useState<string | null>(null);
   const [yardim, setYardim] = useState(false);
 
-  const bildirimiKapat = useCallback(() => setBildirim(null), []);
 
   const hareketler = useMemo(() => {
     const list = store.hareketlerOf(id).sort((a, b) => a.tarih.localeCompare(b.tarih));
@@ -157,7 +156,7 @@ export function CariKartPage() {
     setAktif(null);
     setSekme('hareket');
     setFiltre('hepsi');
-    setBildirim(m);
+    bildir(m);
   }, []);
 
   useIslemKisayollari<Islem>({
@@ -251,7 +250,7 @@ export function CariKartPage() {
       {/* Sekmeler */}
       <section className="mt-5 overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
         <div className="flex items-center gap-2 border-b border-slate-100 px-3 py-2">
-          <div role="tablist" className="inline-flex max-w-full overflow-x-auto rounded-xl bg-slate-100 p-1">
+          <div role="tablist" className="inline-flex max-w-full overflow-x-auto rounded-xl bg-slate-100 p-1 kaydir-ipucu">
             {(
               [
                 ['hareket', `Hareketler (${hareketler.length})`],
@@ -265,7 +264,7 @@ export function CariKartPage() {
                 role="tab"
                 aria-selected={sekme === k}
                 onClick={() => setSekme(k)}
-                className={`inline-flex shrink-0 items-center rounded-lg px-3 py-1.5 text-sm font-medium whitespace-nowrap transition ${
+                className={`inline-flex shrink-0 items-center rounded-xl px-3 py-1.5 text-sm font-medium whitespace-nowrap transition ${
                   sekme === k ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'
                 }`}
               >
@@ -284,7 +283,7 @@ export function CariKartPage() {
           <>
             <FiltreCipleri className="px-4 py-3" secenekler={FILTRELER} deger={filtre} onDegis={setFiltre} />
             {gorunen.length === 0 ? (
-              <p className="px-4 pb-10 pt-6 text-center text-sm text-slate-500">Bu kartta henüz hareket yok. Yukarıdan bir işlem başlatın.</p>
+              <BosDurum baslik="Bu kartta henüz hareket yok" aciklama="Yukarıdan bir işlem başlatın." className="pt-6" />
             ) : (
               <>
                 <table className="hidden w-full text-sm md:table">
@@ -387,7 +386,7 @@ export function CariKartPage() {
 
         {sekme === 'cek' &&
           (cekler.length === 0 ? (
-            <p className="px-4 py-10 text-center text-sm text-slate-500">Bu karta bağlı çek yok.</p>
+            <BosDurum baslik="Bu karta bağlı çek yok" />
           ) : (
             <ul className="divide-y divide-slate-100">
               {cekler.map((c) => {
@@ -459,9 +458,7 @@ export function CariKartPage() {
         gruplar={PANEL_GRUPLARI}
         genel={[['Kartı düzenle', <Kbd key="e" kisayol={KISAYOL.duzenle} />]]}
       />
-      <CariFormModal open={duzenle} onClose={() => setDuzenle(false)} cari={cari} onSaved={() => setBildirim('Kart bilgileri güncellendi')} />
-
-      <Bildirim mesaj={bildirim} onKapat={bildirimiKapat} />
+      <CariFormModal open={duzenle} onClose={() => setDuzenle(false)} cari={cari} onSaved={() => bildir('Kart bilgileri güncellendi')} />
     </div>
   );
 }
