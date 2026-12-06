@@ -1380,7 +1380,7 @@ export interface CalismaYiliDurumu {
   devirYap(secim: DevirSecimi, kullanici: string): void;
   /**
    * Siteyi sıfırlar (Ayarlar, yalnızca yönetici): her çalışma yılının deposu boş hale getirilir.
-   * Kullanıcılar/giriş etkilenmez. Bulutta normal (revizyonlu) yazışla yapılır; önceki hal `donem_gecmisi`nde kalır.
+   * Kullanıcılar/giriş etkilenmez. Bulutta normal (revizyonlu) yazışla yapılır; silinen kayıtların önceki hali `kayit_gecmisi`nde kalır.
    */
   siteyiSifirla(): void;
   /** Cari türü listesini tüm çalışma yıllarına yazar (Ayarlar). */
