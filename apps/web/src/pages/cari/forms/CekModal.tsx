@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { TarihInput } from '@/components/TarihInput';
 import { formatMoney } from '@muhasebe/shared';
 import { Modal } from '@/components/Modal';
 import { MoneyInput } from '@/components/MoneyInput';
@@ -103,7 +104,7 @@ export function CekGirisModal({ cari, duzenle, onClose, onSaved }: IslemFormProp
       <div className="space-y-4">
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           <Field label="Tarih" required error={denendi && hatalar.tarih}>
-            {(id) => <input id={id} type="date" className={inputClass} {...yilAraligi()} value={tarih} onChange={(e) => setTarih(e.target.value)} />}
+            {(id) => <TarihInput id={id} className={inputClass} {...yilAraligi()} value={tarih} onChange={(e) => setTarih(e.target.value)} />}
           </Field>
           <Field label="Bordro no" required error={denendi && hatalar.belgeNo}>
             {(id) => <input id={id} className={`${inputClass} font-mono`} value={belgeNo} onChange={(e) => setBelgeNo(e.target.value)} />}
@@ -133,7 +134,7 @@ export function CekGirisModal({ cari, duzenle, onClose, onSaved }: IslemFormProp
             {(id) => <input id={id} className={inputClass} value={kesideci} onChange={(e) => setKesideci(e.target.value)} />}
           </Field>
           <Field label="Vade tarihi" required error={denendi && hatalar.vade}>
-            {(id) => <input id={id} type="date" className={inputClass} value={vade} onChange={(e) => setVade(e.target.value)} />}
+            {(id) => <TarihInput id={id} className={inputClass} value={vade} onChange={(e) => setVade(e.target.value)} />}
           </Field>
           <Field label="Tutar" required error={denendi && hatalar.tutar}>
             {(id) => <MoneyInput id={id} value={tutar} onChange={setTutar} className="font-semibold" />}
@@ -225,7 +226,7 @@ export function CekCikisModal({ cari, cekId: ilkCek, duzenle, onClose, onSaved }
         />
         <div className="grid grid-cols-2 gap-3">
           <Field label="Tarih" required>
-            {(id) => <input id={id} type="date" className={inputClass} {...yilAraligi()} value={tarih} onChange={(e) => setTarih(e.target.value)} />}
+            {(id) => <TarihInput id={id} className={inputClass} {...yilAraligi()} value={tarih} onChange={(e) => setTarih(e.target.value)} />}
           </Field>
           <Field label="Bordro no" required>
             {(id) => <input id={id} className={`${inputClass} font-mono`} value={belgeNo} onChange={(e) => setBelgeNo(e.target.value)} />}
@@ -291,7 +292,7 @@ export function CekCikisModal({ cari, cekId: ilkCek, duzenle, onClose, onSaved }
               {(id) => <input id={id} className={`${inputClass} font-mono`} value={cekNo} onChange={(e) => setCekNo(e.target.value)} />}
             </Field>
             <Field label="Vade tarihi" required>
-              {(id) => <input id={id} type="date" className={inputClass} value={vade} onChange={(e) => setVade(e.target.value)} />}
+              {(id) => <TarihInput id={id} className={inputClass} value={vade} onChange={(e) => setVade(e.target.value)} />}
             </Field>
             <Field label="Tutar" required className="col-span-2">
               {(id) => <MoneyInput id={id} value={tutar} onChange={setTutar} className="font-semibold" />}

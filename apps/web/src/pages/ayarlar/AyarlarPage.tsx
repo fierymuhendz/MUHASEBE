@@ -1,3 +1,4 @@
+import { KeyIcon, UserIcon } from '@/components/icons';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { PageHeader } from '@/components/PageHeader';
@@ -14,8 +15,8 @@ import { CariTurleriAyari } from './CariTurleriAyari';
 const ONAY_METNI = 'SIFIRLA';
 
 const HESAP_BAGLANTILARI = [
-  { to: '/hesap', label: 'Hesabım', icon: '🔑', aciklama: 'Profil bilgileri ve şifre değiştirme', adminOnly: false },
-  { to: '/kullanicilar', label: 'Kullanıcılar', icon: '👤', aciklama: 'Kullanıcı ekleme, onaylama ve silme', adminOnly: true },
+  { to: '/hesap', label: 'Hesabım', icon: KeyIcon, aciklama: 'Profil bilgileri ve şifre değiştirme', adminOnly: false },
+  { to: '/kullanicilar', label: 'Kullanıcılar', icon: UserIcon, aciklama: 'Kullanıcı ekleme, onaylama ve silme', adminOnly: true },
 ];
 
 export function AyarlarPage() {
@@ -75,8 +76,8 @@ export function AyarlarPage() {
               to={b.to}
               className="flex items-center gap-3 rounded-xl border border-slate-200 p-3 hover:border-brand-300 hover:bg-brand-50"
             >
-              <span aria-hidden className="text-xl">
-                {b.icon}
+              <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-600">
+                <b.icon className="size-[18px]" />
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block text-sm font-medium text-slate-900">{b.label}</span>

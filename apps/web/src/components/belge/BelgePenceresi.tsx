@@ -98,7 +98,7 @@ function GoruntulePenceresi({ belgeler, ikon, altBaslik, onKapat }: { belgeler: 
                     <KucukResim mime={b.mime} kaynak={{ belge: b }} />
                     <span className="min-w-0">
                       <span className="block truncate text-xs font-medium text-slate-700">{b.ad}</span>
-                      <span className="block text-[11px] text-slate-400">{BELGE_TURU_ETIKET[b.tur]}</span>
+                      <span className="block text-xs text-slate-400">{BELGE_TURU_ETIKET[b.tur]}</span>
                     </span>
                   </button>
                 </li>

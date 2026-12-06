@@ -1,3 +1,4 @@
+import { useYeniParam } from '@/lib/yeniParam';
 import { useMemo, useRef, useState } from 'react';
 import { tiklanabilirSatir } from '@/components/tiklanabilirSatir';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
@@ -10,7 +11,7 @@ import { Kbd } from '@/components/Kbd';
 import { kisayolMetni } from '@/lib/kisayol';
 import { KISAYOL } from '@/lib/kisayolHaritasi';
 import { ArrowDownLeftIcon, ArrowUpRightIcon, CloseIcon, InvoiceIcon, PercentIcon, PlusIcon, SearchIcon, SortIcon } from '@/components/icons';
-import { BelgeIsareti, useSilme } from '@/components/silme/SilmeProvider';
+import { BelgeIsareti, SatirMenusu, useSilme } from '@/components/silme/SilmeProvider';
 import { useCariStore } from '@/data/cariStore';
 import { IslemSimge, cariAdi, trCompare, trLower } from '../cari/cariUi';
 import { FaturaModal } from '../cari/forms/FaturaModal';
@@ -38,6 +39,7 @@ export function FaturaListPage() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [yeni, setYeni] = useState<FaturaTuru | null>(null);
+  useYeniParam((d) => setYeni((FATURA_TURLERI as string[]).includes(d) ? (d as FaturaTuru) : 'satis-faturasi'));
   const araRef = useRef<HTMLInputElement>(null);
 
   const tur = (FATURA_TURLERI as string[]).includes(params.get('tur') ?? '') ? (params.get('tur') as FaturaTuru) : null;
@@ -243,6 +245,7 @@ export function FaturaListPage() {
                     <SiraBaslik alan="tutar" aktif={alan} yon={yon} onClick={siralaTikla} className="py-2.5 pr-4" sag>
                       Tutar
                     </SiraBaslik>
+                    <th className="w-12" />
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -257,8 +260,8 @@ export function FaturaListPage() {
               {kademeli.parca.map((f) => {
                 const t = faturaTaraf(f, store.cariById);
                 return (
-                  <li key={f.id} {...silme.hedef({ tur: 'islem', islemId: f.islemId })}>
-                    <Link to={`/faturalar/${f.id}`} className="flex items-center gap-3 px-4 py-3 active:bg-slate-50">
+                  <li key={f.id} {...silme.hedef({ tur: 'islem', islemId: f.islemId })} className="flex items-center gap-1 pr-2">
+                    <Link to={`/faturalar/${f.id}`} className="flex min-w-0 flex-1 items-center gap-3 py-3 pl-4 active:bg-slate-50">
                       <IslemSimge tur={f.tur} className="size-10" />
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-medium text-slate-900">{t.ad}</p>
@@ -269,9 +272,10 @@ export function FaturaListPage() {
                       </div>
                       <div className="text-right">
                         <p className="text-sm font-semibold text-slate-900 tabular-nums">{formatMoney(f.toplam.genelToplam)}</p>
-                        <p className="mt-0.5 text-[11px] text-slate-500">{FATURA_STIL[f.tur].kisa}</p>
+                        <p className="mt-0.5 text-xs text-slate-500">{FATURA_STIL[f.tur].kisa}</p>
                       </div>
                     </Link>
+                    <SatirMenusu hedef={{ tur: 'islem', islemId: f.islemId }} />
                   </li>
                 );
               })}
@@ -311,7 +315,7 @@ function FaturaSatiri({ f, onClick }: { f: Fatura; onClick: () => void }) {
           {f.belgeNo}
         </Link>
         <BelgeIsareti islemId={f.islemId} className="ml-1" />
-        {f.iadeFaturaNo && <p className="font-mono text-[11px] text-slate-400">↳ {f.iadeFaturaNo}</p>}
+        {f.iadeFaturaNo && <p className="font-mono text-xs text-slate-400">↳ {f.iadeFaturaNo}</p>}
       </td>
       <td className="px-3 py-2.5">
         <FaturaTurBadge tur={f.tur} />
@@ -323,9 +327,9 @@ function FaturaSatiri({ f, onClick }: { f: Fatura; onClick: () => void }) {
             {t.ad}
           </Link>
         ) : (
-          <p className="truncate font-medium text-slate-700 italic">{t.ad}</p>
+          <p className="truncate font-medium text-slate-600">{t.ad}</p>
         )}
-        <p className="truncate text-[11px] text-slate-400">{t.alt}</p>
+        <p className="truncate text-xs text-slate-400">{t.alt}</p>
       </td>
       <td className="hidden px-3 py-2.5 whitespace-nowrap text-slate-600 lg:table-cell">
         {faturaOdemeTipi(f) === 'vadeli' ? <span className="tabular-nums">{formatTarih(f.vadeTarihi)}</span> : faturaOdemeEtiketi(f)}
@@ -333,7 +337,10 @@ function FaturaSatiri({ f, onClick }: { f: Fatura; onClick: () => void }) {
       <td className="hidden px-3 py-2.5 text-right whitespace-nowrap text-slate-500 tabular-nums lg:table-cell">{mustahsil ? '—' : formatMoney(f.toplam.kdvToplam)}</td>
       <td className="py-2.5 pr-4 text-right whitespace-nowrap">
         <p className="font-semibold text-slate-900 tabular-nums">{formatMoney(f.toplam.genelToplam)}</p>
-        {mustahsil && <p className="text-[11px] text-slate-400 tabular-nums">Net {formatMoney(f.toplam.cariTutar)}</p>}
+        {mustahsil && <p className="text-xs text-slate-400 tabular-nums">Net {formatMoney(f.toplam.cariTutar)}</p>}
+      </td>
+      <td className="py-2.5 pr-2 text-right">
+        <SatirMenusu hedef={{ tur: 'islem', islemId: f.islemId }} />
       </td>
     </tr>
   );

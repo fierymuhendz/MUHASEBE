@@ -2,7 +2,7 @@
 import { Link } from 'react-router-dom';
 import { STOK_HAREKET_YON, formatMoney, type StokHareket, type StokKart } from '@muhasebe/shared';
 import { formatTarih } from '@/components/form';
-import { BelgeIsareti, useSilme } from '@/components/silme/SilmeProvider';
+import { BelgeIsareti, SatirMenusu, useSilme } from '@/components/silme/SilmeProvider';
 import { useCariStore } from '@/data/cariStore';
 import { cariAdi } from '../cari/cariUi';
 import { HareketBadge, Miktar } from './stokUi';
@@ -31,6 +31,7 @@ export function StokHareketTablosu({ satirlar, stokSutunu = true, kalanSutunu = 
               <th className="hidden px-3 py-2.5 text-right font-medium lg:table-cell">Birim fiyat</th>
               <th className={`py-2.5 text-right font-medium ${kalanSutunu ? 'px-3' : 'pr-4'}`}>Tutar</th>
               {kalanSutunu && <th className="py-2.5 pr-4 text-right font-medium">Stok değeri</th>}
+              <th className="w-12" />
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -53,14 +54,14 @@ export function StokHareketTablosu({ satirlar, stokSutunu = true, kalanSutunu = 
                       );
                     })()}
                     <BelgeIsareti islemId={h.islemId} />
-                    <p className="max-w-48 truncate text-[11px] text-slate-400">{h.aciklama}</p>
+                    <p className="max-w-48 truncate text-xs text-slate-400">{h.aciklama}</p>
                   </td>
                   {stokSutunu && (
                     <td className="px-3 py-2.5">
                       {st ? (
                         <Link to={`/stok/${st.id}`} className="block max-w-56 hover:text-brand-700">
                           <span className="block truncate font-medium text-slate-900">{st.ad}</span>
-                          <span className="font-mono text-[11px] text-slate-400">{st.kod}</span>
+                          <span className="font-mono text-xs text-slate-400">{st.kod}</span>
                         </Link>
                       ) : (
                         '—'
@@ -85,6 +86,9 @@ export function StokHareketTablosu({ satirlar, stokSutunu = true, kalanSutunu = 
                   <td className="hidden px-3 py-2.5 text-right text-slate-500 tabular-nums lg:table-cell">{h.birimFiyat ? formatMoney(h.birimFiyat) : '—'}</td>
                   <td className={`py-2.5 text-right font-medium text-slate-900 tabular-nums ${kalanSutunu ? 'px-3' : 'pr-4'}`}>{h.tutar ? formatMoney(h.tutar) : '—'}</td>
                   {kalanSutunu && <td className="py-2.5 pr-4 text-right text-slate-600 tabular-nums">{h.deger != null ? formatMoney(h.deger) : null}</td>}
+                  <td className="py-2.5 pr-2 text-right">
+                    <SatirMenusu hedef={{ tur: 'islem', islemId: h.islemId }} />
+                  </td>
                 </tr>
               );
             })}
@@ -98,7 +102,7 @@ export function StokHareketTablosu({ satirlar, stokSutunu = true, kalanSutunu = 
           const cari = store.cariById(h.cariId);
           const giris = STOK_HAREKET_YON[h.hareketTuru] === 'giris';
           return (
-            <li key={h.id} {...silme.hedef({ tur: 'islem', islemId: h.islemId })} className="flex gap-3 px-4 py-3">
+            <li key={h.id} {...silme.hedef({ tur: 'islem', islemId: h.islemId })} className="flex gap-3 py-3 pr-2 pl-4">
               <span className={`mt-0.5 grid size-8 shrink-0 place-items-center rounded-xl text-sm font-semibold ${giris ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600'}`} aria-hidden>
                 {giris ? '↓' : '↑'}
               </span>
@@ -123,6 +127,7 @@ export function StokHareketTablosu({ satirlar, stokSutunu = true, kalanSutunu = 
                   </span>
                 </div>
               </div>
+              <SatirMenusu hedef={{ tur: 'islem', islemId: h.islemId }} className="-mt-1" />
             </li>
           );
         })}

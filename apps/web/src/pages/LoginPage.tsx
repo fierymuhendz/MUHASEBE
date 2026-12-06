@@ -325,21 +325,14 @@ export function LoginPage() {
             </button>
           </form>
 
-          {demo && (
-            <div className="mt-8 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-relaxed text-amber-800">
-              <span className="font-medium">Demo ortamı:</span> Sunucu yok; kullanıcılar ve veriler yalnızca bu
-              tarayıcıda saklanır. Gerçek kullanım için API ile çalıştırın.
-            </div>
-          )}
-
-          {/* Yalnızca admin kullanıcı ekler bilgisi */}
-          <div className="mt-8 flex gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
-            <ShieldIcon className="mt-0.5 size-5 shrink-0 text-brand-600" />
-            <p className="text-sm leading-relaxed text-slate-600">
-              Hesaplar yalnızca <span className="font-medium text-slate-800">sistem yöneticisi</span> tarafından
-              oluşturulur. Erişiminiz yoksa veya şifrenizi unuttuysanız yöneticinize başvurun.
-            </p>
-          </div>
+          {/* Tek, sade bilgi notu */}
+          <p className="mt-6 flex gap-2 text-xs leading-relaxed text-slate-500">
+            <ShieldIcon className="mt-px size-4 shrink-0 text-slate-400" />
+            <span>
+              Hesapları sistem yöneticisi oluşturur; şifrenizi unuttuysanız yöneticinize başvurun.
+              {demo && <> Demo ortamı: veriler yalnızca bu tarayıcıda saklanır.</>}
+            </span>
+          </p>
         </div>
       </main>
     </div>

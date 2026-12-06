@@ -51,7 +51,7 @@ export function KullaniciMenu() {
       <button
         type="button"
         onClick={cikisYap}
-        className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+        className="inline-flex items-center gap-1.5 rounded-full px-2 py-1.5 text-sm text-slate-600 hover:bg-slate-100 hover:text-slate-900 sm:px-3"
       >
         <LogoutIcon className="size-4" />
         {cikisOnayi ? (

@@ -14,7 +14,7 @@ const YON_STILI: Record<IslemYonu, [string, string]> = {
 export function YonIsareti({ yon }: { yon: IslemYonu }) {
   const [renk, simge] = YON_STILI[yon];
   return (
-    <span aria-hidden className={`grid size-4 shrink-0 place-items-center rounded-full text-[11px] leading-none font-bold ${renk}`}>
+    <span aria-hidden className={`grid size-4 shrink-0 place-items-center rounded-full text-xs leading-none font-bold ${renk}`}>
       {simge}
     </span>
   );

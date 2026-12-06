@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@import '@fontsource-variable/inter';
 @import './karanlik.css';
 
 @theme {
@@ -7,6 +8,7 @@
   --color-brand-500: #2563eb;
   --color-brand-600: #1d4ed8;
   --color-brand-700: #1e40af;
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, 'Segoe UI', sans-serif;
 }
 
 html,
@@ -15,8 +17,54 @@ body,
   height: 100%;
 }
 
+html {
+  color-scheme: light;
+}
+html.dark {
+  /* Yerel tarih seçici, açılır liste ve kaydırma çubukları da koyu çizilsin. */
+  color-scheme: dark;
+}
+
 body {
   @apply bg-slate-50 text-slate-800 antialiased;
+  font-feature-settings: 'cv11';
+}
+
+/* Klavyeyle gezinmede her etkileşimli öğe görünür bir odak halkası alır. */
+:where(a, button, [role='tab'], [role='menuitem'], summary, input[type='checkbox'], input[type='radio']):focus-visible {
+  outline: 2px solid var(--color-brand-500);
+  outline-offset: 2px;
+  border-radius: 0.5rem;
+}
+
+/* Açılır listeler: tarayıcının kendi görünümü yerine uygulamanın diğer alanlarıyla aynı görünüm. */
+select:not([multiple]) {
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.6rem center;
+  background-size: 1rem;
+  padding-right: 2.25rem;
+}
+
+/* Dokunmatik ekranlarda küçük düğmeler parmakla isabet ettirilebilsin (en az 40 px). */
+@media (pointer: coarse) {
+  main :where(button, select, [role='tab']):not(.dokunma-serbest) {
+    min-height: 2.5rem;
+  }
+  main .islem-menusu {
+    min-width: 2.5rem;
+  }
+}
+
+/* Yatay kaydırılan şeritlerde (sekmeler, filtre hapları) devamı olduğunu gösteren solma. */
+.kaydir-ipucu {
+  mask-image: linear-gradient(to right, black calc(100% - 2rem), transparent);
+}
+@media (min-width: 640px) {
+  .kaydir-ipucu {
+    mask-image: none;
+  }
 }
 
 /* ---- Giriş ekranı animasyonları ---- */

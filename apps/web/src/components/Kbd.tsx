@@ -10,7 +10,7 @@ export function Kbd({ kisayol, children, className = '' }: { kisayol?: Kisayol; 
       {tuslar.map((t, i) => (
         <kbd
           key={i}
-          className="inline-grid h-5 min-w-5 place-items-center rounded-md border border-slate-200 bg-white px-1 font-sans text-[10px] leading-none font-semibold text-slate-500 shadow-[0_1px_0_0] shadow-slate-200"
+          className="inline-grid h-5 min-w-5 place-items-center rounded-md border border-slate-200 bg-white px-1 font-sans text-xs leading-none font-semibold text-slate-500 shadow-[0_1px_0_0] shadow-slate-200"
         >
           {t === 'Shift' ? '⇧' : t}
         </kbd>

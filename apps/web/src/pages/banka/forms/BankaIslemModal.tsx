@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { TarihInput } from '@/components/TarihInput';
 import {
   BANKA_ISLEM_HESAP,
   BANKA_MASRAF_ETIKET,
@@ -228,7 +229,7 @@ export function BankaIslemModal({ tur, bankaHesapId, cariId: sabitCariId, duzenl
             </Field>
           )}
           <Field label="Tarih" required>
-            {(id) => <input id={id} type="date" className={inputClass} {...yilAraligi()} value={tarih} onChange={(e) => setTarih(e.target.value)} />}
+            {(id) => <TarihInput id={id} className={inputClass} {...yilAraligi()} value={tarih} onChange={(e) => setTarih(e.target.value)} />}
           </Field>
           <Field label="Belge no" required>
             {(id) => <input id={id} className={`${inputClass} font-mono`} value={belgeNo} onChange={(e) => setBelgeNo(e.target.value)} />}
@@ -292,17 +293,17 @@ export function BankaIslemModal({ tur, bankaHesapId, cariId: sabitCariId, duzenl
         {/* Hesap etkisi */}
         <div className="grid grid-cols-3 divide-x divide-slate-200/70 rounded-2xl bg-slate-50 text-center ring-1 ring-slate-200/70 ring-inset">
           <div className="px-2 py-3">
-            <p className="truncate text-[11px] font-medium text-slate-500">{hesap?.banka ?? 'Banka'} bakiyesi</p>
+            <p className="truncate text-xs font-medium text-slate-500">{hesap?.banka ?? 'Banka'} bakiyesi</p>
             <p className="mt-0.5 text-sm font-semibold text-slate-900 tabular-nums">{formatMoney(mevcut)}</p>
           </div>
           <div className="px-2 py-3">
-            <p className="text-[11px] font-medium text-slate-500">{giris ? 'Hesaba giriş' : 'Hesaptan çıkış'}</p>
+            <p className="text-xs font-medium text-slate-500">{giris ? 'Hesaba giriş' : 'Hesaptan çıkış'}</p>
             <p className={`mt-0.5 text-sm font-semibold tabular-nums ${giris ? 'text-emerald-700' : 'text-rose-700'}`}>
               {giris ? '+' : '−'} {formatMoney(Math.abs(hesapFark))}
             </p>
           </div>
           <div className="px-2 py-3">
-            <p className="text-[11px] font-medium text-slate-500">İşlem sonrası</p>
+            <p className="text-xs font-medium text-slate-500">İşlem sonrası</p>
             <p className={`mt-0.5 text-sm font-semibold tabular-nums ${sonra < 0 ? 'text-rose-700' : 'text-slate-900'}`}>{formatMoney(sonra)}</p>
           </div>
         </div>
@@ -318,7 +319,7 @@ export function BankaIslemModal({ tur, bankaHesapId, cariId: sabitCariId, duzenl
         )}
         {havale && cari && <BakiyeEtkisi cari={cari} tur={tur === 'gelen-havale' ? 'tahsilat' : 'odeme'} tutar={tutar} />}
         {belge.alan}
-        <p className="text-center text-[11px] text-slate-400">
+        <p className="text-center text-xs text-slate-400">
           Muhasebe kaydı: <span className="font-medium text-slate-500">{kayit.borc}</span> (B) / <span className="font-medium text-slate-500">{kayit.alacak}</span> (A)
           {masrafli && ekMasraf > 0 && <> · ücret: 770 Genel Yönetim Giderleri (B)</>}
         </p>

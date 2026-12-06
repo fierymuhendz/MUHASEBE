@@ -69,12 +69,11 @@ export const router = createBrowserRouter(
             {
               element: <RequireYil />,
               children: [
-                // Ana ekran: yan menü yok, modüller ekranda büyük kartlar olarak sıralanır.
-                { path: '/', element: <HomePage /> },
-                // Modül sayfaları: modüller arası hızlı geçiş için yan menülü düzen.
+                // Tüm sayfalar (ana ekran dahil) aynı yan menülü düzende.
                 {
                   element: <AppLayout />,
                   children: [
+                    { path: '/', element: <HomePage /> },
                     { path: 'cari', element: sayfa(LCariListPage) },
                     { path: 'cari/vade-takibi', element: sayfa(LVadeTakipPage) },
                     { path: 'cari/:id', element: sayfa(LCariKartPage) },

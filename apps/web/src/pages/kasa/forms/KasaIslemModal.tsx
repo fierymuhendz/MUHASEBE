@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { TarihInput } from '@/components/TarihInput';
 import { KASA_ISLEM_ETIKET, KASA_ISLEM_HESAP, KASA_ISLEM_YON, formatMoney, type Cek, type KasaIslemTuru } from '@muhasebe/shared';
 import { Modal } from '@/components/Modal';
 import { useKirli } from '@/components/useKirli';
@@ -147,7 +148,7 @@ export function KasaIslemModal({ tur, kasaId: ilkKasa, cekId: ilkCek, duzenle, o
             )}
           </Field>
           <Field label="Tarih" required>
-            {(id) => <input id={id} type="date" className={inputClass} {...yilAraligi()} value={tarih} onChange={(e) => setTarih(e.target.value)} />}
+            {(id) => <TarihInput id={id} className={inputClass} {...yilAraligi()} value={tarih} onChange={(e) => setTarih(e.target.value)} />}
           </Field>
           <Field label="Belge no" required>
             {(id) => <input id={id} className={`${inputClass} font-mono`} value={belgeNo} onChange={(e) => setBelgeNo(e.target.value)} />}
@@ -273,23 +274,23 @@ export function KasaIslemModal({ tur, kasaId: ilkKasa, cekId: ilkCek, duzenle, o
         {/* Kasa etkisi */}
         <div className="grid grid-cols-3 divide-x divide-slate-200/70 rounded-2xl bg-slate-50 text-center ring-1 ring-slate-200/70 ring-inset">
           <div className="px-2 py-3">
-            <p className="text-[11px] font-medium text-slate-500">Kasa bakiyesi</p>
+            <p className="text-xs font-medium text-slate-500">Kasa bakiyesi</p>
             <p className="mt-0.5 text-sm font-semibold text-slate-900 tabular-nums">{formatMoney(mevcut)}</p>
           </div>
           <div className="px-2 py-3">
-            <p className="text-[11px] font-medium text-slate-500">{yon === 'giris' ? 'Kasaya giriş' : 'Kasadan çıkış'}</p>
+            <p className="text-xs font-medium text-slate-500">{yon === 'giris' ? 'Kasaya giriş' : 'Kasadan çıkış'}</p>
             <p className={`mt-0.5 text-sm font-semibold tabular-nums ${yon === 'giris' ? 'text-emerald-700' : 'text-rose-700'}`}>
               {yon === 'giris' ? '+' : '−'} {formatMoney(islemTutar ?? 0)}
             </p>
           </div>
           <div className="px-2 py-3">
-            <p className="text-[11px] font-medium text-slate-500">İşlem sonrası</p>
+            <p className="text-xs font-medium text-slate-500">İşlem sonrası</p>
             <p className={`mt-0.5 text-sm font-semibold tabular-nums ${sonra < 0 ? 'text-rose-700' : 'text-slate-900'}`}>{formatMoney(sonra)}</p>
           </div>
         </div>
         {cariIslem && cari && <BakiyeEtkisi cari={cari} tur={tur === 'cari-tahsilat' ? 'tahsilat' : 'odeme'} tutar={tutar} />}
         {belge.alan}
-        <p className="text-center text-[11px] text-slate-400">
+        <p className="text-center text-xs text-slate-400">
           Muhasebe kaydı: <span className="font-medium text-slate-500">{hesap.borc}</span> (B) / <span className="font-medium text-slate-500">{hesap.alacak}</span> (A)
         </p>
       </div>

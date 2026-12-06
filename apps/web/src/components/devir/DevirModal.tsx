@@ -186,7 +186,7 @@ export function DevirModal({ onClose }: { onClose: () => void }) {
                     <span className="block text-xs text-slate-500">{DEVIR_ETIKET[k].aciklama}</span>
                     {ozet[k].adet > 0 && <span className="mt-0.5 block text-xs text-slate-700 tabular-nums">{ozet[k].detay}</span>}
                     {adim === 'onay' && k === 'stok' && h.stok.length > 0 && (
-                      <span className="mt-1 block text-[11px] text-slate-400">
+                      <span className="mt-1 block text-xs text-slate-400">
                         {h.stok.slice(0, 4).map((x) => `${x.kart.ad} ${formatMiktar(x.ozet.kalan)} ${x.kart.birim}`).join(' · ')}
                         {h.stok.length > 4 ? ' …' : ''}
                       </span>

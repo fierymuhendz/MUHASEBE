@@ -14,7 +14,7 @@ function okuTercih(): TemaTercihi {
   } catch {
     /* gizli sekme vb. */
   }
-  return 'acik';
+  return 'sistem';
 }
 
 function uygula(tercih: TemaTercihi) {

@@ -4,6 +4,7 @@
  * Daha önce düşülen işaretler buradan tek tek geri alınabilir.
  */
 import { useState } from 'react';
+import { TarihInput } from '@/components/TarihInput';
 import { CARI_ISLEM_ETIKET, VADE_DURUM_ETIKET, formatMoney } from '@muhasebe/shared';
 import { useAuth } from '@/auth/AuthContext';
 import { Modal } from '@/components/Modal';
@@ -107,7 +108,7 @@ export function OdemeIsaretModal({ faturaId, onClose, onMesaj }: { faturaId: str
                 )}
               </Field>
               <Field label="Ödeme tarihi" required>
-                {(id) => <input id={id} type="date" className={inputClass} {...yilAraligi()} value={tarih} onChange={(e) => setTarih(e.target.value)} />}
+                {(id) => <TarihInput id={id} className={inputClass} {...yilAraligi()} value={tarih} onChange={(e) => setTarih(e.target.value)} />}
               </Field>
             </div>
             <Field label="Açıklama">{(id) => <input id={id} className={inputClass} value={aciklama} onChange={(e) => setAciklama(e.target.value)} placeholder="Örn. havale ile ödendi" />}</Field>
@@ -155,7 +156,7 @@ export function OdemeIsaretModal({ faturaId, onClose, onMesaj }: { faturaId: str
 function Kutu({ l, v, vurgu }: { l: string; v: string; vurgu?: boolean }) {
   return (
     <div>
-      <dt className="text-[11px] text-slate-500">{l}</dt>
+      <dt className="text-xs text-slate-500">{l}</dt>
       <dd className={`font-semibold tabular-nums ${vurgu ? 'text-brand-700' : 'text-slate-800'}`}>{v}</dd>
     </div>
   );

@@ -9,7 +9,7 @@
       // Karanlık mod tercihini sayfa boyanmadan uygula (ayrıntı: src/lib/tema.ts).
       try {
         var t = localStorage.getItem('muhasebe-tema');
-        if (t === 'koyu' || (t === 'sistem' && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.classList.add('dark');
+        if (t === 'koyu' || ((t === 'sistem' || !t) && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.classList.add('dark');
       } catch (e) {}
     </script>
   </head>
