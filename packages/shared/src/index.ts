@@ -11,3 +11,4 @@ export * from './vade.js';
 export * from './zirve.js';
 export * from './zirveRaporlar.js';
 export * from './firma.js';
+export * from './zirveDokum.js';
