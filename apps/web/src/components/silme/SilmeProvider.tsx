@@ -28,7 +28,7 @@ import { Button, Field, bugunISO, inputClass } from '@/components/form';
 import { OdemeIsaretModal } from '@/components/vade/OdemeIsaretModal';
 import { CheckIcon, ChevronRightIcon, DotsIcon, EyeIcon, PaperclipIcon, PencilIcon, PlusIcon, TrashIcon } from '@/components/icons';
 import { BelgePenceresi, type BelgeKipi } from '@/components/belge/BelgePenceresi';
-import { bildir } from '@/components/islem/Bildirim';
+import { bildir, bildirimiKapat } from '@/components/islem/Bildirim';
 import { useGeriTusu } from '@/lib/geriTusu';
 import { darEkran } from '@/lib/cihaz';
 import { DuzenlePenceresi, type Ekran } from './DuzenlePenceresi';
@@ -91,6 +91,13 @@ export function SilmeProvider({ children }: { children: ReactNode }) {
     guncel.current = { store, kullanici };
   });
   const setMesaj = useCallback((m: string) => void bildir(m), []);
+  // "Geri al" bildirimleri bu sağlayıcıya (firma, yıl, oturum) bağlı: sağlayıcı kalkınca (çıkış, firma/yıl
+  // değişimi) eski depoya yazmasınlar diye kapanır.
+  const geriAlBildirimleri = useRef(new Set<number>());
+  useEffect(() => {
+    const acik = geriAlBildirimleri.current;
+    return () => acik.forEach((id) => bildirimiKapat(id));
+  }, []);
   const belgeSayim = useMemo(() => {
     const m = new Map<string, number>();
     for (const b of belgeler) m.set(b.islemId, (m.get(b.islemId) ?? 0) + 1);
@@ -233,7 +240,7 @@ export function SilmeProvider({ children }: { children: ReactNode }) {
           onKapat={() => setPencere(null)}
           onSilindi={(id, baslik) => {
             setPencere(null);
-            bildir(`Silindi: ${baslik}`, {
+            const bildirimId = bildir(`Silindi: ${baslik}`, {
               tur: 'bilgi',
               eylem: {
                 etiket: 'Geri al',
@@ -248,6 +255,7 @@ export function SilmeProvider({ children }: { children: ReactNode }) {
                 },
               },
             });
+            geriAlBildirimleri.current.add(bildirimId);
             pencere.secenek?.onSilindi?.();
           }}
         />

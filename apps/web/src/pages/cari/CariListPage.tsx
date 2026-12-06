@@ -371,7 +371,7 @@ export function CariListPage() {
                 <UsersIcon className="size-4" />
                 Cari türünü değiştir
               </button>
-              <button type="button" aria-label="Seçimi kapat" className="grid size-10 place-items-center rounded-xl text-white/70 hover:text-white" onClick={secimiBitir}>
+              <button type="button" aria-label="Seçimi kapat" className="dokunma-serbest dokunma-genis grid size-10 place-items-center rounded-xl text-white/70 hover:text-white" onClick={secimiBitir}>
                 <CloseIcon className="size-4" />
               </button>
             </div>

@@ -110,6 +110,10 @@ body:has(.toplu-cubuk) {
     -webkit-user-select: none;
     user-select: none;
   }
+  [data-silinebilir] :where(input, textarea, [contenteditable]) {
+    -webkit-user-select: text;
+    user-select: text;
+  }
 }
 
 /* Dokunmatikte basılan öğe hemen tepki versin (hover yapışmasın diye renk değişimi basmaya bağlı). */
@@ -251,6 +255,10 @@ html.dark {
     -webkit-touch-callout: none;
     -webkit-user-select: none;
     user-select: none;
+  }
+  [data-silinebilir] :where(input, textarea, [contenteditable]) {
+    -webkit-user-select: text;
+    user-select: text;
   }
 }
 

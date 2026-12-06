@@ -123,7 +123,7 @@ export function AppLayout() {
             <div className="flex min-w-0 items-center gap-1 lg:gap-3">
               <button
                 type="button"
-                className="grid size-10 shrink-0 place-items-center rounded-xl text-slate-600 hover:bg-slate-100 lg:hidden"
+                className="dokunma-serbest dokunma-genis grid size-10 shrink-0 place-items-center rounded-xl text-slate-600 hover:bg-slate-100 lg:hidden"
                 onClick={() => setOpen(true)}
                 aria-label="Menüyü aç"
               >

@@ -151,10 +151,12 @@ export function BulutEsitle({ className = '' }: { className?: string }) {
       <BulutDurumu />
       <button
         type="button"
-        onClick={() => {
-          bulut.esitle();
-          bildir('Eşitleniyor…', { tur: 'bilgi', sure: 2000 });
-        }}
+        onClick={() =>
+          bulut.esitle().then(
+            () => bildir('Veriler güncel'),
+            (e: unknown) => bildir(e instanceof Error ? e.message : 'Eşitlenemedi.', { tur: 'hata' }),
+          )
+        }
         className="rounded-xl px-3 py-2 text-sm font-medium text-brand-700 hover:bg-brand-50"
       >
         Şimdi eşitle

@@ -303,10 +303,11 @@ export class BulutSenkron {
   }
 
   /** Kullanıcı "Şimdi eşitle" dedi: diğer cihazların değişikliklerini al, bekleyenleri hemen gönder. */
-  simdiEsitle() {
+  async simdiEsitle(): Promise<void> {
+    if (!navigator.onLine) throw new Error('İnternet bağlantısı yok; bağlantı gelince kendiliğinden eşitlenir.');
     this.tekrarBekleme = 1000;
-    void this.revizyonKontrol();
     this.kaydetPlanla(0);
+    if (!(await this.revizyonKontrol())) throw new Error('Sunucuya ulaşılamadı; biraz sonra yeniden deneyin.');
   }
 
   durdur() {
@@ -440,9 +441,10 @@ export class BulutSenkron {
     );
   }
 
-  private async revizyonKontrol() {
+  /** Diğer cihazların yazdığı yılları okur; sunucuya ulaşılamazsa false. */
+  private async revizyonKontrol(): Promise<boolean> {
     const { data, error } = await supabase().from('donem_durumu').select('yil, revizyon, surum').eq('firma_id', this.firma);
-    if (error || !data) return;
+    if (error || !data) return false;
     for (const r of data as Durum[]) {
       if (r.surum > BULUT_SURUM) this.durumGuncelle({ yeniSurum: true });
       const k = String(r.yil);
@@ -450,6 +452,7 @@ export class BulutSenkron {
       if (this.ucusta.has(k)) this.kontrolGerekli.add(k);
       else await this.yilGetir(k).catch(() => undefined);
     }
+    return true;
   }
 
   /**

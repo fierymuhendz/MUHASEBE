@@ -107,7 +107,7 @@ function HesapMenusu({
         aria-haspopup="menu"
         aria-expanded={acik}
         aria-label={`Hesap menüsü: ${adSoyad}`}
-        className="grid size-10 place-items-center rounded-full bg-brand-100 text-xs font-semibold text-brand-700"
+        className="dokunma-serbest dokunma-genis grid size-10 place-items-center rounded-full bg-brand-100 text-xs font-semibold text-brand-700"
       >
         {basHarf || '?'}
       </button>

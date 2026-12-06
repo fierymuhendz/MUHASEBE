@@ -30,7 +30,8 @@ export function bildirimiKapat(id: number) {
 export function bildir(mesaj: string, s: { tur?: Tur; eylem?: Kayit['eylem']; sure?: number } = {}): number {
   const id = ++sayac;
   // Aynı anda en fazla 3 bildirim; eskisi düşer.
-  kayitlar = [...kayitlar.filter((k) => k.mesaj !== mesaj), { id, mesaj, tur: s.tur ?? 'basari', eylem: s.eylem }].slice(-3);
+  // Aynı metin tekrar gelirse eskisi düşer; eylemli olanlar (ör. iki ayrı "Geri al") ayrı kalır.
+  kayitlar = [...kayitlar.filter((k) => k.eylem || s.eylem || k.mesaj !== mesaj), { id, mesaj, tur: s.tur ?? 'basari', eylem: s.eylem }].slice(-3);
   yay();
   window.setTimeout(() => bildirimiKapat(id), s.sure ?? (s.eylem ? 6000 : s.tur === 'hata' ? 6000 : 3500));
   return id;
@@ -45,7 +46,7 @@ const SIMGE: Record<Tur, string> = { basari: 'bg-emerald-500', bilgi: 'bg-brand-
 
 export function BildirimAlani() {
   const liste = useSyncExternalStore(abone, () => kayitlar);
-  if (!liste.length) return null;
+  // Canlı bölge her zaman çizilir: ekran okuyucu ilk bildirimi de okusun.
   return (
     <div aria-live="polite" className="alt-katman pointer-events-none fixed inset-x-3 z-(--z-toast) flex flex-col items-center gap-2 print:hidden">
       {liste.map((k) => (

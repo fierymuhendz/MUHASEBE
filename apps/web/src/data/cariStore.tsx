@@ -1401,7 +1401,7 @@ export interface BulutBaglami {
   /** Bulut boşken boş bir çalışma yılıyla başlar. */
   bosBasla(): void;
   /** Elle eşitleme: diğer cihazların değişikliklerini hemen alır, bekleyenleri gönderir. */
-  esitle(): void;
+  esitle(): Promise<void>;
 }
 const BulutCtx = createContext<BulutBaglami | null>(null);
 export const useBulut = () => useContext(BulutCtx);
