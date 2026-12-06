@@ -1,6 +1,6 @@
 /* Cari sayfalarında ortak küçük parçalar. */
 import type { ComponentType } from 'react';
-import { CARI_TUR_ETIKET, formatMoney, type CariIslemTuru, type CariKart, type CariTur } from '@muhasebe/shared';
+import { formatMoney, type CariIslemTuru, type CariKart, type CariTur } from '@muhasebe/shared';
 import {
   ArrowDownLeftIcon,
   ArrowUpRightIcon,
@@ -9,23 +9,52 @@ import {
   InvoiceIcon,
   SwapIcon,
 } from '@/components/icons';
+import { useCariTurleri } from '@/data/cariTurleri';
 
-export const TUR_STIL: Record<CariTur, { dot: string; chip: string; avatar: string }> = {
-  musteri: { dot: 'bg-brand-500', chip: 'bg-slate-100 text-slate-700 ring-slate-500/10', avatar: 'bg-slate-100 text-slate-600' },
-  tedarikci: { dot: 'bg-violet-500', chip: 'bg-slate-100 text-slate-700 ring-slate-500/10', avatar: 'bg-slate-100 text-slate-600' },
-  personel: { dot: 'bg-emerald-500', chip: 'bg-slate-100 text-slate-700 ring-slate-500/10', avatar: 'bg-slate-100 text-slate-600' },
-  arac: { dot: 'bg-sky-500', chip: 'bg-slate-100 text-slate-700 ring-slate-500/10', avatar: 'bg-slate-100 text-slate-600' },
-  fason: { dot: 'bg-amber-500', chip: 'bg-slate-100 text-slate-700 ring-slate-500/10', avatar: 'bg-slate-100 text-slate-600' },
-  gider: { dot: 'bg-rose-500', chip: 'bg-slate-100 text-slate-700 ring-slate-500/10', avatar: 'bg-slate-100 text-slate-600' },
-  gelir: { dot: 'bg-lime-500', chip: 'bg-slate-100 text-slate-700 ring-slate-500/10', avatar: 'bg-slate-100 text-slate-600' },
-  sube: { dot: 'bg-slate-500', chip: 'bg-slate-100 text-slate-700 ring-slate-500/10', avatar: 'bg-slate-100 text-slate-600' },
+type TurStil = { dot: string; chip: string; avatar: string };
+
+/** Rozet ve avatarlar nötr; türü yalnızca küçük renkli nokta ayırır (renk anlam için saklı kalsın). */
+const NOTR_CHIP = 'bg-slate-100 text-slate-700 ring-slate-500/10';
+const NOTR_AVATAR = 'bg-slate-100 text-slate-600';
+
+const VARSAYILAN_STIL: Record<string, TurStil> = {
+  musteri: { dot: 'bg-brand-500', chip: NOTR_CHIP, avatar: NOTR_AVATAR },
+  tedarikci: { dot: 'bg-violet-500', chip: NOTR_CHIP, avatar: NOTR_AVATAR },
+  personel: { dot: 'bg-emerald-500', chip: NOTR_CHIP, avatar: NOTR_AVATAR },
+  arac: { dot: 'bg-sky-500', chip: NOTR_CHIP, avatar: NOTR_AVATAR },
+  fason: { dot: 'bg-amber-500', chip: NOTR_CHIP, avatar: NOTR_AVATAR },
+  gider: { dot: 'bg-rose-500', chip: NOTR_CHIP, avatar: NOTR_AVATAR },
+  gelir: { dot: 'bg-lime-500', chip: NOTR_CHIP, avatar: NOTR_AVATAR },
+  sube: { dot: 'bg-slate-500', chip: NOTR_CHIP, avatar: NOTR_AVATAR },
 };
 
+/** Ayarlar'da eklenen türler için renkler (koddan sabit seçilir). */
+const EK_STILLER: TurStil[] = [
+  { dot: 'bg-teal-500', chip: NOTR_CHIP, avatar: NOTR_AVATAR },
+  { dot: 'bg-orange-500', chip: NOTR_CHIP, avatar: NOTR_AVATAR },
+  { dot: 'bg-indigo-500', chip: NOTR_CHIP, avatar: NOTR_AVATAR },
+  { dot: 'bg-pink-500', chip: NOTR_CHIP, avatar: NOTR_AVATAR },
+  { dot: 'bg-cyan-500', chip: NOTR_CHIP, avatar: NOTR_AVATAR },
+  { dot: 'bg-yellow-500', chip: NOTR_CHIP, avatar: NOTR_AVATAR },
+  { dot: 'bg-fuchsia-500', chip: NOTR_CHIP, avatar: NOTR_AVATAR },
+  { dot: 'bg-green-500', chip: NOTR_CHIP, avatar: NOTR_AVATAR },
+];
+
+export function turStili(tur: CariTur): TurStil {
+  const v = VARSAYILAN_STIL[tur];
+  if (v) return v;
+  let h = 0;
+  for (const ch of tur) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return EK_STILLER[h % EK_STILLER.length]!;
+}
+
 export function TurBadge({ tur }: { tur: CariTur }) {
+  const { etiket } = useCariTurleri();
+  const st = turStili(tur);
   return (
-    <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${TUR_STIL[tur].chip}`}>
-      <span className={`size-1.5 rounded-full ${TUR_STIL[tur].dot}`} />
-      {CARI_TUR_ETIKET[tur]}
+    <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${st.chip}`}>
+      <span className={`size-1.5 rounded-full ${st.dot}`} />
+      {etiket(tur)}
     </span>
   );
 }
@@ -40,7 +69,7 @@ export function basHarfler(c: Pick<CariKart, 'ad' | 'soyad'>) {
 export function CariAvatar({ cari, size = 'md' }: { cari: CariKart; size?: 'md' | 'lg' }) {
   const cls = size === 'lg' ? 'size-14 rounded-2xl text-lg' : 'size-9 rounded-xl text-xs';
   return (
-    <span className={`grid shrink-0 place-items-center font-semibold ${TUR_STIL[cari.tur].avatar} ${cls}`}>
+    <span className={`grid shrink-0 place-items-center font-semibold ${turStili(cari.tur).avatar} ${cls}`}>
       {basHarfler(cari)}
     </span>
   );

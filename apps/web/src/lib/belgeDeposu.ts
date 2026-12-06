@@ -14,6 +14,7 @@
 import type { BelgeKonumu } from '@muhasebe/shared';
 import { tokenOku } from './oturum';
 import { BULUT_MODU, bulutHatasi, supabase } from './supabase';
+import { belgeYolu } from '@/data/firma';
 
 export interface BelgeDosyaDeposu {
   konum: BelgeKonumu;
@@ -105,14 +106,15 @@ function yetki(): Record<string, string> {
 }
 
 /** Bulut modunda Supabase Storage `belgeler` deposu (özel; yalnızca onaylı üyeler okur/yazar). */
+/** Bulutta dosyalar seçili firmanın klasöründedir (`data/firma.tsx` `belgeYolu`); RLS başka firmanın klasörünü açmaz. */
 export const bulutBelgeDeposu: BelgeDosyaDeposu = {
   konum: 'bulut',
   async kaydet(id, dosya) {
-    const { error } = await supabase().storage.from('belgeler').upload(id, dosya, { contentType: dosya.type || undefined, upsert: true });
+    const { error } = await supabase().storage.from('belgeler').upload(belgeYolu(id), dosya, { contentType: dosya.type || undefined, upsert: true });
     if (error) throw bulutHatasi(error, 'Belge buluta yüklenemedi');
   },
   async oku(id) {
-    const { data, error } = await supabase().storage.from('belgeler').download(id);
+    const { data, error } = await supabase().storage.from('belgeler').download(belgeYolu(id));
     if (error) {
       if (/not found|404/i.test(error.message)) return undefined;
       throw bulutHatasi(error, 'Belge alınamadı');
@@ -120,7 +122,7 @@ export const bulutBelgeDeposu: BelgeDosyaDeposu = {
     return data ?? undefined;
   },
   async kaldir(id) {
-    await supabase().storage.from('belgeler').remove([id]);
+    await supabase().storage.from('belgeler').remove([belgeYolu(id)]);
   },
 };
 

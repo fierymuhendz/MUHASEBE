@@ -4,10 +4,13 @@ import { Link } from 'react-router-dom';
 import { PageHeader } from '@/components/PageHeader';
 import { Modal } from '@/components/Modal';
 import { Button, inputClass } from '@/components/form';
+import { firmaAdi } from '@muhasebe/shared';
+import { useFirma } from '@/data/firma';
 import { useAuth } from '@/auth/AuthContext';
 import { useCalismaYili } from '@/data/cariStore';
 import { BULUT_MODU } from '@/lib/supabase';
 import { TemaSecimi } from '@/components/TemaDugmesi';
+import { CariTurleriAyari } from './CariTurleriAyari';
 
 const ONAY_METNI = 'SIFIRLA';
 
@@ -19,6 +22,7 @@ const HESAP_BAGLANTILARI = [
 export function AyarlarPage() {
   const { kullanici } = useAuth();
   const { yillar, yilVerisi, siteyiSifirla } = useCalismaYili();
+  const firmaAd = firmaAdi(useFirma().firma);
   const yonetici = kullanici?.rol === 'admin';
   const [acik, setAcik] = useState(false);
   const [onay, setOnay] = useState('');
@@ -52,7 +56,7 @@ export function AyarlarPage() {
     setHata(null);
     try {
       siteyiSifirla();
-      setSonuc(`Site sıfırlandı: ${yillar.join(', ')} çalışma yıllarının tüm kayıtları silindi. Kullanıcılar ve girişler aynen duruyor.`);
+      setSonuc(`${firmaAd} sıfırlandı: ${yillar.join(', ')} çalışma yıllarının tüm kayıtları silindi. Kullanıcılar ve girişler aynen duruyor.`);
       kapat();
     } catch (e) {
       setHata(e instanceof Error ? e.message : 'Sıfırlama yapılamadı.');
@@ -61,7 +65,7 @@ export function AyarlarPage() {
 
   return (
     <div className="mx-auto max-w-4xl">
-      <PageHeader title="Ayarlar" description="Hesabınız, kullanıcılar, görünüm, çalışma yılları ve site verileri" />
+      <PageHeader title="Ayarlar" description="Hesabınız, kullanıcılar, görünüm, cari türleri, çalışma yılları ve site verileri" />
 
       <div className="mb-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
         <h2 className="text-sm font-semibold text-slate-900">Hesap ve kullanıcılar</h2>
@@ -92,6 +96,8 @@ export function AyarlarPage() {
         <p className="mt-0.5 text-sm text-slate-500">Seçiminiz bu tarayıcıda hatırlanır. Yazdırılan belgeler her zaman beyaz zeminle çıkar.</p>
         <TemaSecimi />
       </div>
+
+      <CariTurleriAyari />
 
       <div className="mb-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
         <h2 className="text-sm font-semibold text-slate-900">Çalışma yılları</h2>
@@ -137,8 +143,8 @@ export function AyarlarPage() {
             <div className="text-sm text-slate-600">
               <p className="font-medium text-slate-900">Siteyi sıfırla</p>
               <p className="mt-0.5">
-                Tüm çalışma yıllarındaki cari, kasa, banka, çek, stok, fatura kayıtları ve kartlar silinir; site boş başlar. Kullanıcılar ve giriş
-                bilgileri silinmez.
+                Yalnızca açık firmanın (<b>{firmaAd}</b>) tüm çalışma yıllarındaki cari, kasa, banka, çek, stok, fatura kayıtları ve kartlar
+                silinir; firma boş başlar. Diğer firmalar, kullanıcılar ve giriş bilgileri silinmez.
               </p>
             </div>
             <Button variant="danger" className="shrink-0" onClick={() => setAcik(true)}>
@@ -165,7 +171,9 @@ export function AyarlarPage() {
         }
       >
         <div className="space-y-3 text-sm text-slate-700">
-          <p>Şu kayıtların hepsi silinecek:</p>
+          <p>
+            <b>{firmaAd}</b> firmasının şu kayıtlarının hepsi silinecek (diğer firmalar etkilenmez):
+          </p>
           <ul className="list-disc space-y-1 pl-5">
             {ozet.map((o) => (
               <li key={o.yil}>

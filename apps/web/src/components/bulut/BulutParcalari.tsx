@@ -7,6 +7,7 @@ import { Button } from '@/components/form';
 import { useAuth } from '@/auth/AuthContext';
 import { useBulut, yerelDonemler, type BulutBaglami } from '@/data/cariStore';
 import { aktarmaHazirla, veriDoluMu, type AktarmaSonucu } from '@/data/bulutAktarma';
+import { yerelKayitHatasiDinle } from '@/data/kalicilik';
 
 function TamEkran({ children }: { children: ReactNode }) {
   return (
@@ -58,7 +59,7 @@ export function BulutKapisi({ children }: { children: ReactNode }) {
   if (durum.asama === 'yukleniyor' || durum.asama === 'bekliyor') {
     return (
       <TamEkran>
-        <p className="text-sm text-slate-600">Veriler buluttan yükleniyor…</p>
+        <p className="text-sm text-slate-600">{durum.bilgi ?? 'Veriler buluttan yükleniyor…'}</p>
       </TamEkran>
     );
   }
@@ -139,8 +140,29 @@ export function BulutDurumu() {
   );
 }
 
+/** Tarayıcıda (bulutsuz) çalışırken veri kaydedilemezse (depolama dolu) gösterilen uyarı. */
+function YerelKayitUyarisi({ className }: { className: string }) {
+  const [hata, setHata] = useState<string | null>(null);
+  useEffect(() => yerelKayitHatasiDinle(setHata), []);
+  if (!hata) return null;
+  return (
+    <div role="alert" className={`rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm text-rose-800 print:hidden ${className}`}>
+      {hata}
+    </div>
+  );
+}
+
 /** Sayfa üstünde önemli bulut uyarıları; kaydedilmemiş değişiklik varken sayfadan çıkışta uyarır. */
 export function BulutUyarilari({ className = '' }: { className?: string }) {
+  return (
+    <>
+      <YerelKayitUyarisi className={className} />
+      <BulutDurumUyarilari className={className} />
+    </>
+  );
+}
+
+function BulutDurumUyarilari({ className = '' }: { className?: string }) {
   const bulut = useBulut();
   const bekliyor = !!bulut && bulut.durum.kaydediliyor;
   useEffect(() => {

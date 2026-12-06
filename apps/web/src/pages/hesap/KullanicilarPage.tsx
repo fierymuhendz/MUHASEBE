@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { AyarlaraDon } from '@/pages/ayarlar/AyarlaraDon';
 import {
+  FIRMALAR,
   KULLANICI_ROL_ETIKET,
   SIFRE_MIN_UZUNLUK,
   kullaniciAdiGecerli,
   kullaniciAdiGoster,
   kullaniciAdiNormal,
+  type FirmaKimlik,
   type Kullanici,
   type KullaniciRol,
 } from '@muhasebe/shared';
@@ -15,7 +17,58 @@ import { PlusIcon, TrashIcon } from '@/components/icons';
 import { useAuth } from '@/auth/AuthContext';
 import { authArka } from '@/lib/authArka';
 
-const BOS = { eposta: '', adSoyad: '', sifre: '', rol: 'kullanici' as KullaniciRol };
+const BOS = { eposta: '', adSoyad: '', sifre: '', rol: 'kullanici' as KullaniciRol, firmalar: [] as FirmaKimlik[], saltOkunur: [] as FirmaKimlik[] };
+
+/**
+ * Firma yetkisi seçimi: her firma bir düğme; tıklandıkça yetkisiz → tam yetki (✓) → salt okunur (👁) → yetkisiz.
+ * Yönetici rolü tüm firmalara tam yetkiyle girer.
+ */
+function FirmaSecimi({
+  secili,
+  saltOkunur,
+  degisti,
+  kilitli,
+}: {
+  secili: FirmaKimlik[];
+  saltOkunur: FirmaKimlik[];
+  degisti?: (yeni: FirmaKimlik[], saltOkunur: FirmaKimlik[]) => void;
+  kilitli?: boolean;
+}) {
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {FIRMALAR.map((f) => {
+        const acik = secili.includes(f.id);
+        const okur = acik && saltOkunur.includes(f.id);
+        const sonraki = () => {
+          if (!acik) return degisti?.([...secili, f.id], saltOkunur.filter((x) => x !== f.id));
+          if (!okur) return degisti?.(secili, [...saltOkunur, f.id]);
+          return degisti?.(secili.filter((x) => x !== f.id), saltOkunur.filter((x) => x !== f.id));
+        };
+        return (
+          <button
+            key={f.id}
+            type="button"
+            disabled={kilitli || !degisti}
+            aria-pressed={acik}
+            title={!acik ? `${f.ad}: yetki yok (tıklayın: tam yetki)` : okur ? `${f.ad}: salt okunur (tıklayın: yetkiyi kaldır)` : `${f.ad}: tam yetki (tıklayın: salt okunur)`}
+            onClick={sonraki}
+            className={`rounded-full border px-2.5 py-1 text-xs font-medium transition disabled:cursor-default ${
+              okur
+                ? 'border-amber-300 bg-amber-50 text-amber-700'
+                : acik
+                  ? 'border-brand-300 bg-brand-50 text-brand-700'
+                  : 'border-slate-200 bg-white text-slate-400 hover:text-slate-600'
+            } ${kilitli ? 'opacity-60' : ''}`}
+          >
+            {okur ? '👁 ' : acik ? '✓ ' : ''}
+            {f.kisaAd}
+            {okur ? ' (salt okunur)' : ''}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 /** Yönetici: kullanıcı listesi, kullanıcı ekleme ve silme. Kayıt ekranı yok; hesapları yalnızca yönetici açar. */
 export function KullanicilarPage() {
@@ -36,6 +89,7 @@ export function KullanicilarPage() {
   }, []);
   useEffect(yukle, [yukle]);
 
+  const firmaYetkisiVar = !!authArka.firmaYetkisiKaydet;
   const gecerli =
     kullaniciAdiGecerli(form.eposta) && form.adSoyad.trim().length >= 2 && form.sifre.length >= SIFRE_MIN_UZUNLUK;
 
@@ -69,6 +123,19 @@ export function KullanicilarPage() {
     }
   }
 
+  async function firmaYetkisi(k: Kullanici, firmalar: FirmaKimlik[], saltOkunur: FirmaKimlik[]) {
+    setHata(null);
+    setBilgi(null);
+    // Ekranda hemen göster; kayıt başarısız olursa liste yeniden yüklenir.
+    setListe((l) => l?.map((x) => (x.id === k.id ? { ...x, firmalar, saltOkunur } : x)) ?? l);
+    try {
+      await authArka.firmaYetkisiKaydet?.(k.id, firmalar, saltOkunur);
+    } catch (err) {
+      setHata(err instanceof Error ? err.message : 'Firma yetkisi kaydedilemedi');
+      yukle();
+    }
+  }
+
   async function sil(id: string) {
     setHata(null);
     setBilgi(null);
@@ -86,7 +153,7 @@ export function KullanicilarPage() {
       <AyarlaraDon />
       <PageHeader
         title="Kullanıcılar"
-        description={`Sisteme giriş yapabilecek kişiler. Yeni hesapları yalnızca yönetici açar.${demo ? ' (Demo: bu tarayıcıda saklanır)' : ''}`}
+        description={`Sisteme giriş yapabilecek kişiler ve girebilecekleri firmalar. Yöneticiler tüm firmalara girer; kullanıcılar yalnızca işaretli firmaları görür; 👁 işaretli firmada yalnızca görüntüleyebilir, değişiklik yapamaz.${demo ? ' (Demo: bu tarayıcıda saklanır)' : ''}`}
         actions={
           !formAcik && (
             <Button onClick={() => setFormAcik(true)}>
@@ -168,6 +235,19 @@ export function KullanicilarPage() {
               )}
             </Field>
           </div>
+          {firmaYetkisiVar && (
+            <div className="mt-4">
+              <p className="mb-1.5 text-sm font-medium text-slate-700">Girebileceği firmalar</p>
+              {form.rol === 'admin' ? (
+                <p className="text-xs text-slate-500">Yönetici tüm firmalara girer.</p>
+              ) : (
+                <>
+                  <FirmaSecimi secili={form.firmalar} saltOkunur={form.saltOkunur} degisti={(firmalar, saltOkunur) => setForm({ ...form, firmalar, saltOkunur })} />
+                  {!form.firmalar.length && <p className="mt-1.5 text-xs text-amber-600">Firma seçilmezse kullanıcı hiçbir firmanın verisini göremez.</p>}
+                </>
+              )}
+            </div>
+          )}
           <div className="mt-5 flex justify-end gap-2">
             <Button variant="secondary" onClick={() => (setFormAcik(false), setForm(BOS))}>
               Vazgeç
@@ -212,6 +292,15 @@ export function KullanicilarPage() {
                   <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700">Geçici şifre</span>
                 )}
                 <span className="hidden text-xs text-slate-400 sm:inline">{formatTarih(k.olusturma.slice(0, 10))}</span>
+                {firmaYetkisiVar && (
+                  <div className="order-last basis-full">
+                    {k.rol === 'admin' ? (
+                      <p className="text-xs text-slate-400">Tüm firmalar (yönetici)</p>
+                    ) : (
+                      <FirmaSecimi secili={k.firmalar ?? []} saltOkunur={k.saltOkunur ?? []} degisti={(f, o) => void firmaYetkisi(k, f, o)} />
+                    )}
+                  </div>
+                )}
                 {k.id !== ben?.id &&
                   (silinecek === k.id ? (
                     <span className="flex gap-1">

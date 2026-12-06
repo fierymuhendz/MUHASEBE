@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { TarihInput } from '@/components/TarihInput';
 import { CARI_ISLEM_ETIKET, ODEME_SEKLI_ETIKET, formatMoney, type OdemeSekli } from '@muhasebe/shared';
 import { Modal } from '@/components/Modal';
+import { useKirli } from '@/components/useKirli';
 import { MoneyInput } from '@/components/MoneyInput';
 import { Button, Field, inputClass } from '@/components/form';
 import { useCariStore } from '@/data/cariStore';
@@ -63,8 +64,11 @@ export function TahsilatOdemeModal({
   }
 
   const tahsilat = tur === 'tahsilat';
+  const kirli = useKirli([tarih, belgeNo, sekil, hesapId, tutar, aciklama]);
+
   return (
     <Modal
+      kirli={kirli}
       open
       onClose={onClose}
       title={duzenle ? `${CARI_ISLEM_ETIKET[tur]} · düzenle` : CARI_ISLEM_ETIKET[tur]}

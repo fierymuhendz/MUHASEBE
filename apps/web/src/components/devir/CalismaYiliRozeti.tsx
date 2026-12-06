@@ -1,22 +1,31 @@
 import { Link, useLocation } from 'react-router-dom';
+import { firmaBul } from '@muhasebe/shared';
 import { useCalismaYili } from '@/data/cariStore';
-import { CalendarIcon } from '@/components/icons';
+import { useFirma } from '@/data/firma';
+import { BuildingIcon, CalendarIcon } from '@/components/icons';
 
-/** Üst çubukta firma + seçili çalışma yılı; tıklanınca yıl seçimine gider. */
+const rozet =
+  'inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 shadow-xs hover:border-brand-300 hover:text-brand-700';
+
+/** Üst çubukta seçili firma ve çalışma yılı; tıklanınca ilgili seçim ekranına gider. */
+/** `kisa`: dar üst çubuk için yalnızca firma kısa adı ve yıl. */
 export function CalismaYiliRozeti({ className = '', kisa = false }: { className?: string; kisa?: boolean }) {
   const { yil } = useCalismaYili();
+  const { firma } = useFirma();
   const location = useLocation();
   const sonra = location.pathname + location.search;
+  const donus = sonra !== '/' ? `?sonra=${encodeURIComponent(sonra)}` : '';
+  const f = firmaBul(firma);
   return (
-    <div className={`flex items-center gap-2 text-sm text-slate-500 ${className}`}>
-      {!kisa && <span className="font-medium text-slate-700">Demo Firma A.Ş.</span>}
-      <Link
-        to={`/yil-sec${sonra !== '/' ? `?sonra=${encodeURIComponent(sonra)}` : ''}`}
-        title="Çalışma yılını değiştir"
-        className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 shadow-xs hover:border-brand-300 hover:text-brand-700"
-      >
+    <div className={`flex min-w-0 items-center gap-2 text-sm text-slate-500 ${className}`}>
+      <Link to={`/firma-sec${donus}`} title="Firmayı değiştir" className={`${rozet} min-w-0`}>
+        <BuildingIcon className="size-3.5 shrink-0" />
+        <span className={`truncate ${kisa ? '' : 'sm:hidden'}`}>{f?.kisaAd ?? '—'}</span>
+        {!kisa && <span className="hidden truncate sm:inline">{f?.ad ?? '—'}</span>}
+      </Link>
+      <Link to={`/yil-sec${donus}`} title="Çalışma yılını değiştir" className={rozet}>
         <CalendarIcon className="size-3.5" />
-        {yil ?? '—'} {!kisa && <span className="font-normal text-slate-400">çalışma yılı</span>}
+        {yil ?? '—'} {!kisa && <span className="hidden font-normal text-slate-400 sm:inline">çalışma yılı</span>}
       </Link>
     </div>
   );

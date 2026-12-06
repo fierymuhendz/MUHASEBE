@@ -6,11 +6,17 @@
  *    GERÇEK GÜVENLİK SAĞLAMAZ; yalnızca arayüzü denemek içindir.
  */
 import {
+  FIRMALAR,
+  VARSAYILAN_FIRMA,
   epostaNormal,
+  firmaBul,
+  firmaKimlikMi,
   girisEpostasi,
   girisEslesir,
   kullaniciAdiGecerli,
   SIFRE_MIN_UZUNLUK,
+  type Firma,
+  type FirmaKimlik,
   type GirisYanit,
   type Kullanici,
   type KullaniciOlusturIstek,
@@ -33,6 +39,19 @@ export interface AuthArka {
   kullaniciSil(id: string): Promise<void>;
   /** Bulut modunda: onay bekleyen hesabı onaylar (veri görebilir hale gelir). */
   kullaniciOnayla?(id: string): Promise<void>;
+  /** Oturumdaki kullanıcının girebileceği firmalar (yönetici: hepsi). */
+  erisilenFirmalar(k: Kullanici): Promise<Firma[]>;
+  /** Yönetici: kullanıcının girebileceği firmaları belirler (listede olmayanlardan yetki kaldırılır). */
+  firmaYetkisiKaydet?(id: string, firmalar: FirmaKimlik[], saltOkunur?: FirmaKimlik[]): Promise<void>;
+}
+
+const tumFirmalar = (): Firma[] => FIRMALAR.map((f) => ({ ...f }));
+
+/** Kullanıcı rolündeki hesap için yetki listesinden firmalar (yönetici hepsine girer). */
+function yetkiliFirmalar(k: Kullanici): Firma[] {
+  if (k.rol === 'admin') return tumFirmalar();
+  const izin = new Set<string>(k.firmalar ?? []);
+  return tumFirmalar().filter((f) => izin.has(f.id));
 }
 
 /* ------------------------------------------------------------------ */
@@ -58,6 +77,8 @@ const apiArka: AuthArka = {
   kullaniciEkle: (istek) =>
     api<Kullanici>('/auth/kullanicilar', { method: 'POST', body: JSON.stringify({ ...istek, eposta: girisEpostasi(istek.eposta) }) }),
   kullaniciSil: (id) => api<void>(`/auth/kullanicilar/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  // API sunucusunda firma yetkisi henüz yok: tüm kullanıcılar tüm firmaları görür (yalnızca geliştirme ortamı).
+  erisilenFirmalar: async () => tumFirmalar(),
 };
 
 /* ------------------------------------------------------------------ */
@@ -118,6 +139,8 @@ async function kayitOlustur(i: KullaniciOlusturIstek): Promise<DemoKayit> {
     eposta: girisEpostasi(i.eposta),
     adSoyad: i.adSoyad.trim(),
     rol: i.rol,
+    firmalar: i.rol === 'admin' ? undefined : (i.firmalar ?? []).filter(firmaKimlikMi),
+    saltOkunur: i.rol === 'admin' ? undefined : (i.saltOkunur ?? []).filter((f) => i.firmalar?.includes(f)),
     sifreDegistirilmeli: true,
     olusturma: new Date().toISOString(),
     tuz,
@@ -142,7 +165,9 @@ function kullaniciGirdisiKontrol(istek: KullaniciOlusturIstek) {
   if (istek.sifre.length < SIFRE_MIN_UZUNLUK) throw hata(`Şifre en az ${SIFRE_MIN_UZUNLUK} karakter olmalı`);
 }
 
-const disa = ({ tuz: _t, ozet: _o, ...k }: DemoKayit): Kullanici => k;
+/** Firma ayrımından önce açılmış demo kullanıcıları (yetki listesi yok) Merkez'e girer, önceden gördükleri veri oradadır. */
+const disa = ({ tuz: _t, ozet: _o, ...k }: DemoKayit): Kullanici =>
+  k.rol === 'admin' || k.firmalar ? k : { ...k, firmalar: [VARSAYILAN_FIRMA] };
 const hata = (mesaj: string) => new Error(mesaj);
 
 function oturumAc(k: DemoKayit): GirisYanit {
@@ -225,6 +250,13 @@ const demoArka: AuthArka = {
     if (ben.id === id) throw hata('Kendi hesabınızı silemezsiniz');
     yaz(K_KULLANICI, (await demoKullanicilar()).filter((x) => x.id !== id));
   },
+  erisilenFirmalar: async (k) => yetkiliFirmalar(k),
+  async firmaYetkisiKaydet(id, firmalar, saltOkunur = []) {
+    await adminGerekli();
+    const liste = await demoKullanicilar();
+    const f = firmalar.filter(firmaKimlikMi);
+    yaz(K_KULLANICI, liste.map((x) => (x.id === id ? { ...x, firmalar: f, saltOkunur: saltOkunur.filter((y) => f.includes(y)) } : x)));
+  },
 };
 
 /* ------------------------------------------------------------------ */
@@ -264,7 +296,24 @@ async function onayliUye(id: string): Promise<Kullanici> {
     await supabase().auth.signOut().catch(() => undefined);
     throw new Error('Hesabınız yönetici onayı bekliyor. Yöneticiniz Kullanıcılar sayfasından onayladığında giriş yapabilirsiniz.');
   }
-  return uyeKullanici(uye);
+  const k = uyeKullanici(uye);
+  if (k.rol === 'admin') return k;
+  return { ...k, ...((await firmaYetkileri().catch(() => null))?.get(id) ?? { firmalar: [], saltOkunur: [] }) };
+}
+
+/** Firma yetkileri (RLS: yönetici hepsini, kullanıcı yalnızca kendisininkileri görür). */
+async function firmaYetkileri(): Promise<Map<string, { firmalar: FirmaKimlik[]; saltOkunur: FirmaKimlik[] }>> {
+  const { data, error } = await supabase().from('firma_yetkileri').select('user_id, firma_id, yazma');
+  if (error) throw bulutHatasi(error, 'Firma yetkileri alınamadı (kurulum betiği güncel mi?)');
+  const m = new Map<string, { firmalar: FirmaKimlik[]; saltOkunur: FirmaKimlik[] }>();
+  for (const y of (data ?? []) as { user_id: string; firma_id: string; yazma?: boolean }[]) {
+    if (!firmaKimlikMi(y.firma_id)) continue;
+    const o = m.get(y.user_id) ?? { firmalar: [], saltOkunur: [] };
+    o.firmalar.push(y.firma_id);
+    if (y.yazma === false) o.saltOkunur.push(y.firma_id);
+    m.set(y.user_id, o);
+  }
+  return m;
 }
 
 async function bulutYanit(): Promise<GirisYanit> {
@@ -281,14 +330,15 @@ const EPOSTA_DOGRULAMA_ACIK =
 const bulutArka: AuthArka = {
   demo: false,
   async giris(girdi, sifre) {
-    const dene = (email: string) => supabase().auth.signInWithPassword({ email, password: sifre });
-    let { error } = await dene(girisEpostasi(girdi));
-    // Kullanıcı adı yazıldı ama hesap gerçek e-postayla açılmış (ör. ilk yönetici): e-postayı bul, tekrar dene.
-    if (error && !girdi.includes('@') && /invalid login credentials/i.test(error.message)) {
-      const { data } = await supabase().rpc('giris_epostasi', { ad: epostaNormal(girdi) });
-      if (typeof data === 'string' && data) ({ error } = await dene(data));
+    const { error } = await supabase().auth.signInWithPassword({ email: girisEpostasi(girdi), password: sifre });
+    if (error) {
+      // Kullanıcı adından e-posta artık sunucuda aranmıyor (adres taramasına izin veriyordu): gerçek e-postayla
+      // açılmış hesap e-postanın tamamını yazmalı.
+      if (!girdi.includes('@') && /invalid login credentials/i.test(error.message)) {
+        throw hata('Kullanıcı adı veya şifre hatalı. Hesabınız e-posta adresiyle açıldıysa e-postanın tamamını yazın.');
+      }
+      throw bulutHatasi(error, 'Giriş yapılamadı');
     }
-    if (error) throw bulutHatasi(error, 'Giriş yapılamadı');
     return bulutYanit();
   },
   async ben() {
@@ -319,13 +369,18 @@ const bulutArka: AuthArka = {
   async kullanicilar() {
     const { data, error } = await supabase().from('uyeler').select('*').order('olusturma');
     if (error) throw bulutHatasi(error);
-    return (data as UyeSatiri[]).map(uyeKullanici);
+    const yetkiler = await firmaYetkileri();
+    return (data as UyeSatiri[]).map((u) => ({ ...uyeKullanici(u), ...(yetkiler.get(u.user_id) ?? { firmalar: [], saltOkunur: [] }) }));
   },
   async kullaniciEkle(istek) {
     kullaniciGirdisiKontrol(istek);
     const eposta = girisEpostasi(istek.eposta);
+    // Davetsiz kayıt veritabanında reddedilir: önce tek kullanımlık davet kodu oluşturulur (yalnızca yönetici).
+    const davet = Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => b.toString(16).padStart(2, '0')).join('');
+    const { error: e0 } = await supabase().from('davetler').insert({ kod: davet });
+    if (e0) throw bulutHatasi(e0, 'Davet oluşturulamadı (kurulum betiği güncel mi?)');
     // Ayrı istemciyle kayıt: yöneticinin kendi oturumu değişmez. Yeni hesap onaysız açılır, hemen onaylanır.
-    const { data, error } = await geciciIstemci().auth.signUp({ email: eposta, password: istek.sifre, options: { data: { ad_soyad: istek.adSoyad.trim() } } });
+    const { data, error } = await geciciIstemci().auth.signUp({ email: eposta, password: istek.sifre, options: { data: { ad_soyad: istek.adSoyad.trim(), davet } } });
     if (error) throw bulutHatasi(error, 'Kullanıcı eklenemedi');
     const id = data.user?.id;
     // Aynı e-posta zaten varsa Supabase kimliksiz/boş kimlikli kullanıcı döndürür.
@@ -340,7 +395,12 @@ const bulutArka: AuthArka = {
       .maybeSingle();
     if (e2) throw bulutHatasi(e2, 'Kullanıcı açıldı ama onaylanamadı');
     if (!guncel) throw hata('Kullanıcı açıldı ama üye kaydı bulunamadı; Kullanıcılar listesinden onaylayın.');
-    return uyeKullanici(guncel as UyeSatiri);
+    if (istek.rol !== 'admin' && istek.firmalar?.length) await bulutArka.firmaYetkisiKaydet!(id, istek.firmalar, istek.saltOkunur);
+    return {
+      ...uyeKullanici(guncel as UyeSatiri),
+      firmalar: istek.rol === 'admin' ? undefined : istek.firmalar ?? [],
+      saltOkunur: istek.rol === 'admin' ? undefined : istek.saltOkunur ?? [],
+    };
   },
   async kullaniciSil(id) {
     const { data } = await supabase().auth.getUser();
@@ -353,6 +413,29 @@ const bulutArka: AuthArka = {
     const { error } = await supabase().from('uyeler').update({ onayli: true }).eq('user_id', id);
     if (error) throw bulutHatasi(error, 'Kullanıcı onaylanamadı');
   },
+  async erisilenFirmalar() {
+    // Liste veritabanından gelir: RLS yalnızca yetkili olunan firmaları döndürür (yönetici: hepsi).
+    const { data, error } = await supabase().from('firmalar').select('id, ad, sira').order('sira');
+    if (error) throw bulutHatasi(error, 'Firmalar alınamadı (kurulum betiği güncel mi?)');
+    return ((data ?? []) as { id: string; ad: string }[]).flatMap((r) => {
+      const f = firmaBul(r.id);
+      return f ? [{ ...f, ad: r.ad || f.ad }] : [];
+    });
+  },
+  async firmaYetkisiKaydet(id, firmalar, saltOkunur = []) {
+    const secili = [...new Set(firmalar.filter(firmaKimlikMi))];
+    let sil = supabase().from('firma_yetkileri').delete().eq('user_id', id);
+    if (secili.length) sil = sil.not('firma_id', 'in', `(${secili.join(',')})`);
+    const { error } = await sil;
+    if (error) throw bulutHatasi(error, 'Firma yetkileri kaydedilemedi');
+    if (!secili.length) return;
+    const okur = new Set(saltOkunur);
+    const { error: e2 } = await supabase()
+      .from('firma_yetkileri')
+      .upsert(secili.map((firma_id) => ({ user_id: id, firma_id, yazma: !okur.has(firma_id) })), { onConflict: 'user_id,firma_id' });
+    if (e2) throw bulutHatasi(e2, 'Firma yetkileri kaydedilemedi');
+  },
+
 };
 
 export const DEMO_MODU = !BULUT_MODU && import.meta.env.VITE_DEMO_AUTH === 'true';

@@ -1,39 +1,105 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { TarihInput } from '@/components/TarihInput';
+import { useCallback, useMemo, useRef, useState, type ComponentType } from 'react';
 import { Link } from 'react-router-dom';
 import { BANKA_ISLEM_ETIKET, BANKA_ISLEM_YON, BANKA_MASRAF_ETIKET, formatMoney, kasaYuruyenBakiye, type BankaHareket, type BankaIslemTuru } from '@muhasebe/shared';
 import { PageHeader } from '@/components/PageHeader';
 import { Button, formatTarih, inputClass } from '@/components/form';
 import { AcilisFisiModal } from '@/components/AcilisFisiModal';
-import { BankIcon, CheckIcon, CopyIcon, PlusIcon, SearchIcon } from '@/components/icons';
-import { BelgeIsareti, IslemMenusu, useSilme } from '@/components/silme/SilmeProvider';
-import { IslemCubugu } from '@/components/IslemCubugu';
+import { YonIsareti, type IslemYonu } from '@/components/IslemMenusu';
+import { Bildirim } from '@/components/islem/Bildirim';
+import { KisayolYardimi } from '@/components/islem/KisayolYardimi';
+import { DahaFazlaGoster, useKademeli } from '@/components/islem/KademeliListe';
+import { FiltreCipleri, hareketFiltreUygun } from '@/components/islem/hareketFiltre';
+import { Rakam } from '@/components/islem/Rakam';
+import { YeniIslemPaneli, type IslemGrubu as PanelGrubu } from '@/components/islem/YeniIslemPaneli';
+import { useIslemKisayollari } from '@/components/islem/useIslemKisayollari';
+import { Kbd } from '@/components/Kbd';
+import { kisayolMetni, type Kisayol } from '@/lib/kisayol';
+import { KISAYOL } from '@/lib/kisayolHaritasi';
+import { BankIcon, CashIcon, CheckIcon, CopyIcon, FileIcon, PercentIcon, PlusIcon, SearchIcon, SwapIcon, UsersIcon } from '@/components/icons';
+import { BelgeIsareti, useSilme } from '@/components/silme/SilmeProvider';
 import { useCariStore } from '@/data/cariStore';
 import { cariAdi, trLower } from '../cari/cariUi';
 import { BankaHesapFormModal } from './forms/BankaHesapFormModal';
 import { BankaIslemModal, type BankaIslem } from './forms/BankaIslemModal';
 import { BankaIslemSimge, BankaTutar, bankaRenk } from './bankaUi';
 
-type Yon = 'giris' | 'cikis' | 'transfer';
 /** Banka sayfasındaki işlem düğmeleri: banka işlem formları + yalnızca bu hesabı etkileyen açılış fişi. */
 type Islem = BankaIslem | 'acilis-fisi';
 
-/** İşlem çubuğu: [işlem, kısa ad, yön, ipucu]; gruplar ayraçla ayrılır. */
-const ISLEM_GRUPLARI: [Islem, string, Yon | undefined, string][][] = [
-  [
-    ['para-yatirma', 'Para yatırma', 'giris', 'Kasadan hesaba · kasa defterine de yazılır'],
-    ['para-cekme', 'Para çekme', 'cikis', 'Hesaptan kasaya · kasa defterine de yazılır'],
-  ],
-  [
-    ['gelen-havale', 'Gelen havale', 'giris', 'Cariden tahsilat · cari ekstresine yansır'],
-    ['giden-havale', 'Giden havale', 'cikis', 'Cariye ödeme · cari ekstresine yansır'],
-  ],
-  [
-    ['virman', 'Virman', 'transfer', 'Kendi hesaplarımız arası'],
-    ['masraf', 'Masraf / komisyon', 'cikis', 'Ücret, komisyon, BSMV, faiz · hesaptan kesilen'],
-  ],
-  [['acilis-fisi', 'Açılış fişi', undefined, 'Açılış bakiyesi · yalnızca bu hesaba yazılır, karşı hesap yok']],
+interface IslemGrubu {
+  baslik: string;
+  aciklama: string;
+  icon: ComponentType<{ className?: string }>;
+  tone: string;
+  /** [işlem, etiket, yön, açıklama] */
+  islemler: [Islem, string, IslemYonu, string][];
+}
+
+const ISLEM_GRUPLARI: IslemGrubu[] = [
+  {
+    baslik: 'Havale / EFT',
+    aciklama: 'Cari ekstresine yansır',
+    icon: UsersIcon,
+    tone: 'from-emerald-400 to-teal-500',
+    islemler: [
+      ['gelen-havale', 'Gelen havale', 'giris', 'Cariden tahsilat'],
+      ['giden-havale', 'Giden havale', 'cikis', 'Cariye ödeme'],
+    ],
+  },
+  {
+    baslik: 'Kasa',
+    aciklama: 'Kasa defterine de yazılır',
+    icon: CashIcon,
+    tone: 'from-amber-400 to-orange-500',
+    islemler: [
+      ['para-yatirma', 'Para yatırma', 'giris', 'Kasadan hesaba'],
+      ['para-cekme', 'Para çekme', 'cikis', 'Hesaptan kasaya'],
+    ],
+  },
+  {
+    baslik: 'Virman',
+    aciklama: 'Kendi hesaplarımız arası',
+    icon: SwapIcon,
+    tone: 'from-violet-500 to-indigo-500',
+    islemler: [['virman', 'Hesaplar arası virman', 'transfer', 'Bir hesaptan diğerine']],
+  },
+  {
+    baslik: 'Masraf',
+    aciklama: 'Ücret, komisyon, BSMV, faiz',
+    icon: PercentIcon,
+    tone: 'from-slate-500 to-slate-700',
+    islemler: [['masraf', 'Masraf / komisyon', 'cikis', 'Hesaptan kesilen']],
+  },
+  {
+    baslik: 'Hesap',
+    aciklama: 'Yalnızca bu hesaba yazılır',
+    icon: FileIcon,
+    tone: 'from-sky-500 to-indigo-500',
+    islemler: [['acilis-fisi', 'Açılış fişi', 'acilis', 'Açılış bakiyesi, karşı hesap yok']],
+  },
 ];
+
+/** Kısayollar ortak haritadan gelir (`lib/kisayolHaritasi.ts`): aynı tuş Kasa ve Cari kartında da aynı işlemi açar. */
+const ISLEM_KISAYOL: Record<Islem, Kisayol> = {
+  'gelen-havale': KISAYOL.gelenHavale,
+  'giden-havale': KISAYOL.gidenHavale,
+  'para-yatirma': KISAYOL.paraYatirma,
+  'para-cekme': KISAYOL.paraCekme,
+  virman: KISAYOL.virman,
+  masraf: KISAYOL.masraf,
+  'acilis-fisi': KISAYOL.acilisFisi,
+};
+const YENI_HESAP_KISAYOL = KISAYOL.yeni;
+
+const PANEL_GRUPLARI: PanelGrubu<Islem>[] = ISLEM_GRUPLARI.map((g, i) => ({
+  baslik: g.baslik,
+  aciklama: g.aciklama,
+  icon: g.icon,
+  tone: g.tone,
+  sinif: i === ISLEM_GRUPLARI.length - 1 ? 'sm:last:col-span-2' : '',
+  ogeler: g.islemler.map(([t, etiket, yon, ipucu]) => ({ id: t, etiket, kisayol: ISLEM_KISAYOL[t], ipucu, isaret: <YonIsareti yon={yon} /> })),
+}));
 
 type Filtre = 'hepsi' | 'giris' | 'cikis' | 'kasa' | 'cari' | 'virman' | 'masraf';
 const FILTRELER: [Filtre, string][] = [
@@ -52,11 +118,7 @@ const FILTRE_TURLERI: Record<'kasa' | 'cari' | 'virman' | 'masraf', BankaIslemTu
   masraf: ['masraf'],
 };
 
-function filtreUygun(h: BankaHareket, f: Filtre) {
-  if (f === 'hepsi') return true;
-  if (f === 'giris' || f === 'cikis') return BANKA_ISLEM_YON[h.islemTuru] === f;
-  return FILTRE_TURLERI[f].includes(h.islemTuru);
-}
+const filtreUygun = (h: BankaHareket, f: Filtre) => hareketFiltreUygun(h.islemTuru, BANKA_ISLEM_YON[h.islemTuru], f, FILTRE_TURLERI);
 
 export function BankaPage() {
   const store = useCariStore();
@@ -70,18 +132,17 @@ export function BankaPage() {
   const [q, setQ] = useState('');
   const [bildirim, setBildirim] = useState<string | null>(null);
   const [kopyalandi, setKopyalandi] = useState(false);
+  const [yardim, setYardim] = useState(false);
+  const araRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    if (!bildirim) return;
-    const t = setTimeout(() => setBildirim(null), 3500);
-    return () => clearTimeout(t);
-  }, [bildirim]);
+  const bildirimiKapat = useCallback(() => setBildirim(null), []);
 
   const hesaplar = store.bankaHesaplari.filter((b) => b.aktif);
   const hesap = store.bankaById(hesapId) ?? store.varsayilanBanka;
+  const toplamBakiye = hesaplar.reduce((t, b) => t + store.bankaBakiyesi(b.id), 0);
 
   // Yürüyen bakiye tüm hareketler üzerinden; filtre yalnızca gösterimi daraltır.
-  const hareketler = useMemo(() => (hesap ? kasaYuruyenBakiye(store.bankaHareketleriOf(hesap.id)) : []), [store, hesap]);
+  const hareketler = useMemo(() => (hesap ? kasaYuruyenBakiye(store.bankaHareketleriOf(hesap.id)) : []), [store.bankaHareketleri, hesap]);
 
   const s = trLower(q.trim());
   const aralikta = hareketler.filter((h) => (!baslangic || h.tarih >= baslangic) && (!bitis || h.tarih <= bitis));
@@ -113,11 +174,23 @@ export function BankaPage() {
     setBildirim(m);
   };
 
+  const kademeli = useKademeli(gorunen, `${hesap?.id}|${filtre}|${baslangic}|${bitis}|${q}`);
+
+  useIslemKisayollari<Islem>({
+    etkin: !aktif && !yeniHesap && !yardim,
+    islemlerAcik: !!hesap,
+    islemler: ISLEM_KISAYOL,
+    islemAc: setAktif,
+    yeni: () => setYeniHesap(true),
+    ara: () => araRef.current?.focus(),
+    yardim: () => setYardim(true),
+    sira: { adet: hesaplar.length, sec: (i) => hesaplar[i] && setHesapId(hesaplar[i].id) },
+  });
+
   if (!hesap) {
     return (
       <div className="mx-auto max-w-7xl">
-        <PageHeader title="Banka" actions={<Button onClick={() => setYeniHesap(true)}>Yeni hesap</Button>} />
-        <p className="text-sm text-slate-500">Henüz banka hesabı tanımlı değil.</p>
+        <PageHeader title="Banka" description="Henüz banka hesabı tanımlı değil." actions={<Button onClick={() => setYeniHesap(true)}>Yeni hesap</Button>} />
         {yeniHesap && <BankaHesapFormModal onClose={() => setYeniHesap(false)} onSaved={(h, m) => hesapEklendi(h.id, m)} />}
       </div>
     );
@@ -164,10 +237,12 @@ export function BankaPage() {
     <div className="mx-auto max-w-7xl">
       <PageHeader
         title="Banka"
+        description={`${hesaplar.length} hesap · toplam ${formatMoney(toplamBakiye)}`}
         actions={
-          <Button variant="secondary" onClick={() => setYeniHesap(true)}>
+          <Button variant="secondary" onClick={() => setYeniHesap(true)} title={`Yeni hesap (${kisayolMetni(YENI_HESAP_KISAYOL)})`} aria-keyshortcuts={kisayolMetni(YENI_HESAP_KISAYOL)}>
             <PlusIcon className="size-4" />
             Yeni hesap
+            <Kbd kisayol={YENI_HESAP_KISAYOL} className="hidden pointer-fine:inline-flex" />
           </Button>
         }
       />
@@ -177,35 +252,33 @@ export function BankaPage() {
         {hesaplar.map((b) => {
           const secili = b.id === hesap.id;
           return (
-            <div key={b.id} role="presentation" className="relative w-60 shrink-0 sm:w-64">
-              <button
-                {...silme.hedef({ tur: 'banka-hesabi', id: b.id })}
-                type="button"
-                role="tab"
-                aria-selected={secili}
-                onClick={() => setHesapId(b.id)}
-                className={`flex h-full w-full flex-col gap-3 rounded-2xl border bg-white p-4 text-left transition ${
-                  secili ? 'border-brand-500 ring-4 ring-brand-500/10' : 'border-slate-200 opacity-80 hover:opacity-100'
-                }`}
-              >
-                <span className="flex items-center gap-3 pr-8">
-                  <span className={`grid size-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br text-white shadow-sm ${bankaRenk(b.banka)}`}>
-                    <BankIcon className="size-[18px]" />
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block truncate text-sm font-semibold text-slate-900">{b.banka}</span>
-                    <span className="block truncate text-xs text-slate-500">
-                      {b.sube ?? '—'} · {b.kod}
-                    </span>
+            <button
+              key={b.id}
+              {...silme.hedef({ tur: 'banka-hesabi', id: b.id })}
+              type="button"
+              role="tab"
+              aria-selected={secili}
+              onClick={() => setHesapId(b.id)}
+              className={`flex w-60 shrink-0 flex-col gap-3 rounded-2xl border bg-white p-4 text-left transition sm:w-64 ${
+                secili ? 'border-brand-500 ring-4 ring-brand-500/10' : 'border-slate-200 opacity-80 hover:opacity-100'
+              }`}
+            >
+              <span className="flex items-center gap-3">
+                <span className={`grid size-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br text-white shadow-sm ${bankaRenk(b.banka)}`}>
+                  <BankIcon className="size-[18px]" />
+                </span>
+                <span className="min-w-0">
+                  <span className="block truncate text-sm font-semibold text-slate-900">{b.banka}</span>
+                  <span className="block truncate text-xs text-slate-500">
+                    {b.sube ?? '—'} · {b.kod}
                   </span>
                 </span>
-                <span className="flex items-end justify-between gap-2">
-                  <span className="truncate font-mono text-xs text-slate-400">{b.iban ? `…${b.iban.replace(/\s+/g, '').slice(-6)}` : b.hesapNo ? `No ${b.hesapNo}` : 'IBAN yok'}</span>
-                  <BankaTutar kurus={store.bankaBakiyesi(b.id)} className="text-base font-semibold" />
-                </span>
-              </button>
-              <IslemMenusu hedef={{ tur: 'banka-hesabi', id: b.id }} className="absolute top-2 right-2" />
-            </div>
+              </span>
+              <span className="flex items-end justify-between gap-2">
+                <span className="truncate font-mono text-xs text-slate-400">{b.iban ? `…${b.iban.replace(/\s+/g, '').slice(-6)}` : b.hesapNo ? `No ${b.hesapNo}` : 'IBAN yok'}</span>
+                <BankaTutar kurus={store.bankaBakiyesi(b.id)} className="text-base font-semibold" />
+              </span>
+            </button>
           );
         })}
         <button
@@ -220,19 +293,20 @@ export function BankaPage() {
         </button>
       </div>
 
-      {/* Hesap özeti ve işlem çubuğu */}
-      <section className="rounded-2xl border border-slate-200/80 bg-white px-4 py-4 shadow-sm sm:px-5">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex min-w-0 items-center gap-3">
-            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700">
-              <BankIcon className="size-5" />
+      {/* Hesap özeti */}
+      <section className="relative overflow-hidden rounded-3xl border border-slate-200/80 bg-white p-5 shadow-sm sm:p-6">
+        <div className="pointer-events-none absolute -top-24 -right-24 size-64 rounded-full bg-sky-400/15 blur-3xl" />
+        <div className="relative flex flex-col gap-5 lg:flex-row lg:items-center">
+          <div className="flex min-w-0 flex-1 items-center gap-4">
+            <span className={`grid size-14 shrink-0 place-items-center rounded-2xl bg-gradient-to-br text-white shadow-sm ${bankaRenk(hesap.banka)}`}>
+              <BankIcon className="size-7" />
             </span>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="truncate text-lg font-semibold tracking-tight text-slate-900">{hesap.ad}</h2>
-                {hesap.varsayilan && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">Varsayılan</span>}
+                <h2 className="truncate text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl">{hesap.ad}</h2>
+                {hesap.varsayilan && <span className="rounded-full bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-700 ring-1 ring-sky-500/20 ring-inset">Varsayılan</span>}
               </div>
-              <div className="flex flex-wrap items-center gap-x-2 text-xs text-slate-500">
+              <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-slate-500">
                 {hesap.iban ? (
                   <>
                     <span className="font-mono">{hesap.iban}</span>
@@ -244,52 +318,56 @@ export function BankaPage() {
                 ) : (
                   <span className="text-slate-400">IBAN girilmemiş</span>
                 )}
-                <span className="text-slate-400">
-                  {hesap.kod}
-                  {hesap.hesapNo ? ` · Hesap no ${hesap.hesapNo}` : ''} · {hesap.paraBirimi} vadesiz
-                </span>
               </div>
+              <p className="text-xs text-slate-400">
+                {hesap.kod}
+                {hesap.hesapNo ? ` · Hesap no ${hesap.hesapNo}` : ''} · {hesap.paraBirimi} vadesiz
+              </p>
             </div>
           </div>
-          <dl className="grid grid-cols-3 gap-x-6 gap-y-2 lg:flex lg:items-end lg:gap-8">
+          <div className="grid grid-cols-2 gap-2 rounded-2xl bg-slate-50 p-3 ring-1 ring-slate-200/70 ring-inset sm:grid-cols-4 sm:gap-4 sm:p-4 lg:w-[38rem]">
             <Rakam label="Toplam giriş" value={<span className="text-emerald-700">{formatMoney(tumGiris)}</span>} />
             <Rakam label="Toplam çıkış" value={<span className="text-rose-700">{formatMoney(tumCikis)}</span>} />
             <Rakam label="Masraf / komisyon" value={formatMoney(tumMasraf)} />
-            <Rakam label="Hesap bakiyesi" value={<BankaTutar kurus={bakiye} />} vurgulu className="col-span-3 border-t border-slate-100 pt-2 lg:col-span-1 lg:border-0 lg:pt-0" />
-          </dl>
+            <Rakam label="Hesap bakiyesi" value={<BankaTutar kurus={bakiye} />} vurgulu />
+          </div>
         </div>
-        <IslemCubugu
-          ariaLabel="Yeni banka işlemi"
-          gruplar={ISLEM_GRUPLARI.map((g) => ({
-            ogeler: g.map(([t, etiket, yon, title]) => ({ key: t, etiket, title, yon, onClick: () => setAktif(t) })),
-          }))}
-        />
       </section>
 
+      <YeniIslemPaneli
+        kimlik="banka-yeni-islem"
+        aciklama="Bu hesaba havale, kasa, virman, masraf veya açılış kaydı ekleyin"
+        gruplar={PANEL_GRUPLARI}
+        izgara="sm:grid-cols-2 lg:grid-cols-3"
+        onSec={setAktif}
+        onYardim={() => setYardim(true)}
+        baslikSagi={
+          <span className="hidden items-center gap-3 text-xs text-slate-500 md:flex">
+            <span className="flex items-center gap-1.5">
+              <YonIsareti yon="giris" /> Hesaba giriş
+            </span>
+            <span className="flex items-center gap-1.5">
+              <YonIsareti yon="cikis" /> Hesaptan çıkış
+            </span>
+            <span className="flex items-center gap-1.5">
+              <YonIsareti yon="transfer" /> Hesaplar arası
+            </span>
+          </span>
+        }
+      />
+
       {/* Banka hareketleri */}
-      <section className="mt-4 overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
+      <section className="mt-5 overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
         <div className="flex flex-wrap items-center gap-3 border-b border-slate-100 px-4 py-3">
           <h2 className="text-sm font-semibold text-slate-900">
             Hesap hareketleri <span className="font-normal text-slate-400">({gorunen.length})</span>
           </h2>
-          <div className="flex max-w-full gap-1.5 overflow-x-auto">
-            {FILTRELER.map(([k, l]) => (
-              <button
-                key={k}
-                type="button"
-                onClick={() => setFiltre(k)}
-                aria-pressed={filtre === k}
-                className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-medium ${filtre === k ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
-              >
-                {l}
-              </button>
-            ))}
-          </div>
+          <FiltreCipleri className="max-w-full" secenekler={FILTRELER} deger={filtre} onDegis={setFiltre} />
           <div className="flex w-full flex-wrap items-center gap-2 xl:ml-auto xl:w-auto">
             <label className="relative block min-w-40 flex-1">
               <span className="sr-only">Hareketlerde ara</span>
               <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400" />
-              <input type="search" className={`${inputClass} py-1.5 pl-9`} placeholder="Belge, açıklama, cari…" value={q} onChange={(e) => setQ(e.target.value)} />
+              <input ref={araRef} type="search" aria-keyshortcuts="/" className={`${inputClass} py-1.5 pl-9`} placeholder="Belge, açıklama, cari…" value={q} onChange={(e) => setQ(e.target.value)} />
             </label>
             <label className="flex items-center gap-1.5 text-xs text-slate-500">
               <span className="sr-only sm:not-sr-only">Başlangıç</span>
@@ -314,8 +392,7 @@ export function BankaPage() {
                   <th className="px-3 py-2.5 font-medium">Açıklama</th>
                   <th className="px-3 py-2.5 text-right font-medium">Giriş</th>
                   <th className="px-3 py-2.5 text-right font-medium">Çıkış</th>
-                  <th className="py-2.5 pr-2 text-right font-medium">Bakiye</th>
-                  <th className="w-10" />
+                  <th className="py-2.5 pr-4 text-right font-medium">Bakiye</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -325,13 +402,12 @@ export function BankaPage() {
                     <td className="px-3 py-2.5 font-medium text-slate-700" colSpan={4}>
                       Devreden bakiye
                     </td>
-                    <td className="py-2.5 pr-2 text-right font-medium">
+                    <td className="py-2.5 pr-4 text-right font-medium">
                       <BankaTutar kurus={devreden} />
                     </td>
-                    <td />
                   </tr>
                 )}
-                {gorunen.map((h) => (
+                {kademeli.parca.map((h) => (
                   <tr key={h.id} {...silme.hedef({ tur: 'islem', islemId: h.islemId })} className="hover:bg-slate-50/60">
                     <td className="py-2.5 pl-4 whitespace-nowrap text-slate-600 tabular-nums">{formatTarih(h.tarih)}</td>
                     <td className="px-3 py-2.5">
@@ -352,11 +428,8 @@ export function BankaPage() {
                     </td>
                     <td className="px-3 py-2.5 text-right whitespace-nowrap text-emerald-700 tabular-nums">{h.giris ? formatMoney(h.giris) : ''}</td>
                     <td className="px-3 py-2.5 text-right whitespace-nowrap text-rose-700 tabular-nums">{h.cikis ? formatMoney(h.cikis) : ''}</td>
-                    <td className="py-2.5 pr-2 text-right font-medium whitespace-nowrap">
+                    <td className="py-2.5 pr-4 text-right font-medium whitespace-nowrap">
                       <BankaTutar kurus={h.bakiye} />
-                    </td>
-                    <td className="px-2 text-right">
-                      <IslemMenusu hedef={{ tur: 'islem', islemId: h.islemId }} />
                     </td>
                   </tr>
                 ))}
@@ -368,10 +441,9 @@ export function BankaPage() {
                   </td>
                   <td className="px-3 py-3 text-right text-emerald-700 tabular-nums">{formatMoney(toplamGiris)}</td>
                   <td className="px-3 py-3 text-right text-rose-700 tabular-nums">{formatMoney(toplamCikis)}</td>
-                  <td className="py-3 pr-2 text-right">
+                  <td className="py-3 pr-4 text-right">
                     <BankaTutar kurus={aralikta[aralikta.length - 1]?.bakiye ?? devreden ?? 0} />
                   </td>
-                  <td />
                 </tr>
               </tfoot>
             </table>
@@ -383,7 +455,7 @@ export function BankaPage() {
                   <BankaTutar kurus={devreden} className="font-semibold" />
                 </li>
               )}
-              {gorunen.map((h) => (
+              {kademeli.parca.map((h) => (
                 <li key={h.id} {...silme.hedef({ tur: 'islem', islemId: h.islemId })} className="flex items-start gap-3 px-4 py-3">
                   <BankaIslemSimge tur={h.islemTuru} className="size-9" />
                   <div className="min-w-0 flex-1">
@@ -402,10 +474,10 @@ export function BankaPage() {
                       Bakiye <BankaTutar kurus={h.bakiye} />
                     </p>
                   </div>
-                  <IslemMenusu hedef={{ tur: 'islem', islemId: h.islemId }} className="-mr-2" />
                 </li>
               ))}
             </ul>
+            <DahaFazlaGoster kalan={kademeli.kalan} onClick={kademeli.dahaFazla} />
           </>
         )}
       </section>
@@ -424,25 +496,19 @@ export function BankaPage() {
         />
       )}
       {yeniHesap && <BankaHesapFormModal onClose={() => setYeniHesap(false)} onSaved={(h, m) => hesapEklendi(h.id, m)} />}
+      <KisayolYardimi
+        open={yardim}
+        onClose={() => setYardim(false)}
+        sayfa="Banka sayfasında"
+        gruplar={PANEL_GRUPLARI}
+        genel={[
+          ['Yeni hesap', <Kbd key="y" kisayol={KISAYOL.yeni} />],
+          ['Hareketlerde ara', <Kbd key="a" kisayol={KISAYOL.ara} />],
+        ]}
+        secim={{ ad: 'Hesap', adet: hesaplar.length }}
+      />
 
-      {bildirim && (
-        <div role="status" className="login-enter fixed bottom-20 left-1/2 lg:bottom-5 z-[60] flex -translate-x-1/2 items-center gap-2 rounded-full bg-slate-900 px-4 py-2.5 text-sm font-medium text-white shadow-xl">
-          <span className="grid size-5 place-items-center rounded-full bg-emerald-500">
-            <CheckIcon className="size-3.5" />
-          </span>
-          {bildirim}
-        </div>
-      )}
+      <Bildirim mesaj={bildirim} onKapat={bildirimiKapat} />
     </div>
   );
 }
-
-function Rakam({ label, value, vurgulu, className = '' }: { label: string; value: ReactNode; vurgulu?: boolean; className?: string }) {
-  return (
-    <div className={`min-w-0 ${className}`}>
-      <dt className="truncate text-xs font-medium text-slate-500">{label}</dt>
-      <dd className={`truncate font-semibold tabular-nums ${vurgulu ? 'text-2xl tracking-tight' : 'text-sm text-slate-900 sm:text-base'}`}>{value}</dd>
-    </div>
-  );
-}
-

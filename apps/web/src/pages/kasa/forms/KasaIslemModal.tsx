@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { TarihInput } from '@/components/TarihInput';
 import { KASA_ISLEM_ETIKET, KASA_ISLEM_HESAP, KASA_ISLEM_YON, formatMoney, type Cek, type KasaIslemTuru } from '@muhasebe/shared';
 import { Modal } from '@/components/Modal';
+import { useKirli } from '@/components/useKirli';
 import { MoneyInput } from '@/components/MoneyInput';
 import { Button, Field, formatTarih, inputClass } from '@/components/form';
 import { BankIcon, CheckIcon } from '@/components/icons';
@@ -112,8 +113,11 @@ export function KasaIslemModal({ tur, kasaId: ilkKasa, cekId: ilkCek, duzenle, o
   const hesap = KASA_ISLEM_HESAP[tur];
   const gosterilenHata = (denendi && hata) || kayitHatasi;
 
+  const kirli = useKirli([kasaId, tarih, belgeNo, cariId, bankaId, cekId, tutar, aciklama]);
+
   return (
     <Modal
+      kirli={kirli}
       open
       onClose={onClose}
       size={cekIslem || cariIslem ? 'lg' : 'md'}

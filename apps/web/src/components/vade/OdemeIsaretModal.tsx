@@ -89,7 +89,11 @@ export function OdemeIsaretModal({ faturaId, onClose, onMesaj }: { faturaId: str
         </p>
 
         {kapali ? (
-          <p className="rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-800 ring-1 ring-emerald-200 ring-inset">Bu fatura tamamen ödendi; takip listelerinde görünmüyor. Bir işareti geri alırsanız listeye döner.</p>
+          <p className="rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-800 ring-1 ring-emerald-200 ring-inset">
+            {takip.cariKapali
+              ? `Cari hesap bakiyesi sıfır olduğu için bu fatura otomatik olarak ${tahsil ? 'tahsil edildi' : 'ödendi'} sayıldı (${formatMoney(takip.kapanan)}); takip listelerinde görünmüyor. Cariye yeni hareket girilip bakiye sıfırdan çıkarsa listeye döner.`
+              : 'Bu fatura tamamen ödendi; takip listelerinde görünmüyor. Bir işareti geri alırsanız listeye döner.'}
+          </p>
         ) : (
           <>
             <div className="grid gap-3 sm:grid-cols-2">

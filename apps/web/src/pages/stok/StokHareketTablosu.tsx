@@ -2,7 +2,7 @@
 import { Link } from 'react-router-dom';
 import { STOK_HAREKET_YON, formatMoney, type StokHareket, type StokKart } from '@muhasebe/shared';
 import { formatTarih } from '@/components/form';
-import { BelgeIsareti, IslemMenusu, useSilme } from '@/components/silme/SilmeProvider';
+import { BelgeIsareti, SatirMenusu, useSilme } from '@/components/silme/SilmeProvider';
 import { useCariStore } from '@/data/cariStore';
 import { cariAdi } from '../cari/cariUi';
 import { HareketBadge, Miktar } from './stokUi';
@@ -87,7 +87,7 @@ export function StokHareketTablosu({ satirlar, stokSutunu = true, kalanSutunu = 
                   <td className={`py-2.5 text-right font-medium text-slate-900 tabular-nums ${kalanSutunu ? 'px-3' : 'pr-4'}`}>{h.tutar ? formatMoney(h.tutar) : '—'}</td>
                   {kalanSutunu && <td className="py-2.5 pr-4 text-right text-slate-600 tabular-nums">{h.deger != null ? formatMoney(h.deger) : null}</td>}
                   <td className="py-2.5 pr-2 text-right">
-                    <IslemMenusu hedef={{ tur: 'islem', islemId: h.islemId }} />
+                    <SatirMenusu hedef={{ tur: 'islem', islemId: h.islemId }} />
                   </td>
                 </tr>
               );
@@ -127,7 +127,7 @@ export function StokHareketTablosu({ satirlar, stokSutunu = true, kalanSutunu = 
                   </span>
                 </div>
               </div>
-              <IslemMenusu hedef={{ tur: 'islem', islemId: h.islemId }} className="-mt-1" />
+              <SatirMenusu hedef={{ tur: 'islem', islemId: h.islemId }} className="-mt-1" />
             </li>
           );
         })}

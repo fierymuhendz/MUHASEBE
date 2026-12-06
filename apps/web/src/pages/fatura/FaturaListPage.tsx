@@ -1,11 +1,17 @@
 import { useYeniParam } from '@/lib/yeniParam';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import { tiklanabilirSatir } from '@/components/tiklanabilirSatir';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { CARI_ISLEM_ETIKET, FATURA_TARAF, FATURA_TURLERI, faturaOdemeTipi, formatMoney, type Fatura, type FaturaTuru } from '@muhasebe/shared';
 import { PageHeader } from '@/components/PageHeader';
 import { Button, formatTarih, inputClass } from '@/components/form';
+import { DahaFazlaGoster, useKademeli } from '@/components/islem/KademeliListe';
+import { useIslemKisayollari } from '@/components/islem/useIslemKisayollari';
+import { Kbd } from '@/components/Kbd';
+import { kisayolMetni } from '@/lib/kisayol';
+import { KISAYOL } from '@/lib/kisayolHaritasi';
 import { ArrowDownLeftIcon, ArrowUpRightIcon, CloseIcon, InvoiceIcon, PercentIcon, PlusIcon, SearchIcon, SortIcon } from '@/components/icons';
-import { BelgeIsareti, IslemMenusu, useSilme } from '@/components/silme/SilmeProvider';
+import { BelgeIsareti, SatirMenusu, useSilme } from '@/components/silme/SilmeProvider';
 import { useCariStore } from '@/data/cariStore';
 import { IslemSimge, cariAdi, trCompare, trLower } from '../cari/cariUi';
 import { FaturaModal } from '../cari/forms/FaturaModal';
@@ -34,6 +40,7 @@ export function FaturaListPage() {
   const [params, setParams] = useSearchParams();
   const [yeni, setYeni] = useState<FaturaTuru | null>(null);
   useYeniParam((d) => setYeni((FATURA_TURLERI as string[]).includes(d) ? (d as FaturaTuru) : 'satis-faturasi'));
+  const araRef = useRef<HTMLInputElement>(null);
 
   const tur = (FATURA_TURLERI as string[]).includes(params.get('tur') ?? '') ? (params.get('tur') as FaturaTuru) : null;
   const cariFiltre = params.get('cari') ?? '';
@@ -111,6 +118,15 @@ export function FaturaListPage() {
   }, [liste]);
 
   const filtreVar = !!(q || cariFiltre || tur);
+  const kademeli = useKademeli(liste, `${q}|${cariFiltre}|${tur}|${alan}${yon}`);
+
+  useIslemKisayollari<'perakende'>({
+    etkin: !yeni,
+    islemler: { perakende: KISAYOL.perakendeSatis },
+    islemAc: () => setYeni('perakende-satis-faturasi'),
+    yeni: () => setYeni(tur ?? 'satis-faturasi'),
+    ara: () => araRef.current?.focus(),
+  });
 
   return (
     <div className="mx-auto max-w-7xl">
@@ -119,13 +135,14 @@ export function FaturaListPage() {
         description="Satış, alış, iade, perakende faturaları ve müstahsil makbuzları"
         actions={
           <>
-            <Button variant="secondary" onClick={() => setYeni('perakende-satis-faturasi')}>
+            <Button variant="secondary" onClick={() => setYeni('perakende-satis-faturasi')} title={`Perakende satış (${kisayolMetni(KISAYOL.perakendeSatis)})`} aria-keyshortcuts={kisayolMetni(KISAYOL.perakendeSatis)}>
               <span className="hidden sm:inline">Perakende satış</span>
               <span className="sm:hidden">Perakende</span>
             </Button>
-            <Button onClick={() => setYeni(tur ?? 'satis-faturasi')}>
+            <Button onClick={() => setYeni(tur ?? 'satis-faturasi')} title={`Yeni fatura (${kisayolMetni(KISAYOL.yeni)})`} aria-keyshortcuts={kisayolMetni(KISAYOL.yeni)}>
               <PlusIcon className="size-4" />
               Yeni fatura
+              <Kbd kisayol={KISAYOL.yeni} className="hidden pointer-fine:inline-flex" />
             </Button>
           </>
         }
@@ -150,7 +167,7 @@ export function FaturaListPage() {
             <label className="relative block min-w-0 flex-1">
               <span className="sr-only">Fatura ara</span>
               <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400" />
-              <input type="search" value={q} onChange={(e) => setParam({ q: e.target.value || null })} placeholder="Fatura no, cari, ürün veya açıklama ile ara…" className={`${inputClass} pl-9`} />
+              <input ref={araRef} aria-keyshortcuts="/" type="search" value={q} onChange={(e) => setParam({ q: e.target.value || null })} placeholder="Fatura no, cari, ürün veya açıklama ile ara…" className={`${inputClass} pl-9`} />
             </label>
             <select aria-label="Cariye göre filtrele" className={`${inputClass} md:w-64`} value={cariFiltre} onChange={(e) => setParam({ cari: e.target.value || null })}>
               <option value="">Tüm cariler</option>
@@ -232,7 +249,7 @@ export function FaturaListPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {liste.map((f) => (
+                  {kademeli.parca.map((f) => (
                     <FaturaSatiri key={f.id} f={f} onClick={() => navigate(`/faturalar/${f.id}`)} />
                   ))}
                 </tbody>
@@ -240,7 +257,7 @@ export function FaturaListPage() {
             </div>
 
             <ul className="divide-y divide-slate-100 md:hidden">
-              {liste.map((f) => {
+              {kademeli.parca.map((f) => {
                 const t = faturaTaraf(f, store.cariById);
                 return (
                   <li key={f.id} {...silme.hedef({ tur: 'islem', islemId: f.islemId })} className="flex items-center gap-1 pr-2">
@@ -258,11 +275,12 @@ export function FaturaListPage() {
                         <p className="mt-0.5 text-xs text-slate-500">{FATURA_STIL[f.tur].kisa}</p>
                       </div>
                     </Link>
-                    <IslemMenusu hedef={{ tur: 'islem', islemId: f.islemId }} />
+                    <SatirMenusu hedef={{ tur: 'islem', islemId: f.islemId }} />
                   </li>
                 );
               })}
             </ul>
+            <DahaFazlaGoster kalan={kademeli.kalan} onClick={kademeli.dahaFazla} />
             <p className="border-t border-slate-100 bg-slate-50/70 px-4 py-2.5 text-right text-xs text-slate-500">
               {liste.length} fatura · {SIRA_SECENEKLERI.find((o) => o.v === `${alan}-${yon}`)?.l} sıralı
             </p>
@@ -291,7 +309,7 @@ function FaturaSatiri({ f, onClick }: { f: Fatura; onClick: () => void }) {
   const silme = useSilme();
   const mustahsil = f.tur === 'mustahsil-makbuzu';
   return (
-    <tr {...silme.hedef({ tur: 'islem', islemId: f.islemId })} className="group cursor-pointer hover:bg-brand-50/40" onClick={onClick}>
+    <tr {...tiklanabilirSatir(onClick, silme.hedef({ tur: 'islem', islemId: f.islemId }))} className="group cursor-pointer hover:bg-brand-50/40">
       <td className="py-2.5 pl-4">
         <Link to={`/faturalar/${f.id}`} onClick={(e) => e.stopPropagation()} className="font-mono text-[13px] font-medium text-slate-900 group-hover:text-brand-700">
           {f.belgeNo}
@@ -322,7 +340,7 @@ function FaturaSatiri({ f, onClick }: { f: Fatura; onClick: () => void }) {
         {mustahsil && <p className="text-xs text-slate-400 tabular-nums">Net {formatMoney(f.toplam.cariTutar)}</p>}
       </td>
       <td className="py-2.5 pr-2 text-right">
-        <IslemMenusu hedef={{ tur: 'islem', islemId: f.islemId }} />
+        <SatirMenusu hedef={{ tur: 'islem', islemId: f.islemId }} />
       </td>
     </tr>
   );

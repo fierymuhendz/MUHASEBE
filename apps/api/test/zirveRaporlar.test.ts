@@ -144,3 +144,93 @@ describe('Zirve çek listesi', () => {
     expect(c.cariAdi).toBe('YAKIT LTD');
   });
 });
+
+describe('Zirve carilere göre çek/senet kayıtları', () => {
+  // Örnek isimler, uydurma tutarlar; satır yapısı Zirve PDF'indeki gibi (giriş tarihi üstte, bordro no altta).
+  const RAPOR = `
+-- Carilere Göre Çek/Senet Kayıtları -- -- Carilere Göre Satışlar --
+05.12.2026 - 12:39:12
+Alınan Çek/Senetler
+0046 - ÖRNEK MÜŞTERİ
+Vade Tür Portföy No Giriş Tarihi / Bordro No Banka - Sube - Hesap No Döviz Cinsi Tutar (TL) Tutar (Dvz) Durum
+03.11.2026 / Tahsil
+1 - 30.10.2026 Çekimiz 577 - - TL 248.000,00 --
+0000001752 Edildi
+21.10.2025 /
+2 - 10.06.2026 Çekimiz 547 - - TL 1.964.000,00 -- İade Edilen
+0000001653
+23.11.2026 /
+3 - 28.12.2026 Çekimiz 579 - - TL 710.000,00 -- Portföyde
+0000001757
+Toplamlar: 2.922.000,00
+F.004 - ÖRNEK TARIM
+Vade Tür Portföy No Giriş Tarihi / Bordro No Banka - Sube - Hesap No Döviz Cinsi Tutar (TL) Tutar (Dvz) Durum
+1/5
+-- Carilere Göre Çek/Senet Kayıtları -- -- Carilere Göre Satışlar --
+05.12.2026 - 12:39:12
+Vade Tür Portföy No Giriş Tarihi / Bordro No Banka - Sube - Hesap No Döviz Cinsi Tutar (TL) Tutar (Dvz) Durum
+13.10.2025 / Tahsil
+1 - 15.01.2026 Çekimiz 545 - - TL 285.000,00 --
+0000001650 Edildi
+Toplamlar: 285.000,00
+Verilen Çek/Senetler
+F.034 - ÖRNEK YAĞ LTD
+Vade Tür Portföy No Giriş Tarihi / Bordro No Banka - Sube - Hesap No Döviz Cinsi Tutar (TL) Tutar (Dvz) Durum
+04.11.2026 / ZİRAATBANK ŞTİ - GİRİŞİMCİ -
+1 - 05.12.2026 Çekimiz 564 TL 1.000.000,00 -- Çekimiz
+0000001755 44431879-5004
+01.04.2026 /
+2 - 16.06.2026 Çekimiz 556 GARANTİ BANKASI - SİVAS - TL 663.000,00 -- Ödendi
+0000001701
+Toplamlar: 1.663.000,00
+`;
+  it('raporu çek raporu olarak tanır', () => {
+    expect(zirveRaporTuru(satirlar(RAPOR))).toBe('cek-listesi');
+  });
+  it('alınan/verilen çekleri cari kodu, giriş tarihi ve bölünmüş durumla okur', () => {
+    const r = zirveCekListesiOku(satirlar(RAPOR));
+    expect(r.uyarilar).toEqual([]);
+    expect(r.toplam).toBe(487000000);
+    const ozet = r.cekler.map((c) => [c.kendi, c.cariKodu, c.portfoyNo, c.vadeTarihi, c.tutar, c.durum, c.girisTarihi]);
+    expect(ozet).toEqual([
+      [false, '0046', '577', '2026-10-30', 24800000, 'Tahsil Edildi', '2026-11-03'],
+      [false, '0046', '547', '2026-06-10', 196400000, 'İade Edilen', '2025-10-21'],
+      [false, '0046', '579', '2026-12-28', 71000000, 'Portföyde', '2026-11-23'],
+      // Sayfa sonunda cari başlığı tekrarlanmasa da cari sürer.
+      [false, 'F.004', '545', '2026-01-15', 28500000, 'Tahsil Edildi', '2025-10-13'],
+      [true, 'F.034', '564', '2026-12-05', 100000000, 'Çekimiz', '2026-11-04'],
+      [true, 'F.034', '556', '2026-06-16', 66300000, 'Ödendi', '2026-04-01'],
+    ]);
+    expect(r.cekler[4]!.banka).toBe('ZİRAATBANK ŞTİ GİRİŞİMCİ 44431879-5004');
+    expect(r.cekler[5]!.banka).toBe('GARANTİ BANKASI SİVAS');
+  });
+});
+
+describe('Zirve kasa defteri (PDF satırları)', () => {
+  // pdf.js satırları: parçalar x konumuyla; sol sütun 0-300, sağ sütun 300-600. Toplam etiketleri tutarla aynı satırda.
+  const p = (...l: [number, string][]) => ({ metin: l.map(([, s]) => s).join(' '), parcalar: l.map(([x, s]) => ({ x, w: 40, s })) });
+  const PDF = [
+    p([0, 'Firma : ÖRNEK'], [500, 'Sayfa No : 1 / 1']),
+    p([0, 'Kasa Defteri']),
+    p([0, 'Tarih : 02.01.2026 Kasa Kodu :01 Kasa Adı : MERKEZ KASA']),
+    p([0, 'Tahsilat'], [200, 'Önceki Günden Devreden :'], [260, '1.000,00'], [560, 'Ödeme']),
+    p([0, 'NAKİT GELEN (AYŞE KAYA)'], [250, '150,00'], [310, 'NAKİT ÖDENEN (ALİ VELİ)'], [550, '200,00']),
+    p([310, 'POS'], [550, '50,00']),
+    p([0, '0000000001 Nolu Fatura Tahsilatı (PERAKENDE CARİ)'], [250, '300,00']),
+    p([0, 'Günlük Tahsilat Toplamı :'], [250, '450,00'], [310, 'Günlük Ödeme Toplamı :'], [550, '250,00']),
+    p([0, 'Sonraki Güne Devreden :'], [250, '1.200,00']),
+  ];
+
+  it('sütunları parça konumundan ayırır, aynı satırdaki toplamları okur', () => {
+    const r = zirveKasaOku(PDF);
+    const k = r.kasalar[0]!;
+    expect(r.uyarilar).toEqual([]);
+    expect(k.gunler).toEqual([{ tarih: '2026-01-02', devreden: 100000, tahsilat: 45000, odeme: 25000, sonraki: 120000 }]);
+    expect(k.kalemler.map((x) => [x.yon, x.metin, x.tutar])).toEqual([
+      ['giris', 'NAKİT GELEN (AYŞE KAYA)', 15000],
+      ['giris', '0000000001 Nolu Fatura Tahsilatı (PERAKENDE CARİ)', 30000],
+      ['cikis', 'NAKİT ÖDENEN (ALİ VELİ)', 20000],
+      ['cikis', 'POS', 5000],
+    ]);
+  });
+});

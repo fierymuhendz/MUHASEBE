@@ -21,7 +21,9 @@ import {
   type FaturaSatiri,
   type FaturaTuru,
   type StokKart,
+  yuvarlamaSatiriMi,
 } from '@muhasebe/shared';
+import { useKirli } from '@/components/useKirli';
 import { Modal } from '@/components/Modal';
 import { MoneyInput } from '@/components/MoneyInput';
 import { Button, Field, gunEkle, inputClass } from '@/components/form';
@@ -131,6 +133,8 @@ export function FaturaModal({ tur: ilkTur, cari: sabitCari, duzenle, onClose, on
   const [stopajOrani, setStopajOrani] = useState(duzenle?.stopajOrani ?? 2);
   const [sgkOrani, setSgkOrani] = useState(duzenle?.sgkKesintiOrani != null ? sayiYaz(duzenle.sgkKesintiOrani) || '0' : '1');
   const [denendi, setDenendi] = useState(false);
+  // Kaydedilmemiş değişiklik varken Esc / dışarı tıklama onay sorar (çok satırlı fatura yanlışlıkla kaybolmasın).
+  const kirli = useKirli({ tur, cariId, odemeTipi, kasaId, musteriAdi, musteriVergiNo, tarih, vadeTarihi, belgeNo, iadeFaturaNo, aciklama, satirlar, stopajOrani, sgkOrani });
 
   const girisSatirlari: FaturaSatiri[] = useMemo(
     () =>
@@ -161,7 +165,8 @@ export function FaturaModal({ tur: ilkTur, cari: sabitCari, duzenle, onClose, on
     return [...m.entries()].sort((a, b) => a[0] - b[0]);
   }, [girisSatirlari]);
 
-  const gecerliSatirlar = girisSatirlari.filter((s) => s.aciklama && s.miktar > 0 && s.birimFiyat > 0);
+  // Aktarılmış faturadaki yuvarlama satırının birim fiyatı eksi olabilir (Zirve tutarıyla eşit kalsın diye).
+  const gecerliSatirlar = girisSatirlari.filter((s) => s.aciklama && s.miktar > 0 && (s.birimFiyat > 0 || (yuvarlamaSatiriMi(s) && s.birimFiyat !== 0)));
   const kasaBakiye = kasaId ? store.kasaBakiyesi(kasaId) : 0;
   const hata = !belgeNo.trim()
     ? 'Belge no zorunlu.'
@@ -262,6 +267,7 @@ export function FaturaModal({ tur: ilkTur, cari: sabitCari, duzenle, onClose, on
     <Modal
       open
       onClose={onClose}
+      kirli={kirli}
       size="xl"
       title={duzenle ? `${CARI_ISLEM_ETIKET[tur]} · düzenle` : CARI_ISLEM_ETIKET[tur]}
       subtitle={cari ? `${cariAdi(cari)} · ${cari.kod}` : perakende ? musteriAdi.trim() || 'Perakende müşteri' : 'Cari seçilmedi'}

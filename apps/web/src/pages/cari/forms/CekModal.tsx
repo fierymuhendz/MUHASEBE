@@ -8,7 +8,8 @@ import { CheckIcon } from '@/components/icons';
 import { useCariStore } from '@/data/cariStore';
 import { IslemSimge, cariAdi } from '../cariUi';
 import { BakiyeEtkisi, Segment, type IslemFormProps } from './ortak';
-import { islemTarihi, yilAraligi } from '@/data/calismaYili';
+import { islemTarihi, yilAraligi, yilDisiHatasi } from '@/data/calismaYili';
+import { useKirli } from '@/components/useKirli';
 
 const BANKALAR = ['Akbank', 'Denizbank', 'Garanti BBVA', 'Halkbank', 'ING', 'İş Bankası', 'QNB', 'TEB', 'Vakıfbank', 'Yapı Kredi', 'Ziraat Bankası'];
 
@@ -44,7 +45,11 @@ export function CekGirisModal({ cari, duzenle, onClose, onSaved }: IslemFormProp
   const [denendi, setDenendi] = useState(false);
   const [kayitHatasi, setKayitHatasi] = useState('');
 
+  const kirli = useKirli({ tarih, belgeNo, cekNo, banka, sube, hesapNo, kesideci, vade, tutar, aciklama });
   const hatalar = {
+    // Tarih alanı form dışında olduğundan min/max tarayıcıda zorlanmaz: yıl kontrolü burada yapılır.
+    tarih: (/^\d{4}-\d{2}-\d{2}$/.test(tarih) ? yilDisiHatasi(tarih) : 'Geçerli bir tarih girin.') ?? undefined,
+    belgeNo: !belgeNo.trim() && 'Bordro no zorunlu.',
     cekNo: !cekNo.trim() && 'Çek no zorunlu.',
     banka: !banka.trim() && 'Banka zorunlu.',
     kesideci: !kesideci.trim() && 'Keşideci zorunlu.',
@@ -81,6 +86,7 @@ export function CekGirisModal({ cari, duzenle, onClose, onSaved }: IslemFormProp
     <Modal
       open
       onClose={onClose}
+      kirli={kirli}
       size="lg"
       title={duzenle ? 'Cari Çek Girişi · düzenle' : 'Cari Çek Girişi'}
       subtitle={`${cariAdi(cari)} · ${cari.kod} — alınan çek portföye girer`}
@@ -97,10 +103,10 @@ export function CekGirisModal({ cari, duzenle, onClose, onSaved }: IslemFormProp
     >
       <div className="space-y-4">
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-          <Field label="Tarih" required>
+          <Field label="Tarih" required error={denendi && hatalar.tarih}>
             {(id) => <TarihInput id={id} className={inputClass} {...yilAraligi()} value={tarih} onChange={(e) => setTarih(e.target.value)} />}
           </Field>
-          <Field label="Bordro no" required>
+          <Field label="Bordro no" required error={denendi && hatalar.belgeNo}>
             {(id) => <input id={id} className={`${inputClass} font-mono`} value={belgeNo} onChange={(e) => setBelgeNo(e.target.value)} />}
           </Field>
           <Field label="Çek no" required error={denendi && hatalar.cekNo}>
@@ -164,10 +170,13 @@ export function CekCikisModal({ cari, cekId: ilkCek, duzenle, onClose, onSaved }
 
   const seciliCek = portfoy.find((c) => c.id === cekId);
   const etkiTutar = sekil === 'ciro' ? (seciliCek?.tutar ?? null) : tutar;
+  const kirli = useKirli({ sekil, tarih, belgeNo, cekId, hesap, cekNo, vade, tutar, aciklama });
+  const tarihHatasi = (!/^\d{4}-\d{2}-\d{2}$/.test(tarih) && 'Geçerli bir tarih girin.') || yilDisiHatasi(tarih) || (!belgeNo.trim() && 'Bordro no zorunlu.');
   const hata =
-    sekil === 'ciro'
+    tarihHatasi ||
+    (sekil === 'ciro'
       ? !seciliCek && 'Ciro edilecek çeki seçin.'
-      : (!cekNo.trim() && 'Çek no zorunlu.') || (!vade && 'Vade zorunlu.') || ((!tutar || tutar <= 0) && 'Tutar sıfırdan büyük olmalı.');
+      : (!cekNo.trim() && 'Çek no zorunlu.') || (!vade && 'Vade zorunlu.') || ((!tutar || tutar <= 0) && 'Tutar sıfırdan büyük olmalı.'));
 
   function kaydet() {
     setDenendi(true);
@@ -190,6 +199,7 @@ export function CekCikisModal({ cari, cekId: ilkCek, duzenle, onClose, onSaved }
     <Modal
       open
       onClose={onClose}
+      kirli={kirli}
       size="lg"
       title={duzenle ? 'Cari Çek Çıkışı · düzenle' : 'Cari Çek Çıkışı'}
       subtitle={`${cariAdi(cari)} · ${cari.kod}`}

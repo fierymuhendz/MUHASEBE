@@ -272,7 +272,7 @@ export function HomePage() {
           <p className="text-sm text-slate-500 first-letter:uppercase">{today}</p>
           <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{greeting(now)}</h1>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center justify-end gap-3">
           {!BOS_VERI && <p className="text-xs text-slate-400">Örnek veriler gösteriliyor</p>}
           <DevirDugmesi />
         </div>

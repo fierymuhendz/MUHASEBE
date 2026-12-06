@@ -4,7 +4,7 @@
  *
  * Cari türü seçimi yalnızca Cari Durumu bölümünü ve özetteki "Açık cari hesap" tutarını etkiler.
  */
-import { CARI_TUR_ETIKET, stokYuruyen, type CariKart, type CariTur, type Cek } from '@muhasebe/shared';
+import { cariTurEtiketi, stokYuruyen, type CariKart, type CariTur, type Cek } from '@muhasebe/shared';
 import type { CariStore } from '@/data/cariStore';
 import { gunEkle } from '@/components/form';
 import { cariAdi } from '../cari/cariUi';
@@ -36,6 +36,46 @@ const kodSirasi = (a: { kod: string }, b: { kod: string }) => a.kod.localeCompar
 
 const AYLAR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
 const ayAdi = (ym: string) => `${AYLAR[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
+
+/**
+ * Rapor tarihindeki çekler: rapor tarihinden sonra alınmış ya da verilmiş çekler hariç, durum da rapor tarihindeki
+ * haliyle. Rapor tarihinden SONRA tahsil edilen / ödenen / ciro edilen çek o tarihte hâlâ portföyde (ya da verilmiş,
+ * ödenmemiş) sayılır; aksi halde ne çeklerde ne kasada görünür ve genel toplam çek tutarı kadar eksik çıkar.
+ * Giriş tarihi bağlı işlemden (`girisIslemId` alınan çekte, `cikisIslemId` kendi çekimizde) ya da aktarılmış
+ * çekteki `girisTarihi`nden bulunur; bilinmiyorsa çek baştan beri var sayılır. Kapanış tarihi tahsil/ödemede çeke
+ * bağlı kasa/banka satırından, ciroda çıkış işleminden bulunur; bilinmiyorsa bugünkü durum kullanılır.
+ */
+export function cekDurumlari(v: Pick<CariStore, 'cekler' | 'hareketler' | 'kasaHareketleri' | 'bankaHareketleri'>, tarih: string) {
+  const islemTarihi = new Map<string, string>();
+  for (const h of [...v.hareketler, ...v.kasaHareketleri, ...v.bankaHareketleri]) if (h.islemId && !islemTarihi.has(h.islemId)) islemTarihi.set(h.islemId, h.tarih);
+  const kapanis = new Map<string, string>();
+  for (const h of [...v.kasaHareketleri, ...v.bankaHareketleri]) {
+    if (!h.cekId) continue;
+    const o = kapanis.get(h.cekId);
+    if (!o || h.tarih < o) kapanis.set(h.cekId, h.tarih);
+  }
+  const oncedenVar = (c: Cek) => {
+    const g = islemTarihi.get((c.kendiCekimiz ? c.cikisIslemId : c.girisIslemId) ?? '') ?? c.girisTarihi;
+    return !g || g <= tarih;
+  };
+  /** Rapor tarihindeki durum. */
+  const durum = (c: Cek): Cek['durum'] => {
+    const kapanmaTarihi =
+      c.durum === 'tahsil' || c.durum === 'odendi'
+        ? kapanis.get(c.id)
+        : c.durum === 'ciro' && !c.kendiCekimiz
+          ? islemTarihi.get(c.cikisIslemId ?? '')
+          : undefined;
+    if (kapanmaTarihi && kapanmaTarihi > tarih) return c.kendiCekimiz ? 'verildi' : 'portfoy';
+    return c.durum;
+  };
+  const hepsi = v.cekler.filter(oncedenVar).map((c) => ({ c, d: durum(c) }));
+  return {
+    eldeki: hepsi.filter((x) => x.d === 'portfoy').map((x) => x.c),
+    verilen: hepsi.filter((x) => x.d === 'verildi').map((x) => x.c),
+    ciro: hepsi.filter((x) => x.d === 'ciro' && x.c.vadeTarihi >= tarih).map((x) => x.c),
+  };
+}
 
 /** Bakiyenin son vadesi: bakiye yönündeki en son hareketin vadesi (yoksa belge tarihi + carinin vade günü). */
 function cariVade(v: CariStore, c: CariKart, tarih: string, bakiye: number): string | null {
@@ -89,6 +129,7 @@ export function genelDurumRaporu(v: CariStore, f: GenelDurumFiltre): { sonuc: Ra
   }
 
   /* Cari durumu (seçilen türler, bakiyesi olanlar) */
+  const turAdi = (t: CariTur) => cariTurEtiketi(v.cariTurleri, t);
   const turSecili = (t: CariTur) => !f.cariTurleri.length || f.cariTurleri.includes(t);
   const bakiye = new Map<string, number>();
   for (const h of v.hareketler) if (h.tarih <= tarih) bakiye.set(h.cariId, (bakiye.get(h.cariId) ?? 0) + h.borc - h.alacak);
@@ -107,7 +148,7 @@ export function genelDurumRaporu(v: CariStore, f: GenelDurumFiltre): { sonuc: Ra
     else t.alacakli -= b;
     turToplam.set(c.tur, t);
     cariSatirlar.push({
-      hucreler: [cariSatirlar.length + 1, c.kod, cariAdi(c), CARI_TUR_ETIKET[c.tur], b, cariVade(v, c, tarih, b)],
+      hucreler: [cariSatirlar.length + 1, c.kod, cariAdi(c), turAdi(c.tur), b, cariVade(v, c, tarih, b)],
       link: `/cari/${c.id}`,
     });
   }
@@ -123,10 +164,8 @@ export function genelDurumRaporu(v: CariStore, f: GenelDurumFiltre): { sonuc: Ra
   const kasaToplam = kasalar.reduce((t, k) => t + (kasaB.get(k.id) ?? 0), 0);
   const bankaToplam = bankalar.reduce((t, b) => t + (bankaB.get(b.id) ?? 0), 0);
 
-  /* Çekler (güncel durum) */
-  const eldeki = v.cekler.filter((c) => c.durum === 'portfoy');
-  const verilen = v.cekler.filter((c) => c.durum === 'verildi');
-  const ciro = v.cekler.filter((c) => c.durum === 'ciro' && c.vadeTarihi >= tarih);
+  /* Çekler (tarih itibarıyla durum) */
+  const { eldeki, verilen, ciro } = cekDurumlari(v, tarih);
   const top = (l: Cek[]) => l.reduce((t, c) => t + c.tutar, 0);
 
   const nakit = kasaToplam + bankaToplam;
@@ -145,8 +184,8 @@ export function genelDurumRaporu(v: CariStore, f: GenelDurumFiltre): { sonuc: Ra
   };
 
   const turSatirlari: Satir[] = [...turToplam.entries()]
-    .sort(([a], [b]) => CARI_TUR_ETIKET[a].localeCompare(CARI_TUR_ETIKET[b], 'tr-TR'))
-    .map(([t, o]) => ({ hucreler: [CARI_TUR_ETIKET[t], o.adet, o.borclu, o.alacakli, o.borclu - o.alacakli] }));
+    .sort(([a], [b]) => turAdi(a).localeCompare(turAdi(b), 'tr-TR'))
+    .map(([t, o]) => ({ hucreler: [turAdi(t), o.adet, o.borclu, o.alacakli, o.borclu - o.alacakli] }));
 
   const bolumler: Bolum[] = [
     {
@@ -231,7 +270,7 @@ export function genelDurumRaporu(v: CariStore, f: GenelDurumFiltre): { sonuc: Ra
         { hucreler: ['   Ciro edilen çekler (bilgi, toplama girmez)', ozet.ciroCek], stil: 'soluk' },
         { hucreler: ['Verilen çekler', -ozet.verilenCek] },
         { hucreler: ['Mevcut stok değeri', stokDeger] },
-        { hucreler: [`Açık cari hesap${f.cariTurleri.length ? ` (${f.cariTurleri.map((t) => CARI_TUR_ETIKET[t]).join(', ')})` : ''}`, cariNet] },
+        { hucreler: [`Açık cari hesap${f.cariTurleri.length ? ` (${f.cariTurleri.map((t) => turAdi(t)).join(', ')})` : ''}`, cariNet] },
       ],
       toplam: ['GENEL TOPLAM', ozet.genelToplam],
     },

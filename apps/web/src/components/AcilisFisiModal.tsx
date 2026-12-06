@@ -6,6 +6,8 @@ import { MoneyInput } from './MoneyInput';
 import { Button, Field, inputClass } from './form';
 import { FileIcon } from './icons';
 import { islemTarihi, yilAraligi } from '@/data/calismaYili';
+import { useBelgeAlani } from './belge/belgeAlani';
+import { useKirli } from './useKirli';
 
 export interface AcilisFisiDegeri {
   tarih: string;
@@ -47,6 +49,8 @@ export function AcilisFisiModal({ hesap, mevcutBakiye, bakiyeGoster, yonlu, belg
   const [aciklama, setAciklama] = useState(duzenle?.aciklama ?? '');
   const [denendi, setDenendi] = useState(false);
   const [kayitHatasi, setKayitHatasi] = useState('');
+  const belge = useBelgeAlani([{ tur: 'makbuz', etiket: 'Açılış fişi / belge görüntüsü' }]);
+  const kirli = useKirli([tarih, belgeNo, tutar, yon, aciklama]);
 
   const goster = bakiyeGoster ?? ((k: number) => <span className="tabular-nums">{formatMoney(k)}</span>);
   const isaret = !yonlu || yon === 'borc' ? 1 : -1;
@@ -59,12 +63,13 @@ export function AcilisFisiModal({ hesap, mevcutBakiye, bakiyeGoster, yonlu, belg
     if (!belgeNoElle && t) setBelgeNo(belgeNoUret(t));
   }
 
-  function gonder() {
+  async function gonder() {
     setDenendi(true);
     setKayitHatasi('');
     if (hata || !tutar) return;
     try {
-      kaydet({ tarih, belgeNo: belgeNo.trim(), tutar, aciklama: aciklama.trim(), yon });
+      // Belge, fişin yazdığı işleme bağlanır (islemId kayıt sırasında yakalanır).
+      await belge.kaydet(() => kaydet({ tarih, belgeNo: belgeNo.trim(), tutar, aciklama: aciklama.trim(), yon }));
     } catch (e) {
       setKayitHatasi(e instanceof Error ? e.message : 'Kaydedilemedi.');
     }
@@ -73,6 +78,7 @@ export function AcilisFisiModal({ hesap, mevcutBakiye, bakiyeGoster, yonlu, belg
   return (
     <Modal
       open
+      kirli={kirli}
       onClose={onClose}
       title={duzenle ? 'Açılış Fişi · düzenle' : 'Açılış Fişi'}
       subtitle={hesap}
@@ -86,7 +92,7 @@ export function AcilisFisiModal({ hesap, mevcutBakiye, bakiyeGoster, yonlu, belg
           <Button variant="secondary" onClick={onClose}>
             Vazgeç
           </Button>
-          <Button onClick={gonder}>{duzenle ? 'Değişiklikleri kaydet' : 'Fişi kaydet'}</Button>
+          <Button onClick={() => void gonder()}>{duzenle ? 'Değişiklikleri kaydet' : 'Fişi kaydet'}</Button>
         </>
       }
     >
@@ -94,7 +100,7 @@ export function AcilisFisiModal({ hesap, mevcutBakiye, bakiyeGoster, yonlu, belg
         className="space-y-4"
         onSubmit={(e) => {
           e.preventDefault();
-          gonder();
+          void gonder();
         }}
       >
         {yonlu && (
@@ -167,6 +173,7 @@ export function AcilisFisiModal({ hesap, mevcutBakiye, bakiyeGoster, yonlu, belg
           Açılış fişi yalnızca <b>bu hesabın açılış bakiyesine</b> yazılır. Kasa, banka veya başka bir cariye yansımaz; raporlarda
           devir olarak görünür, gelir-gider ve nakit akışına girmez.
         </p>
+        {belge.alan}
         {kayitHatasi && (
           <p role="alert" className="rounded-xl bg-rose-50 px-3 py-2.5 text-sm text-rose-800 ring-1 ring-rose-200 ring-inset">
             {kayitHatasi}

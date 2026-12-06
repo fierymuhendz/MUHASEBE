@@ -2,7 +2,7 @@
  * Bulut (Supabase) bağlantısı.
  *
  * `VITE_SUPABASE_URL` ve `VITE_SUPABASE_ANON_KEY` tanımlıysa uygulama BULUT modunda çalışır:
- * giriş Supabase Auth ile, veriler `donemler` tablosunda, belgeler `belgeler` deposunda tutulur ve
+ * giriş Supabase Auth ile, veriler kayıt tablolarında (bkz. `data/satirlar.ts`), belgeler `belgeler` deposunda tutulur ve
  * her tarayıcı/cihaz aynı veriyi görür. Tanımlı değilse eski davranış (tarayıcıda yerel veri) sürer.
  * Kurulum: `supabase/kurulum.sql`. Anon/publishable anahtar herkese açık olabilir; güvenlik RLS kurallarındadır.
  */

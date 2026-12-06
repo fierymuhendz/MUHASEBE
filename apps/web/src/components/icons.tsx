@@ -327,3 +327,11 @@ export const KeyIcon = ({ className }: IconProps) => (
     <path d="m14 9 2 2" />
   </svg>
 );
+
+/** Firma / şube binası. */
+export const BuildingIcon = ({ className }: IconProps) => (
+  <svg {...base} className={className}>
+    <path d="M4 21V5.5A1.5 1.5 0 0 1 5.5 4h8A1.5 1.5 0 0 1 15 5.5V21M15 10h3.5A1.5 1.5 0 0 1 20 11.5V21M2.5 21h19" />
+    <path d="M8 8h3M8 12h3M8 16h3" />
+  </svg>
+);

@@ -1,16 +1,18 @@
-import { Link, useNavigate } from 'react-router-dom';
+import { useState, type ReactNode } from 'react';
+import { bulutBekleyenVar } from '@/data/bulutSenkron';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { KULLANICI_ROL_ETIKET } from '@muhasebe/shared';
-import { useState } from 'react';
-import { AlertIcon, CloseIcon, LogoutIcon } from '@/components/icons';
+import { LogoutIcon } from '@/components/icons';
 import { useAuth } from './AuthContext';
-import { useCalismaYili } from '@/data/cariStore';
+import { useFirma } from '@/data/firma';
 import { TemaDugmesi } from '@/components/TemaDugmesi';
 
 /** Üst çubuktaki kullanıcı adı (Hesabım'a gider) ve çıkış düğmesi. */
 export function KullaniciMenu() {
   const { kullanici, cikis } = useAuth();
-  const { yilSec } = useCalismaYili();
+  const { firmaSec } = useFirma();
   const navigate = useNavigate();
+  const [cikisOnayi, setCikisOnayi] = useState(false);
   if (!kullanici) return null;
 
   const basHarf = kullanici.adSoyad
@@ -20,8 +22,13 @@ export function KullaniciMenu() {
     .join('');
 
   async function cikisYap() {
+    // Buluta yazılmamış değişiklik varsa ilk tıklamada uyarılır (çıkışta tarayıcıdaki bekleyenler silinir).
+    if (bulutBekleyenVar() && !cikisOnayi) {
+      setCikisOnayi(true);
+      return;
+    }
     await cikis();
-    yilSec(null); // bir sonraki girişte çalışma yılı yeniden sorulur
+    firmaSec(null); // bir sonraki girişte firma ve çalışma yılı yeniden sorulur
     navigate('/giris', { replace: true });
   }
 
@@ -47,49 +54,51 @@ export function KullaniciMenu() {
         className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-100 hover:text-slate-900"
       >
         <LogoutIcon className="size-4" />
-        <span className="hidden sm:inline">Çıkış</span>
+        {cikisOnayi ? (
+          <span className="text-rose-700">Kaydedilmemiş değişiklikler kaybolacak · Yine de çık</span>
+        ) : (
+          <span className="hidden sm:inline">Çıkış</span>
+        )}
       </button>
     </div>
   );
 }
 
-const UYARI_KAPALI = 'muhasebe.sifreUyarisiKapali';
+/** Seçili firmada yalnızca görüntüleme yetkisi varsa sürekli görünen bilgi. */
+export function SaltOkunurUyarisi({ className = '' }: { className?: string }) {
+  const { saltOkunur } = useFirma();
+  if (!saltOkunur) return null;
+  return (
+    <div role="status" className={`rounded-xl border border-sky-200 bg-sky-50 px-4 py-2.5 text-sm text-sky-800 print:hidden ${className}`}>
+      <span className="font-medium">Salt okunur:</span> Bu firmada yalnızca görüntüleme yetkiniz var; kayıt ekleyemez, değiştiremez ve silemezsiniz.
+    </div>
+  );
+}
 
-/** Varsayılan/geçici şifreyle giriş yapıldıysa şifre değiştirme uyarısı (oturum boyunca kapatılabilir). */
+/** Geçici şifreyle girildiyse şifre değiştirilmeden uygulama kullanılamaz (yalnızca Hesabım sayfası açılır). */
+export function GeciciSifreKapisi({ children }: { children: ReactNode }) {
+  const { kullanici } = useAuth();
+  const { pathname } = useLocation();
+  if (!kullanici?.sifreDegistirilmeli || pathname.endsWith('/hesap')) return <>{children}</>;
+  return <Navigate to="/hesap" replace />;
+}
+
+/** Varsayılan/geçici şifreyle giriş yapıldıysa şifre değiştirme uyarısı. */
 export function SifreUyarisi({ className = '' }: { className?: string }) {
   const { kullanici } = useAuth();
-  const [kapali, setKapali] = useState(() => {
-    try {
-      return sessionStorage.getItem(UYARI_KAPALI) === '1';
-    } catch {
-      return false;
-    }
-  });
-  if (!kullanici?.sifreDegistirilmeli || kapali) return null;
-  const kapat = () => {
-    try {
-      sessionStorage.setItem(UYARI_KAPALI, '1');
-    } catch {
-      /* gizli sekme */
-    }
-    setKapali(true);
-  };
+  if (!kullanici?.sifreDegistirilmeli) return null;
   return (
     <div
       role="status"
-      className={`flex items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 py-1.5 pr-1.5 pl-3 text-sm text-amber-900 print:hidden ${className}`}
+      className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-800 print:hidden ${className}`}
     >
-      <AlertIcon className="size-4 shrink-0 text-amber-600" />
-      <span className="min-w-0 flex-1 truncate">
-        <span className="font-medium">Geçici şifreyle giriş yaptınız.</span>
-        <span className="hidden sm:inline"> Güvenliğiniz için şifrenizi değiştirin.</span>
+      <span>
+        <span className="font-medium">Geçici şifreyle giriş yaptınız.</span> Devam etmek için önce şifrenizi
+        değiştirin.
       </span>
-      <Link to="/hesap" className="shrink-0 rounded-lg px-2 py-1 font-medium text-amber-900 underline underline-offset-2 hover:bg-amber-100">
-        Değiştir
+      <Link to="/hesap" className="font-medium text-amber-900 underline underline-offset-2 hover:no-underline">
+        Şifreyi değiştir
       </Link>
-      <button type="button" onClick={kapat} aria-label="Uyarıyı kapat" className="grid size-8 shrink-0 place-items-center rounded-lg text-amber-700 hover:bg-amber-100">
-        <CloseIcon className="size-4" />
-      </button>
     </div>
   );
 }

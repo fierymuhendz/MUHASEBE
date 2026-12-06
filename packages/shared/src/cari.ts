@@ -8,11 +8,14 @@
  * Bakiye = Σborç − Σalacak. Pozitif: cari borçlu (B), negatif: cari alacaklı (A).
  */
 
-/** Cari kod türleri. */
+/** Varsayılan cari kod türleri (Ayarlar'dan yenileri eklenebilir; bkz. `CariTurTanim`). */
 export const CARI_TURLERI = ['musteri', 'tedarikci', 'personel', 'arac', 'fason', 'gider', 'gelir', 'sube'] as const;
-export type CariTur = (typeof CARI_TURLERI)[number];
+export type VarsayilanCariTur = (typeof CARI_TURLERI)[number];
+/** Cari türü kodu: varsayılanlardan biri ya da Ayarlar'da eklenen bir tür (örn. `bayi`). */
+export type CariTur = string;
 
-export const CARI_TUR_ETIKET: Record<CariTur, string> = {
+/** Varsayılan türlerin adları (eklenen türlerin adı `CariTurTanim.ad`'dadır). */
+export const CARI_TUR_ETIKET: Record<VarsayilanCariTur, string> = {
   musteri: 'Müşteri',
   tedarikci: 'Tedarikçi',
   personel: 'Personel',
@@ -23,8 +26,8 @@ export const CARI_TUR_ETIKET: Record<CariTur, string> = {
   sube: 'Şube',
 };
 
-/** Yeni cari kodu üretirken kullanılan önekler (örn. MUS-0001). */
-export const CARI_KOD_ONEK: Record<CariTur, string> = {
+/** Varsayılan türlerde yeni cari kodu öneki (örn. MUS-0001). */
+export const CARI_KOD_ONEK: Record<VarsayilanCariTur, string> = {
   musteri: 'MUS',
   tedarikci: 'TED',
   personel: 'PER',
@@ -34,6 +37,74 @@ export const CARI_KOD_ONEK: Record<CariTur, string> = {
   gelir: 'GEL',
   sube: 'SUB',
 };
+
+/**
+ * Ayarlar'da yönetilen cari türü. `kod` kartlarda saklanır ve değişmez; ad ve önek değiştirilebilir.
+ * Kullanımda olan bir tür kaldırılınca silinmez, `pasif` olur: yeni kartta seçilemez ama mevcut kartlar türünü korur.
+ */
+export interface CariTurTanim {
+  kod: CariTur;
+  ad: string;
+  /** Yeni cari kodu öneki (2-5 büyük harf/rakam). */
+  onek: string;
+  pasif?: boolean;
+}
+
+/** Kaldırılamayan türler (Zirve aktarımı ve yeni kart varsayılanı bunları kullanır); adları değiştirilebilir. */
+export const SABIT_CARI_TURLERI: readonly CariTur[] = ['musteri', 'tedarikci'];
+
+export const VARSAYILAN_CARI_TUR_TANIMLARI: CariTurTanim[] = CARI_TURLERI.map((kod) => ({ kod, ad: CARI_TUR_ETIKET[kod], onek: CARI_KOD_ONEK[kod] }));
+
+const varsayilanMi = (kod: string): kod is VarsayilanCariTur => (CARI_TURLERI as readonly string[]).includes(kod);
+
+/** Türün görünen adı; listede yoksa varsayılan ad ya da kodun kendisi. */
+export function cariTurEtiketi(tanimlar: readonly CariTurTanim[], kod: CariTur): string {
+  return tanimlar.find((t) => t.kod === kod)?.ad ?? (varsayilanMi(kod) ? CARI_TUR_ETIKET[kod] : kod);
+}
+
+/** Türün cari kodu öneki; listede yoksa varsayılan önek ya da koddan üretilen. */
+export function cariTurOneki(tanimlar: readonly CariTurTanim[], kod: CariTur): string {
+  return tanimlar.find((t) => t.kod === kod)?.onek ?? (varsayilanMi(kod) ? CARI_KOD_ONEK[kod] : onekOner(kod));
+}
+
+const TR_HARF: Record<string, string> = { ç: 'c', ğ: 'g', ı: 'i', i: 'i', ö: 'o', ş: 's', ü: 'u', â: 'a', î: 'i', û: 'u' };
+const sade = (ad: string) =>
+  ad
+    .toLocaleLowerCase('tr-TR')
+    .replace(/[çğıiöşüâîû]/g, (h) => TR_HARF[h] ?? h)
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+
+/** Addan önek önerisi (örn. "Bayi" → BAY). */
+export function onekOner(ad: string): string {
+  return sade(ad).replace(/-/g, '').slice(0, 3).toUpperCase() || 'CAR';
+}
+
+/** Yeni tür için benzersiz kod (örn. "Bayi" → `bayi`, varsa `bayi-2`). */
+export function cariTurKoduOlustur(ad: string, mevcut: readonly CariTurTanim[]): CariTur {
+  const kok = sade(ad) || 'tur';
+  let kod = kok;
+  for (let i = 2; mevcut.some((t) => t.kod === kod) || varsayilanMi(kod); i++) kod = `${kok}-${i}`;
+  return kod;
+}
+
+/** Tür listesini doğrular; sorun varsa Türkçe hata metni döner. */
+export function cariTurleriHatasi(tanimlar: readonly CariTurTanim[]): string | undefined {
+  if (!tanimlar.some((t) => !t.pasif)) return 'En az bir cari türü kullanımda olmalı.';
+  const adlar = new Set<string>();
+  const onekler = new Set<string>();
+  for (const t of tanimlar) {
+    const ad = t.ad.trim().toLocaleLowerCase('tr-TR');
+    if (!ad) return 'Tür adı boş olamaz.';
+    if (ad.length > 30) return 'Tür adı en fazla 30 karakter olabilir.';
+    if (!/^[A-Z0-9]{2,5}$/.test(t.onek)) return `"${t.ad}" için önek 2-5 büyük harf ya da rakam olmalı.`;
+    if (adlar.has(ad)) return `"${t.ad}" adında başka bir tür var.`;
+    if (onekler.has(t.onek)) return `"${t.onek}" öneki başka bir türde kullanılıyor.`;
+    adlar.add(ad);
+    onekler.add(t.onek);
+  }
+  return undefined;
+}
 
 export interface CariKart {
   id: string;
@@ -127,6 +198,8 @@ export interface CariHareket {
   alacak: number;
   /** Dekontlarda karşı cari kart. */
   karsiCariId?: string;
+  /** Kredi kartıyla tahsilat/ödemede kullanılan POS hesabı (düzenlemede açıklamadan tahmin edilmesin). */
+  posHesapId?: string;
   /** Aynı işlemden doğan satırları bağlar (dekontun iki ayağı, çek, fatura). */
   islemId: string;
 }
@@ -134,6 +207,13 @@ export interface CariHareket {
 /* ------------------------------------------------------------------ */
 /* İşlem girişleri (form → API gövdesi)                                */
 /* ------------------------------------------------------------------ */
+
+/**
+ * Aktarılan faturalarda satır toplamını kaynak programın tutarına eşitleyen yuvarlama satırının açıklaması.
+ * Bu satırın birim fiyatı eksi olabilir (diğer satırlarda birim fiyat sıfırdan büyük olmalı).
+ */
+export const YUVARLAMA_FARKI_ACIKLAMA = 'Zirve tutar farkı (yuvarlama)';
+export const yuvarlamaSatiriMi = (s: { aciklama: string; miktar: number }) => s.aciklama === YUVARLAMA_FARKI_ACIKLAMA && s.miktar === 1;
 
 export type OdemeSekli = 'nakit' | 'banka' | 'kredi-karti';
 
@@ -385,6 +465,11 @@ export interface Cek {
   girisIslemId?: string;
   /** Çek çıkışı (ciro / kendi çekimiz) işleminin islemId'si. */
   cikisIslemId?: string;
+  /**
+   * Çekin alındığı (alınan çekte) ya da verildiği (kendi çekimizde) tarih; yalnızca bağlı işlemi olmayan
+   * aktarılmış çeklerde dolu (Zirve çek raporundaki giriş tarihi). Tarih itibarıyla raporlar kullanır.
+   */
+  girisTarihi?: string;
 }
 
 /** Çek girişi: cariden çek alınır, portföye girer (cari alacaklanır). */
