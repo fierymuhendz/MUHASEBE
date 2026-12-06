@@ -43,8 +43,12 @@ function zamanAsimiMi(e: unknown): boolean {
   const h = e as { code?: string; message?: string } | null;
   return h?.code === '57014' || /statement timeout/i.test(h?.message ?? '');
 }
-/** Satır okumada sayfa boyutu (`donem_oku` tek çağrıda en fazla bu kadar satır döner). */
-const OKUMA_SAYFASI = 10000;
+/**
+ * Satır okumada sayfa boyutu (`donem_oku` tek çağrıda en fazla bu kadar satır döner). Sunucu bir sayfayı zaman
+ * aşımıyla keserse (küçük sunucuda soğuk önbellek, büyük faturalar) aynı yer yarı boyutla yeniden istenir.
+ */
+const OKUMA_SAYFASI = 2000;
+const EN_KUCUK_OKUMA = 100;
 /** Önbelleğe yazmadan önce beklenen süre (art arda değişiklikler tek yazışta toplanır). */
 const ONBELLEK_GECIKME = 5000;
 
@@ -111,6 +115,7 @@ async function satirlariOku(firma: FirmaKimlik, yil: number, sonra: number): Pro
   const satirlar: SunucuSatiri[] = [];
   let imlec: [string, string] | null = null;
   let ilk: { revizyon: number; surum: number } | null = null;
+  let sinir = OKUMA_SAYFASI;
   do {
     const { data, error } = await supabase().rpc('donem_oku', {
       f: firma,
@@ -118,8 +123,12 @@ async function satirlariOku(firma: FirmaKimlik, yil: number, sonra: number): Pro
       sonra,
       imlec_tablo: imlec?.[0] ?? null,
       imlec_id: imlec?.[1] ?? null,
-      sinir: OKUMA_SAYFASI,
+      sinir,
     });
+    if (error && zamanAsimiMi(error) && sinir > EN_KUCUK_OKUMA) {
+      sinir = Math.max(EN_KUCUK_OKUMA, Math.floor(sinir / 2));
+      continue;
+    }
     if (error) throw bulutHatasi(error, 'Veriler buluttan alınamadı');
     const yanit = data as { revizyon: number; surum: number; satirlar: [Tablo, string, unknown, number, boolean][]; devam: [string, string] | null };
     ilk ??= { revizyon: Number(yanit.revizyon), surum: Number(yanit.surum) };
@@ -275,14 +284,13 @@ export class BulutSenkron {
       const { data, error } = await supabase().from('donem_durumu').select('yil, revizyon, surum').eq('firma_id', this.firma);
       if (error) throw bulutHatasi(error, 'Veriler buluttan alınamadı');
       // Önce bu tarayıcının önbelleğinden kurulur; sunucudan yalnızca sonrasında değişen satırlar istenir.
-      await Promise.all(
-        ((data ?? []) as Durum[]).map(async (d) => {
-          const k = String(d.yil);
-          const o = await onbellekOku(this.onbellekAnahtari(k));
-          if (o && o.revizyon <= d.revizyon && !this.taban.has(k)) this.taban.set(k, { veri: o.veri, revizyon: o.revizyon, siralar: o.siralar });
-          await this.yilGetir(k, d, false);
-        }),
-      );
+      // Yıllar sırayla okunur (aynı anda birkaç büyük okuma küçük sunucuyu zaman aşımına sokuyordu).
+      for (const d of (data ?? []) as Durum[]) {
+        const k = String(d.yil);
+        const o = await onbellekOku(this.onbellekAnahtari(k));
+        if (o && o.revizyon <= d.revizyon && !this.taban.has(k)) this.taban.set(k, { veri: o.veri, revizyon: o.revizyon, siralar: o.siralar });
+        await this.yilGetir(k, d, false);
+      }
       this.durum = { ...this.durum, bilgi: undefined };
       this.yerelHesapla();
       this.bekleyenleriGeriYukle();
