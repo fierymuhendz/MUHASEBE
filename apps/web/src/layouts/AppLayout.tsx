@@ -77,7 +77,7 @@ export function AppLayout() {
             open ? 'translate-x-0' : '-translate-x-full max-lg:invisible'
           }`}
         >
-          <div className="flex h-14 items-center justify-between border-b border-slate-200 px-4">
+          <div className="ust-guvenli flex h-14 items-center justify-between border-b border-slate-200 px-4">
             <Brand />
             <button type="button" className="grid size-9 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 lg:hidden" onClick={() => setOpen(false)} aria-label="Menüyü kapat">
               <CloseIcon className="size-5" />
@@ -112,7 +112,7 @@ export function AppLayout() {
         </aside>
 
         <div className="flex min-w-0 flex-1 flex-col">
-          <header className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-slate-200 bg-white px-2 print:hidden sm:px-4 lg:px-8">
+          <header className="ust-guvenli flex h-14 shrink-0 items-center justify-between gap-2 border-b border-slate-200 bg-white px-2 print:hidden sm:px-4 lg:px-8">
             <div className="flex min-w-0 items-center gap-1 lg:gap-3">
               <button
                 type="button"
@@ -131,7 +131,7 @@ export function AppLayout() {
               <KullaniciMenu />
             </div>
           </header>
-          <main className="flex-1 overflow-y-auto p-4 pb-24 lg:p-8 print:overflow-visible print:p-0">
+          <main className="flex-1 overflow-y-auto p-4 pb-[calc(6rem+env(safe-area-inset-bottom))] lg:p-8 print:overflow-visible print:p-0">
             <BulutUyarilari className="mb-4" />
             <SifreUyarisi className="mb-4" />
             <SaltOkunurUyarisi className="mb-4" />

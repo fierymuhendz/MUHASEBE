@@ -108,7 +108,7 @@ export function Modal({ open, onClose, title, subtitle, icon, children, footer, 
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className={`login-enter relative flex max-h-[92vh] outline-none w-full flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:rounded-3xl ${WIDTH[size]}`}
+        className={`login-enter relative flex max-h-[92vh] outline-none w-full flex-col overflow-hidden rounded-t-3xl bg-white pb-[env(safe-area-inset-bottom)] shadow-2xl sm:rounded-3xl sm:pb-0 ${WIDTH[size]}`}
       >
         <div className="flex items-start gap-3 border-b border-slate-100 px-5 py-4 sm:px-6">
           {icon}

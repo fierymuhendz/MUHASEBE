@@ -576,7 +576,7 @@ export function CekPage() {
       {islem?.tur === 'cikis' && <CekCikisModal cari={islem.cari} cekId={islem.cekId} onClose={kapat} onSaved={kaydedildi} />}
 
       {bildirim && (
-        <div role="status" className="login-enter fixed bottom-20 left-1/2 lg:bottom-5 z-[60] flex -translate-x-1/2 items-center gap-2 rounded-full bg-slate-900 px-4 py-2.5 text-sm font-medium text-white shadow-xl">
+        <div role="status" className="login-enter fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] left-1/2 lg:bottom-5 z-[60] flex -translate-x-1/2 items-center gap-2 rounded-full bg-slate-900 px-4 py-2.5 text-sm font-medium text-white shadow-xl">
           <span className="grid size-5 place-items-center rounded-full bg-emerald-500">
             <CheckIcon className="size-3.5" />
           </span>

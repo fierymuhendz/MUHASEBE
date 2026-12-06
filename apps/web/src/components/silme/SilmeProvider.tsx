@@ -208,7 +208,7 @@ export function SilmeProvider({ children }: { children: ReactNode }) {
         />
       )}
       {mesaj && (
-        <div role="status" className="login-enter fixed bottom-20 left-1/2 lg:bottom-5 z-[60] flex -translate-x-1/2 items-center gap-2 rounded-full bg-slate-900 px-4 py-2.5 text-sm font-medium text-white shadow-xl print:hidden">
+        <div role="status" className="login-enter fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] left-1/2 lg:bottom-5 z-[60] flex -translate-x-1/2 items-center gap-2 rounded-full bg-slate-900 px-4 py-2.5 text-sm font-medium text-white shadow-xl print:hidden">
           <span className="grid size-5 place-items-center rounded-full bg-emerald-500">
             <CheckIcon className="size-3.5" />
           </span>
@@ -597,7 +597,7 @@ function SilindiBildirimi({ id, baslik, onKapat }: { id: string; baslik: string;
   };
 
   return (
-    <div className="fixed inset-x-4 bottom-4 z-[60] sm:left-auto sm:right-6 sm:bottom-6 sm:w-96 print:hidden" role="status">
+    <div className="fixed inset-x-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-[60] sm:left-auto sm:right-6 sm:bottom-6 sm:w-96 print:hidden" role="status">
       <div className="rounded-2xl bg-slate-900 px-4 py-3 text-sm text-white shadow-xl">
         <div className="flex items-center gap-3">
           <p className="min-w-0 flex-1 truncate">
