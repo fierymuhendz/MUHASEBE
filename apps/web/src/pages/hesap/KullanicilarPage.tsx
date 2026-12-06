@@ -1,3 +1,4 @@
+import { Yukleniyor } from '@/components/Yukleniyor';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { AyarlaraDon } from '@/pages/ayarlar/AyarlaraDon';
 import {
@@ -35,6 +36,7 @@ function FirmaSecimi({
   kilitli?: boolean;
 }) {
   return (
+    <div>
     <div className="flex flex-wrap gap-1.5">
       {FIRMALAR.map((f) => {
         const acik = secili.includes(f.id);
@@ -50,7 +52,7 @@ function FirmaSecimi({
             type="button"
             disabled={kilitli || !degisti}
             aria-pressed={acik}
-            title={!acik ? `${f.ad}: yetki yok (tıklayın: tam yetki)` : okur ? `${f.ad}: salt okunur (tıklayın: yetkiyi kaldır)` : `${f.ad}: tam yetki (tıklayın: salt okunur)`}
+            aria-label={!acik ? `${f.ad}: yetki yok (dokunun: tam yetki)` : okur ? `${f.ad}: salt okunur (dokunun: yetkiyi kaldır)` : `${f.ad}: tam yetki (dokunun: salt okunur)`}
             onClick={sonraki}
             className={`rounded-full border px-2.5 py-1 text-xs font-medium transition disabled:cursor-default ${
               okur
@@ -66,6 +68,9 @@ function FirmaSecimi({
           </button>
         );
       })}
+    </div>
+      {/* Telefonda fareyle üstüne gelinemez: döngü görünür yazılır. */}
+      {degisti && !kilitli && <p className="mt-1.5 text-xs text-slate-400">Firmaya dokundukça: yetkisiz → tam yetki → salt okunur → yetkisiz</p>}
     </div>
   );
 }
@@ -261,7 +266,7 @@ export function KullanicilarPage() {
 
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
         {liste === null ? (
-          <p className="p-6 text-sm text-slate-500">Yükleniyor…</p>
+          <Yukleniyor />
         ) : (
           <ul className="divide-y divide-slate-100">
             {liste.map((k) => (
@@ -315,7 +320,7 @@ export function KullanicilarPage() {
                     <button
                       type="button"
                       onClick={() => setSilinecek(k.id)}
-                      className="rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                      className="rounded-xl p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
                       aria-label={`${k.adSoyad} kullanıcısını sil`}
                     >
                       <TrashIcon className="size-4" />

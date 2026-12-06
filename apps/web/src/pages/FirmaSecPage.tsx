@@ -1,3 +1,4 @@
+import { Yukleniyor } from '@/components/Yukleniyor';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Brand } from '@/components/Brand';
 import { Button } from '@/components/form';
@@ -57,7 +58,7 @@ export function FirmaSecPage() {
         )}
 
         {firmalar === null ? (
-          <p className="text-sm text-slate-500">Firmalar yükleniyor…</p>
+          <Yukleniyor metin="Firmalar yükleniyor…" className="p-0" />
         ) : firmalar.length === 0 ? (
           <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-800">
             <p className="font-medium">Henüz hiçbir firmaya giriş yetkiniz yok.</p>

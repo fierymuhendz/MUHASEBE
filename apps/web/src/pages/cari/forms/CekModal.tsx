@@ -3,8 +3,7 @@ import { TarihInput } from '@/components/TarihInput';
 import { formatMoney } from '@muhasebe/shared';
 import { Modal } from '@/components/Modal';
 import { MoneyInput } from '@/components/MoneyInput';
-import { Button, Field, formatTarih, gunEkle, inputClass } from '@/components/form';
-import { CheckIcon } from '@/components/icons';
+import { Button, Field, formatTarih, gunEkle, inputClass, SecimNoktasi } from '@/components/form';
 import { useCariStore } from '@/data/cariStore';
 import { IslemSimge, cariAdi } from '../cariUi';
 import { BakiyeEtkisi, Segment, type IslemFormProps } from './ortak';
@@ -107,7 +106,7 @@ export function CekGirisModal({ cari, duzenle, onClose, onSaved }: IslemFormProp
             {(id) => <TarihInput id={id} className={inputClass} {...yilAraligi()} value={tarih} onChange={(e) => setTarih(e.target.value)} />}
           </Field>
           <Field label="Bordro no" required error={denendi && hatalar.belgeNo}>
-            {(id) => <input id={id} className={`${inputClass} font-mono`} value={belgeNo} onChange={(e) => setBelgeNo(e.target.value)} />}
+            {(id) => <input id={id} autoCapitalize="characters" autoCorrect="off" spellCheck={false} enterKeyHint="next" className={`${inputClass} font-mono`} value={belgeNo} onChange={(e) => setBelgeNo(e.target.value)} />}
           </Field>
           <Field label="Çek no" required error={denendi && hatalar.cekNo}>
             {(id) => <input id={id} className={`${inputClass} font-mono`} value={cekNo} onChange={(e) => setCekNo(e.target.value)} />}
@@ -229,7 +228,7 @@ export function CekCikisModal({ cari, cekId: ilkCek, duzenle, onClose, onSaved }
             {(id) => <TarihInput id={id} className={inputClass} {...yilAraligi()} value={tarih} onChange={(e) => setTarih(e.target.value)} />}
           </Field>
           <Field label="Bordro no" required>
-            {(id) => <input id={id} className={`${inputClass} font-mono`} value={belgeNo} onChange={(e) => setBelgeNo(e.target.value)} />}
+            {(id) => <input id={id} autoCapitalize="characters" autoCorrect="off" spellCheck={false} enterKeyHint="next" className={`${inputClass} font-mono`} value={belgeNo} onChange={(e) => setBelgeNo(e.target.value)} />}
           </Field>
         </div>
 
@@ -254,9 +253,7 @@ export function CekCikisModal({ cari, cekId: ilkCek, duzenle, onClose, onSaved }
                           secili ? 'border-brand-500 bg-brand-50/60 ring-4 ring-brand-500/10' : 'border-slate-200 hover:bg-slate-50'
                         }`}
                       >
-                        <span className={`grid size-5 shrink-0 place-items-center rounded-full ${secili ? 'bg-brand-600 text-white' : 'ring-1 ring-slate-300'}`}>
-                          {secili && <CheckIcon className="size-3.5" />}
-                        </span>
+                        <SecimNoktasi secili={secili} />
                         <span className="min-w-0 flex-1">
                           <span className="block text-sm font-medium text-slate-900">
                             {c.banka} · <span className="font-mono">No {c.cekNo}</span>

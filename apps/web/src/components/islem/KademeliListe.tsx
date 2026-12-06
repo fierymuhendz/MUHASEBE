@@ -21,7 +21,7 @@ export function DahaFazlaGoster({ kalan, onClick, adim = ADIM }: { kalan: number
   if (kalan <= 0) return null;
   return (
     <div className="border-t border-slate-100 px-4 py-3 text-center">
-      <button type="button" onClick={onClick} className="rounded-lg px-4 py-2 text-sm font-medium text-brand-700 ring-1 ring-brand-200 ring-inset hover:bg-brand-50">
+      <button type="button" onClick={onClick} className="rounded-xl px-4 py-2 text-sm font-medium text-brand-700 ring-1 ring-brand-200 ring-inset hover:bg-brand-50">
         Daha fazla göster ({Math.min(adim, kalan)} / {kalan} kalan)
       </button>
     </div>

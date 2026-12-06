@@ -8,7 +8,7 @@ export function CariSekmeleri() {
   const store = useCariStore();
   const geciken = useMemo(() => store.faturaTakip(bugunISO()).filter((t) => t.durum === 'vadesi-gelen').length, [store]);
   const sinif = ({ isActive }: { isActive: boolean }) =>
-    `inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium transition ${isActive ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`;
+    `inline-flex items-center gap-2 rounded-xl px-3 py-1.5 text-sm font-medium transition max-sm:min-h-11 ${isActive ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`;
   return (
     <nav aria-label="Cari bölümü" className="mb-4 inline-flex rounded-xl bg-slate-100 p-1">
       <NavLink to="/cari" end className={sinif}>

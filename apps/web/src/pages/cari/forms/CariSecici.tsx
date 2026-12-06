@@ -1,8 +1,9 @@
+import { dokunmatik } from '@/lib/cihaz';
 import { useMemo, useState } from 'react';
 import { type CariTur } from '@muhasebe/shared';
 import { gorunenTurler, useCariTurleri } from '@/data/cariTurleri';
-import { CheckIcon, SearchIcon } from '@/components/icons';
-import { inputClass } from '@/components/form';
+import { SearchIcon } from '@/components/icons';
+import { inputClass, SecimNoktasi } from '@/components/form';
 import { useCariStore } from '@/data/cariStore';
 import { Bakiye, CariAvatar, cariAdi, trCompare, trLower } from '../cariUi';
 
@@ -44,14 +45,14 @@ export function CariSecici({ haricId, seciliId, onSelect, autoFocus }: Props) {
           <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400" />
           <input
             type="search"
-            autoFocus={autoFocus}
+            autoFocus={autoFocus && !dokunmatik()}
             className={`${inputClass} pl-9`}
             placeholder="Ad, soyad veya kod ile ara…"
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
         </label>
-        <div className="-mx-3 flex gap-1 overflow-x-auto px-3">
+        <div className="-mx-3 flex gap-1 overflow-x-auto px-3 kaydir-ipucu">
           {['hepsi', ...turSecenekleri.map((x) => x.kod)].map((t) => (
             <button
               key={t}
@@ -84,9 +85,7 @@ export function CariSecici({ haricId, seciliId, onSelect, autoFocus }: Props) {
                   </span>
                 </span>
                 <Bakiye kurus={bakiyeler.get(c.id) ?? 0} className="hidden text-xs sm:inline" />
-                <span className={`grid size-5 shrink-0 place-items-center rounded-full ${secili ? 'bg-brand-600 text-white' : 'ring-1 ring-slate-300'}`}>
-                  {secili && <CheckIcon className="size-3.5" />}
-                </span>
+                <SecimNoktasi secili={secili} />
               </button>
             </li>
           );

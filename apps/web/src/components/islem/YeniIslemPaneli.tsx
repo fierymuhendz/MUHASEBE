@@ -54,7 +54,7 @@ export function YeniIslemPaneli<T extends string>({
                 onClick={() => onSec(o.id)}
                 title={`${g.baslik}: ${o.etiket}${o.ipucu ? ` · ${o.ipucu}` : ''} (${kisayolMetni(o.kisayol)})`}
                 aria-keyshortcuts={kisayolMetni(o.kisayol)}
-                className="group inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2 text-sm whitespace-nowrap text-slate-700 transition outline-none hover:bg-slate-100 hover:text-slate-900 focus-visible:ring-2 focus-visible:ring-brand-500/40"
+                className="group inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xl px-2 text-sm whitespace-nowrap text-slate-700 transition outline-none hover:bg-slate-100 hover:text-slate-900 focus-visible:ring-2 focus-visible:ring-brand-500/40"
               >
                 {o.isaret}
                 {o.etiket}
@@ -66,7 +66,7 @@ export function YeniIslemPaneli<T extends string>({
       <button
         type="button"
         onClick={onYardim}
-        className="hidden h-8 shrink-0 items-center rounded-lg px-2.5 text-xs font-medium text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 pointer-fine:inline-flex"
+        className="hidden h-8 shrink-0 items-center rounded-xl px-2.5 text-xs font-medium text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 pointer-fine:inline-flex"
       >
         Kısayollar
       </button>

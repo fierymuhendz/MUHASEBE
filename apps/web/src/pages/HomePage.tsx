@@ -78,7 +78,7 @@ function SummaryStrip() {
         return (
           <div key={s.key} className="flex items-center gap-3 px-3.5 py-3 sm:px-4">
             <span className={`hidden size-9 shrink-0 place-items-center rounded-xl sm:grid ${tone}`}>
-              <Icon className="size-[18px]" />
+              <Icon className="size-4.5" />
             </span>
             <div className="min-w-0">
               <p className="truncate text-xs font-medium text-slate-500">{s.label}</p>

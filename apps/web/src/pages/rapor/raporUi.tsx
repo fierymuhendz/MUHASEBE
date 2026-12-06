@@ -19,9 +19,9 @@ export function KpiIzgara({ kpiler }: { kpiler: Kpi[] }) {
         const ton = k.ton ?? 'notr';
         return (
           <div key={k.etiket} className="rounded-xl border border-slate-200 bg-white px-4 py-3 print:break-inside-avoid print:shadow-none">
-            <p className="truncate text-xs font-medium text-slate-500 sm:text-xs">{k.etiket}</p>
-            <p className={`truncate text-base font-semibold tabular-nums sm:text-lg ${TON[ton]}`}>{typeof k.deger === 'number' ? formatMoney(k.deger) : k.deger}</p>
-            {k.ipucu && <p className="truncate text-xs text-slate-400">{k.ipucu}</p>}
+            <p className="text-xs leading-tight font-medium text-slate-500">{k.etiket}</p>
+            <p className={`mt-0.5 text-base font-semibold [overflow-wrap:anywhere] tabular-nums sm:text-lg ${TON[ton]}`}>{typeof k.deger === 'number' ? formatMoney(k.deger) : k.deger}</p>
+            {k.ipucu && <p className="text-xs text-slate-400">{k.ipucu}</p>}
           </div>
         );
       })}
@@ -53,13 +53,13 @@ export function BolumTablosu({ bolum, id }: { bolum: Bolum; id?: string }) {
     <section id={id} className="mb-5 scroll-mt-4 overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm print:mb-4 print:rounded-none print:border-0 print:shadow-none">
       <header className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-slate-100 px-4 py-3 print:px-0 print:py-1.5">
         <div className="min-w-0">
-          <h2 className="text-[15px] font-semibold text-slate-900">{bolum.baslik}</h2>
+          <h2 className="text-base font-semibold text-slate-900">{bolum.baslik}</h2>
           {bolum.aciklama && <p className="mt-0.5 text-xs text-slate-500">{bolum.aciklama}</p>}
         </div>
         <span className="text-xs text-slate-400 print:hidden">{bolum.satirlar.filter((s) => !s.stil || s.stil === 'uyari' || s.stil === 'soluk').length} satır</span>
       </header>
-      <div className={`${bolum.kaydir ? 'max-h-[26rem] overflow-auto overscroll-contain sm:max-h-[32rem]' : 'overflow-x-auto'} print:max-h-none print:overflow-visible`}>
-        <table className="w-full text-[13px] print:text-xs">
+      <div className={`tablo-kaydir ${bolum.kaydir ? 'max-h-[26rem] overflow-auto overscroll-contain sm:max-h-[32rem]' : 'overflow-x-auto'} print:max-h-none print:overflow-visible`}>
+        <table className="w-full text-sm print:text-xs">
           <thead className={bolum.kaydir ? 'sticky top-0 z-10 print:static' : undefined}>
             <tr className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-500 print:bg-transparent">
               {kolonlar.map((k, i) => (

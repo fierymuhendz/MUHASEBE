@@ -1,5 +1,4 @@
 /* Stok modülü ortak görsel parçaları. */
-import type { ReactNode } from 'react';
 import { STOK_HAREKET_ETIKET, STOK_HAREKET_YON, STOK_TUR_ETIKET, formatMiktar, type StokHareketTuru, type StokTur } from '@muhasebe/shared';
 
 export const STOK_TUR_STIL: Record<StokTur, { chip: string; dot: string }> = {
@@ -45,18 +44,7 @@ export function Miktar({ m, birim, tone = '' }: { m: number; birim?: string; ton
   );
 }
 
-export function OzetKutu({ icon, tone, label, value, hint }: { icon: ReactNode; tone: string; label: string; value: ReactNode; hint?: ReactNode }) {
-  return (
-    <div className="flex items-center gap-3 rounded-2xl border border-slate-200/80 bg-white px-4 py-3 shadow-sm">
-      <span className={`hidden size-9 shrink-0 place-items-center rounded-xl sm:grid ${tone}`}>{icon}</span>
-      <div className="min-w-0">
-        <p className="text-xs leading-tight font-medium text-slate-500 sm:text-xs">{label}</p>
-        <p className="truncate text-[15px] font-semibold text-slate-900 tabular-nums sm:text-base">{value}</p>
-        {hint && <p className="truncate text-xs text-slate-400">{hint}</p>}
-      </div>
-    </div>
-  );
-}
+export { OzetKutu } from '@/components/OzetKutu';
 
 export function Chip({ aktif, onClick, label, sayi, dot }: { aktif: boolean; onClick: () => void; label: string; sayi?: number; dot?: string }) {
   return (

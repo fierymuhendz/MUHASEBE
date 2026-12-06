@@ -84,7 +84,7 @@ export function AcilisFisiModal({ hesap, mevcutBakiye, bakiyeGoster, yonlu, belg
       subtitle={hesap}
       icon={
         <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-600">
-          <FileIcon className="size-[18px]" />
+          <FileIcon className="size-4.5" />
         </span>
       }
       footer={

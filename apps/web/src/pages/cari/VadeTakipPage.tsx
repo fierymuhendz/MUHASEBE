@@ -8,6 +8,7 @@
  * (toplam kalan, fatura sayısı, en erken vade); satıra tıklayınca faturalar tek tek açılır. ?gorunum=fatura → eski düz liste.
  * "Ödendi işaretle" (sağ tık ya da satırdaki düğme) yalnızca takip işaretidir; hareket oluşturmaz.
  */
+import { BosDurum } from '@/components/BosDurum';
 import { tiklanabilirSatir } from '@/components/tiklanabilirSatir';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
@@ -180,7 +181,7 @@ export function VadeTakipPage() {
                 role="radio"
                 aria-checked={yon === y}
                 onClick={() => ayarla({ yon: y === 'tahsil' ? null : y })}
-                className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 sm:px-3 text-sm font-medium whitespace-nowrap transition ${yon === y ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
+                className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl px-2 py-1.5 sm:px-3 text-sm font-medium whitespace-nowrap transition ${yon === y ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
               >
                 {y === 'tahsil' ? <ArrowDownLeftIcon className="size-4 text-emerald-600" /> : <ArrowUpRightIcon className="size-4 text-rose-600" />}
                 {YON_ETIKET[y]} <span className="hidden text-xs text-slate-400 sm:inline">({y === 'tahsil' ? 'satış' : 'alış'})</span>
@@ -202,7 +203,7 @@ export function VadeTakipPage() {
                   role="radio"
                   aria-checked={gruplu === g}
                   onClick={() => ayarla({ gorunum: g ? null : 'fatura' })}
-                  className={`flex-1 rounded-lg px-2.5 py-1.5 text-sm font-medium whitespace-nowrap transition ${gruplu === g ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
+                  className={`flex-1 rounded-xl px-2.5 py-1.5 text-sm font-medium whitespace-nowrap transition ${gruplu === g ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
                 >
                   {etiket}
                 </button>
@@ -212,7 +213,7 @@ export function VadeTakipPage() {
               <button
                 type="button"
                 onClick={() => setAcikGruplar((prev) => (prev.size ? new Set() : new Set(gruplar.filter((g) => g.faturalar.length > 1).map((g) => g.anahtar))))}
-                className="rounded-lg px-2.5 py-1.5 text-sm font-medium whitespace-nowrap text-slate-600 hover:bg-slate-100"
+                className="rounded-xl px-2.5 py-1.5 text-sm font-medium whitespace-nowrap text-slate-600 hover:bg-slate-100"
               >
                 {acikGruplar.size ? 'Tümünü kapat' : 'Tümünü aç'}
               </button>
@@ -232,19 +233,18 @@ export function VadeTakipPage() {
         </div>
 
         {satirlar.length === 0 ? (
-          <div className="grid place-items-center gap-2 px-6 py-16 text-center">
-            <span className="grid size-12 place-items-center rounded-2xl bg-emerald-50 text-emerald-500">
-              <CheckIcon className="size-6" />
-            </span>
-            <p className="font-medium text-slate-700">
-              {VADE_DURUM_ETIKET[liste]} listesinde {YON_ETIKET[yon].toLocaleLowerCase('tr-TR')} fatura yok
-            </p>
-            {cariFiltre && (
-              <button type="button" className="text-sm font-medium text-brand-600 hover:underline" onClick={() => ayarla({ cari: null })}>
-                Cari filtresini temizle
-              </button>
-            )}
-          </div>
+          <BosDurum
+            ton="olumlu"
+            simge={<CheckIcon className="size-6" />}
+            baslik={`${VADE_DURUM_ETIKET[liste]} listesinde ${YON_ETIKET[yon].toLocaleLowerCase('tr-TR')} fatura yok`}
+            eylem={
+              cariFiltre && (
+                <button type="button" className="text-sm font-medium text-brand-600 hover:underline" onClick={() => ayarla({ cari: null })}>
+                  Cari filtresini temizle
+                </button>
+              )
+            }
+          />
         ) : (
           <>
             {/* Masaüstü tablo */}
@@ -297,7 +297,7 @@ export function VadeTakipPage() {
                       <td className="hidden px-3 py-2.5 text-right whitespace-nowrap text-slate-500 tabular-nums lg:table-cell">{g.odenen ? formatMoney(g.odenen) : '—'}</td>
                       <td className={`px-3 py-2.5 text-right font-semibold whitespace-nowrap tabular-nums ${yon === 'tahsil' ? 'text-emerald-700' : 'text-rose-700'}`}>{formatMoney(g.kalan)}</td>
                       <td className="py-2.5 pr-4">
-                        <span className="inline-flex items-center rounded-lg px-2.5 py-1 text-xs font-medium whitespace-nowrap text-slate-500 group-hover:text-brand-700">{acik ? 'Gizle' : 'Faturalar'}</span>
+                        <span className="inline-flex items-center rounded-xl px-2.5 py-1 text-xs font-medium whitespace-nowrap text-slate-500 group-hover:text-brand-700">{acik ? 'Gizle' : 'Faturalar'}</span>
                       </td>
                     </tr>
                     {acik && g.faturalar.map((t) => <FaturaSatiri key={t.fatura.id} t={t} vadeli={vadeli} yon={yon} bugun={bugun} ic />)}
@@ -399,7 +399,7 @@ export function VadeTakipPage() {
                     </p>
                   </div>
                   {f && (
-                    <button type="button" onClick={() => silme.odemeyiAc(f.id)} className="shrink-0 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100">
+                    <button type="button" onClick={() => silme.odemeyiAc(f.id)} className="shrink-0 rounded-xl px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100">
                       ↺ Geri al…
                     </button>
                   )}
@@ -422,7 +422,7 @@ function OdendiDugmesi({ onClick, yon }: { onClick: () => void; yon: VadeYonu })
         onClick();
       }}
       title={yon === 'tahsil' ? 'Tahsil edildi olarak işaretle' : 'Ödendi olarak işaretle'}
-      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium whitespace-nowrap text-slate-700 shadow-xs transition hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-800"
+      className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium whitespace-nowrap text-slate-700 shadow-xs transition hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-800"
     >
       <CheckIcon className="size-3.5 text-emerald-600" />
       İşaretle

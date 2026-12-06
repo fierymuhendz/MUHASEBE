@@ -506,7 +506,7 @@ export function FaturaModal({ tur: ilkTur, cari: sabitCari, duzenle, onClose, on
                     aria-label={`${i + 1}. satırı sil`}
                     disabled={satirlar.length === 1}
                     onClick={() => setSatirlar((ss) => ss.filter((x) => x.key !== s.key))}
-                    className="col-start-6 grid size-9 place-items-center justify-self-end rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-30 lg:order-last lg:col-start-auto lg:size-8"
+                    className="dokunma-serbest dokunma-genis col-start-6 grid size-9 place-items-center justify-self-end rounded-xl text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-30 lg:order-last lg:col-start-auto lg:size-8"
                   >
                     <TrashIcon className="size-4" />
                   </button>

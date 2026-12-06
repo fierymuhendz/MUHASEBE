@@ -302,6 +302,13 @@ export class BulutSenkron {
     }
   }
 
+  /** Kullanıcı "Şimdi eşitle" dedi: diğer cihazların değişikliklerini al, bekleyenleri hemen gönder. */
+  simdiEsitle() {
+    this.tekrarBekleme = 1000;
+    void this.revizyonKontrol();
+    this.kaydetPlanla(0);
+  }
+
   durdur() {
     this.durdu = true;
     acikSenkronlar.delete(this);

@@ -1,3 +1,4 @@
+import { SayfaIskeleti } from './components/Yukleniyor';
 import { Suspense, lazy, type ComponentType } from 'react';
 import { Navigate, createBrowserRouter } from 'react-router-dom';
 import { AppLayout } from './layouts/AppLayout';
@@ -33,7 +34,7 @@ const LZirveAktarPage = lazy(() => import('./pages/aktarim/ZirveAktarPage').then
 
 function sayfa(Bilesen: ComponentType) {
   return (
-    <Suspense fallback={<div className="p-6 text-sm text-slate-500" role="status">Yükleniyor…</div>}>
+    <Suspense fallback={<SayfaIskeleti />}>
       <Bilesen />
     </Suspense>
   );

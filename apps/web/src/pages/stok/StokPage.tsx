@@ -1,3 +1,4 @@
+import { BosDurum } from '@/components/BosDurum';
 import { TarihInput } from '@/components/TarihInput';
 import { useMemo, useRef, useState, type RefObject } from 'react';
 import { tiklanabilirSatir } from '@/components/tiklanabilirSatir';
@@ -85,11 +86,11 @@ export function StokPage() {
       />
 
       <section aria-label="Stok özeti" className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <OzetKutu icon={<BoxIcon className="size-[18px]" />} tone="bg-brand-50 text-brand-600" label="Stok kartı" value={store.stoklar.length} hint={`${store.stoklar.filter((s) => s.tur === 'hizmet').length} hizmet`} />
-        <OzetKutu icon={<ChartIcon className="size-[18px]" />} tone="bg-sky-50 text-sky-600" label="Stok değeri (maliyet)" value={formatMoney(genel.deger)} hint="Ağırlıklı ortalama" />
-        <OzetKutu icon={<ArrowUpRightIcon className="size-[18px]" />} tone="bg-emerald-50 text-emerald-600" label="Net satış (KDV hariç)" value={formatMoney(genel.satis)} hint={`Brüt kâr ${formatMoney(genel.kar)}`} />
+        <OzetKutu icon={<BoxIcon className="size-4.5" />} tone="bg-brand-50 text-brand-600" label="Stok kartı" value={store.stoklar.length} hint={`${store.stoklar.filter((s) => s.tur === 'hizmet').length} hizmet`} />
+        <OzetKutu icon={<ChartIcon className="size-4.5" />} tone="bg-sky-50 text-sky-600" label="Stok değeri (maliyet)" value={formatMoney(genel.deger)} hint="Ağırlıklı ortalama" />
+        <OzetKutu icon={<ArrowUpRightIcon className="size-4.5" />} tone="bg-emerald-50 text-emerald-600" label="Net satış (KDV hariç)" value={formatMoney(genel.satis)} hint={`Brüt kâr ${formatMoney(genel.kar)}`} />
         <OzetKutu
-          icon={<ArrowDownLeftIcon className="size-[18px]" />}
+          icon={<ArrowDownLeftIcon className="size-4.5" />}
           tone={genel.kritik ? 'bg-amber-50 text-amber-600' : 'bg-slate-100 text-slate-500'}
           label="Kritik seviyede"
           value={`${genel.kritik} kart`}
@@ -113,7 +114,7 @@ export function StokPage() {
             role="tab"
             aria-selected={sekme === s}
             onClick={() => setParams(s === 'kartlar' ? {} : { sekme: s }, { replace: true })}
-            className={`rounded-lg px-4 py-1.5 text-sm font-medium transition ${sekme === s ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}
+            className={`rounded-xl px-4 py-1.5 text-sm font-medium transition ${sekme === s ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}
           >
             {s === 'kartlar' ? 'Stok kartları' : 'Stok hareketleri'}
           </button>
@@ -180,7 +181,7 @@ function KartListesi({ params, setParam, araRef }: ParamProps & { araRef: RefObj
             Yalnız kritik
           </label>
         </div>
-        <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-0.5" role="tablist" aria-label="Stok türü">
+        <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-0.5 kaydir-ipucu" role="tablist" aria-label="Stok türü">
           <Chip aktif={tur === 'hepsi'} onClick={() => setParam('tur', null)} label="Tümü" sayi={store.stoklar.length} />
           {STOK_TURLERI.map((t) => (
             <Chip key={t} aktif={tur === t} onClick={() => setParam('tur', t)} label={STOK_TUR_ETIKET[t]} sayi={store.stoklar.filter((s) => s.tur === t).length} dot={STOK_TUR_STIL[t].dot} />
@@ -189,7 +190,7 @@ function KartListesi({ params, setParam, araRef }: ParamProps & { araRef: RefObj
       </div>
 
       {liste.length === 0 ? (
-        <Bos mesaj="Aramanıza uygun stok kartı bulunamadı" />
+        <BosDurum baslik="Aramanıza uygun stok kartı bulunamadı" />
       ) : (
         <>
           <div className="hidden overflow-x-auto md:block">
@@ -444,7 +445,7 @@ function HareketListesi({ params, setParam }: ParamProps) {
         </div>
         {!toplam.birim && liste.length > 0 && <p className="border-b border-slate-100 px-4 py-1.5 text-xs text-slate-400">Farklı birimler toplanmaz; miktar toplamı için tek bir stok seçin.</p>}
 
-        {liste.length === 0 ? <Bos mesaj="Filtreye uygun stok hareketi yok" /> : <StokHareketTablosu satirlar={liste} />}
+        {liste.length === 0 ? <BosDurum baslik="Filtreye uygun stok hareketi yok" /> : <StokHareketTablosu satirlar={liste} />}
       </section>
 
       {secilenCari && cariOzet.length > 0 && (
@@ -460,7 +461,7 @@ function HareketListesi({ params, setParam }: ParamProps) {
               Cari kartı →
             </Link>
           </div>
-          <div className="overflow-x-auto">
+          <div className="tablo-kaydir overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="bg-slate-50/70 text-left text-xs font-medium text-slate-500">
                 <tr>
@@ -512,13 +513,3 @@ function Toplam({ label, value, tone }: { label: string; value: string; tone: st
   );
 }
 
-function Bos({ mesaj }: { mesaj: string }) {
-  return (
-    <div className="grid place-items-center gap-2 px-6 py-16 text-center">
-      <span className="grid size-12 place-items-center rounded-2xl bg-slate-100 text-slate-400">
-        <SearchIcon className="size-6" />
-      </span>
-      <p className="font-medium text-slate-700">{mesaj}</p>
-    </div>
-  );
-}

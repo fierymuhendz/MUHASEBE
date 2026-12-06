@@ -47,13 +47,105 @@ select:not([multiple]) {
   padding-right: 2.25rem;
 }
 
-/* Dokunmatik ekranlarda küçük düğmeler parmakla isabet ettirilebilsin (en az 40 px). */
-@media (pointer: coarse) {
-  main :where(button, select, [role='tab']):not(.dokunma-serbest) {
-    min-height: 2.5rem;
+/*
+ * Katman sırası tek yerde: sayfa < alt çubuklar < çekmece < pencere < menü < bildirim < sistem uyarısı.
+ * Kullanım: `z-(--z-modal)`.
+ */
+:root {
+  --z-cubuk: 30;
+  --z-cekmece: 40;
+  --z-modal: 50;
+  --z-menu: 60;
+  --z-toast: 70;
+  --z-uyari: 80;
+  /* Mobil alt sekme çubuğunun ve (varsa) toplu işlem çubuğunun yüksekliği: bildirimler bunların üstünde durur. */
+  --alt-cubuk-h: 0px;
+  --toplu-cubuk-h: 0px;
+}
+@media (max-width: 1023px) {
+  body:has(.alt-sekme-cubugu) {
+    --alt-cubuk-h: 3.5rem;
   }
-  main .islem-menusu {
-    min-width: 2.5rem;
+}
+body:has(.toplu-cubuk) {
+  --toplu-cubuk-h: 4.5rem;
+}
+
+/* Alt kenara sabit katmanlar (bildirimler): sekme ve toplu işlem çubuklarının üstünde, güvenli alanın içinde. */
+.alt-katman {
+  bottom: calc(var(--alt-cubuk-h) + var(--toplu-cubuk-h) + 0.75rem + env(safe-area-inset-bottom));
+}
+@media (min-width: 1024px) {
+  .alt-katman {
+    bottom: calc(var(--toplu-cubuk-h) + 1.25rem);
+  }
+}
+
+@media (pointer: coarse) {
+  /* iOS Safari 16 px'ten küçük alana odaklanınca sayfayı yakınlaştırır: dokunmatikte giriş alanları 16 px. */
+  input:not([type='checkbox']):not([type='radio']):not([type='range']),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+  /* Parmakla isabet: düğme, bağlantı düğmeleri, sekmeler en az 44 px (görünümü küçük olanlar dokunma alanını büyütür). */
+  :where(button, select, [role='tab'], [role='menuitem']):not(.dokunma-serbest) {
+    min-height: 2.75rem;
+  }
+  /* Küçük simge düğmeleri: görünüm aynı, dokunma alanı görünmez bir çerçeveyle 44 px. */
+  .dokunma-genis {
+    position: relative;
+  }
+  .dokunma-genis::after {
+    content: '';
+    position: absolute;
+    inset: 50% auto auto 50%;
+    width: max(100%, 2.75rem);
+    height: max(100%, 2.75rem);
+    transform: translate(-50%, -50%);
+  }
+  /* Uzun basılan satırlarda iOS metin seçici / büyüteç çıkmasın. */
+  [data-silinebilir] {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+}
+
+/* Dokunmatikte basılan öğe hemen tepki versin (hover yapışmasın diye renk değişimi basmaya bağlı). */
+:where(button, a, [role='tab'], [role='menuitem'], [data-silinebilir]) {
+  -webkit-tap-highlight-color: transparent;
+}
+@media (pointer: coarse) {
+  :where(button, a[href], [role='tab'], [role='menuitem']):active:not(:disabled) {
+    opacity: 0.7;
+  }
+  [data-silinebilir]:active {
+    background-color: var(--color-slate-50);
+  }
+}
+
+/*
+ * Telefonda yatay kayan tablolar: ilk sütun (kod/ad) yerinde kalır, rakamlar onun altından kayar.
+ * Satır ve başlık zeminleri yarı saydam olabildiği için hücreye düz yüzey rengi verilir.
+ */
+:root {
+  --yuzey: #fff;
+  --yuzey-ikincil: var(--color-slate-50);
+}
+html.dark {
+  --yuzey: #111a2c;
+}
+@media (max-width: 767px) {
+  .tablo-kaydir :where(th, td):first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background-color: var(--yuzey);
+    box-shadow: 1px 0 0 var(--color-slate-100);
+  }
+  .tablo-kaydir :where(thead, tfoot) :where(th, td):first-child {
+    background-color: var(--yuzey-ikincil);
   }
 }
 

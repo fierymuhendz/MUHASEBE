@@ -1,3 +1,4 @@
+import { BosDurum } from '@/components/BosDurum';
 import { TarihInput } from '@/components/TarihInput';
 import { useCallback, useMemo, useRef, useState, type ComponentType } from 'react';
 import { Link } from 'react-router-dom';
@@ -6,7 +7,7 @@ import { PageHeader } from '@/components/PageHeader';
 import { Button, formatTarih, inputClass } from '@/components/form';
 import { AcilisFisiModal } from '@/components/AcilisFisiModal';
 import { YonIsareti, type IslemYonu } from '@/components/IslemMenusu';
-import { Bildirim } from '@/components/islem/Bildirim';
+import { bildir } from '@/components/islem/Bildirim';
 import { KisayolYardimi } from '@/components/islem/KisayolYardimi';
 import { DahaFazlaGoster, useKademeli } from '@/components/islem/KademeliListe';
 import { FiltreCipleri, hareketFiltreUygun } from '@/components/islem/hareketFiltre';
@@ -129,12 +130,10 @@ export function BankaPage() {
   const [baslangic, setBaslangic] = useState('');
   const [bitis, setBitis] = useState('');
   const [q, setQ] = useState('');
-  const [bildirim, setBildirim] = useState<string | null>(null);
   const [kopyalandi, setKopyalandi] = useState(false);
   const [yardim, setYardim] = useState(false);
   const araRef = useRef<HTMLInputElement>(null);
 
-  const bildirimiKapat = useCallback(() => setBildirim(null), []);
 
   const hesaplar = store.bankaHesaplari.filter((b) => b.aktif);
   const hesap = store.bankaById(hesapId) ?? store.varsayilanBanka;
@@ -163,13 +162,13 @@ export function BankaPage() {
   const kaydedildi = useCallback((m: string) => {
     setAktif(null);
     setFiltre('hepsi');
-    setBildirim(m);
+    bildir(m);
   }, []);
 
   const hesapEklendi = (id: string, m: string) => {
     setYeniHesap(false);
     setHesapId(id);
-    setBildirim(m);
+    bildir(m);
   };
 
   // En yeni işlem en üstte. Yürüyen bakiye eskiden yeniye hesaplandığı için her satırda doğru kalır;
@@ -247,7 +246,7 @@ export function BankaPage() {
       />
 
       {/* Hesaplar */}
-      <div role="tablist" aria-label="Banka hesapları" className="-mx-1 mb-4 flex gap-3 overflow-x-auto px-1 pt-1 pb-2">
+      <div role="tablist" aria-label="Banka hesapları" className="-mx-1 mb-4 flex gap-3 overflow-x-auto px-1 pt-1 pb-2 kaydir-ipucu">
         {hesaplar.map((b) => {
           const secili = b.id === hesap.id;
           return (
@@ -259,7 +258,7 @@ export function BankaPage() {
               <button type="button" role="tab" aria-selected={secili} onClick={() => setHesapId(b.id)} className="flex w-full flex-col gap-3 rounded-2xl p-4 pr-12 text-left">
                 <span className="flex items-center gap-3">
                   <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700">
-                    <BankIcon className="size-[18px]" />
+                    <BankIcon className="size-4.5" />
                   </span>
                   <span className="min-w-0">
                     <span className="block truncate text-sm font-semibold text-slate-900">{b.banka}</span>
@@ -356,25 +355,25 @@ export function BankaPage() {
             Hesap hareketleri <span className="font-normal text-slate-400">({gorunen.length})</span>
           </h2>
           <FiltreCipleri className="max-w-full" secenekler={FILTRELER} deger={filtre} onDegis={setFiltre} />
-          <div className="flex w-full flex-wrap items-center gap-2 xl:ml-auto xl:w-auto">
-            <label className="relative block min-w-40 flex-1">
+          <div className="grid w-full grid-cols-2 items-center gap-2 sm:flex sm:flex-wrap xl:ml-auto xl:w-auto">
+            <label className="relative col-span-2 block min-w-40 flex-1">
               <span className="sr-only">Hareketlerde ara</span>
               <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400" />
               <input ref={araRef} type="search" aria-keyshortcuts="/" className={`${inputClass} py-1.5 pl-9`} placeholder="Belge, açıklama, cari…" value={q} onChange={(e) => setQ(e.target.value)} />
             </label>
-            <label className="flex items-center gap-1.5 text-xs text-slate-500">
+            <label className="flex min-w-0 items-center gap-1.5 text-xs text-slate-500">
               <span className="sr-only sm:not-sr-only">Başlangıç</span>
-              <TarihInput aria-label="Başlangıç tarihi" className={`${inputClass} w-36 py-1.5`} value={baslangic} onChange={(e) => setBaslangic(e.target.value)} />
+              <TarihInput aria-label="Başlangıç tarihi" className={`${inputClass} w-full py-1.5 sm:w-36`} value={baslangic} onChange={(e) => setBaslangic(e.target.value)} />
             </label>
-            <label className="flex items-center gap-1.5 text-xs text-slate-500">
+            <label className="flex min-w-0 items-center gap-1.5 text-xs text-slate-500">
               <span className="sr-only sm:not-sr-only">Bitiş</span>
-              <TarihInput aria-label="Bitiş tarihi" className={`${inputClass} w-36 py-1.5`} value={bitis} onChange={(e) => setBitis(e.target.value)} />
+              <TarihInput aria-label="Bitiş tarihi" className={`${inputClass} w-full py-1.5 sm:w-36`} value={bitis} onChange={(e) => setBitis(e.target.value)} />
             </label>
           </div>
         </div>
 
         {gorunen.length === 0 ? (
-          <p className="px-4 py-10 text-center text-sm text-slate-500">Seçilen ölçütlere uygun banka hareketi yok.</p>
+          <BosDurum baslik="Seçilen ölçütlere uygun banka hareketi yok" />
         ) : (
           <>
             <table className="hidden w-full text-sm md:table">
@@ -507,8 +506,6 @@ export function BankaPage() {
         ]}
         secim={{ ad: 'Hesap', adet: hesaplar.length }}
       />
-
-      <Bildirim mesaj={bildirim} onKapat={bildirimiKapat} />
     </div>
   );
 }

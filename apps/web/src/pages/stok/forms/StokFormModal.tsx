@@ -123,7 +123,7 @@ function StokFormInner({ onClose, stok, onSaved }: Props) {
       }
     >
       <div className="space-y-5">
-        <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1" role="radiogroup" aria-label="Stok türü">
+        <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 kaydir-ipucu" role="radiogroup" aria-label="Stok türü">
           {STOK_TURLERI.map((t) => (
             <button
               key={t}

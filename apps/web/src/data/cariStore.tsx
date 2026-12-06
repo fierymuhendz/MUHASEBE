@@ -1400,6 +1400,8 @@ export interface BulutBaglami {
   yilYaz(yil: string, veri: State): void;
   /** Bulut boşken boş bir çalışma yılıyla başlar. */
   bosBasla(): void;
+  /** Elle eşitleme: diğer cihazların değişikliklerini hemen alır, bekleyenleri gönderir. */
+  esitle(): void;
 }
 const BulutCtx = createContext<BulutBaglami | null>(null);
 export const useBulut = () => useContext(BulutCtx);
@@ -1559,6 +1561,7 @@ function FirmaDeposu({ firma, saltOkunur, children }: { firma: FirmaKimlik | nul
             bulutBos: senkron.bulutBos && !Object.keys(donemler.yillar).length,
             yilYaz: (y, veri) => senkron.uygula(y, () => veri),
             bosBasla: () => senkron.bosYil(new Date().getFullYear()),
+            esitle: () => senkron.simdiEsitle(),
           }
         : null,
     [senkron, senkronDurumu, donemler],

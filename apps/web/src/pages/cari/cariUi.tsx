@@ -83,10 +83,11 @@ export function Bakiye({ kurus, className = '' }: { kurus: number; className?: s
   if (kurus === 0) return <span className={`text-slate-400 tabular-nums ${className}`}>{formatMoney(0)}</span>;
   const borclu = kurus > 0;
   return (
-    <span className={`inline-flex items-baseline gap-1.5 text-slate-900 tabular-nums ${className}`}>
+    <span className={`inline-flex flex-wrap items-baseline gap-x-1.5 text-slate-900 tabular-nums ${className}`}>
       {formatMoney(Math.abs(kurus))}
       <span
         title={borclu ? 'Borçlu: cari bize borçlu' : 'Alacaklı: biz cariye borçluyuz'}
+        aria-label={borclu ? 'Borçlu' : 'Alacaklı'}
         className={`inline-grid min-w-5 place-items-center self-center rounded px-1 text-xs leading-5 font-semibold ${borclu ? 'bg-sky-50 text-sky-800 ring-1 ring-sky-600/15' : 'bg-amber-50 text-amber-800 ring-1 ring-amber-600/20'}`}
       >
         {borclu ? 'B' : 'A'}
@@ -121,7 +122,7 @@ export function IslemSimge({ tur, className = 'size-9' }: { tur: CariIslemTuru; 
   const { icon: Icon, tone } = ISLEM_STIL[tur];
   return (
     <span className={`grid shrink-0 place-items-center rounded-xl ${tone} ${className}`}>
-      <Icon className="size-[18px]" />
+      <Icon className="size-4.5" />
     </span>
   );
 }

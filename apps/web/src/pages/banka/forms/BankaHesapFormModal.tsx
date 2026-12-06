@@ -99,7 +99,7 @@ export function BankaHesapFormModal({ duzenle, onClose, onSaved }: { duzenle?: B
             {(id) => <input id={id} className={inputClass} value={sube} onChange={(e) => setSube(e.target.value)} placeholder="Örn. Levent" />}
           </Field>
           <Field label="Hesap no">
-            {(id) => <input id={id} className={`${inputClass} font-mono`} value={hesapNo} onChange={(e) => setHesapNo(e.target.value)} />}
+            {(id) => <input id={id} inputMode="numeric" className={`${inputClass} font-mono`} value={hesapNo} onChange={(e) => setHesapNo(e.target.value)} />}
           </Field>
         </div>
         <Field label="IBAN" error={denendi && ibanHata} hint={ibanYok ? 'İsteğe bağlı · boş bırakılabilir' : ibanGecerli(iban) ? 'Geçerli IBAN' : undefined}>
@@ -109,6 +109,9 @@ export function BankaHesapFormModal({ duzenle, onClose, onSaved }: { duzenle?: B
               className={`${inputClass} font-mono tracking-wide`}
               value={iban}
               inputMode="text"
+              autoCapitalize="characters"
+              autoCorrect="off"
+              spellCheck={false}
               maxLength={32}
               onChange={(e) => setIban(e.target.value.toUpperCase())}
               onBlur={() => setIban((v) => (ibanBos(v) ? v.trim() : ibanBicimle(v)))}

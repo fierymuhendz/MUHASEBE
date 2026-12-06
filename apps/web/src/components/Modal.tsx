@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type PointerEvent as IsaretciOlayi, type ReactNode } from 'react';
 import { CloseIcon } from './icons';
+import { useGeriTusu } from '@/lib/geriTusu';
+import { dokunmatik } from '@/lib/cihaz';
 
 interface Props {
   open: boolean;
@@ -45,6 +47,41 @@ export function Modal({ open, onClose, title, subtitle, icon, children, footer, 
     else closeRef.current();
   }, []);
 
+  // Telefonun geri tuşu da kapatma isteğidir: kirliyse önce soru, soru açıksa soruyu kapatır.
+  useGeriTusu(open, () => {
+    if (onayRef.current) {
+      setOnay(false);
+      return false;
+    }
+    if (kirliRef.current) {
+      setOnay(true);
+      return false;
+    }
+    closeRef.current();
+  });
+
+  // Mobilde başlık çubuğu aşağı sürüklenince pencere kapanır (alt sayfa davranışı).
+  const surukle = useRef<{ y: number; dy: number } | null>(null);
+  const [kayma, setKayma] = useState(0);
+  const surukBasla = (e: IsaretciOlayi) => {
+    if (e.pointerType === 'mouse' || window.matchMedia('(min-width: 640px)').matches) return;
+    if ((e.target as HTMLElement).closest('button')) return;
+    surukle.current = { y: e.clientY, dy: 0 };
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  };
+  const surukHareket = (e: IsaretciOlayi) => {
+    const s = surukle.current;
+    if (!s) return;
+    s.dy = Math.max(0, e.clientY - s.y);
+    setKayma(s.dy);
+  };
+  const surukBitir = () => {
+    const s = surukle.current;
+    surukle.current = null;
+    setKayma(0);
+    if (s && s.dy > 90) kapatmayiDene();
+  };
+
   useEffect(() => {
     if (!open) return;
     const kimlik = Symbol('modal');
@@ -81,8 +118,11 @@ export function Modal({ open, onClose, title, subtitle, icon, children, footer, 
     document.addEventListener('keydown', onKey);
     const prev = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    const ilkAlan = panel.current?.querySelector<HTMLElement>('input:not([type="hidden"]):not(:disabled), select:not(:disabled), textarea:not(:disabled), button:not([data-modal-close]):not(:disabled)');
-    (ilkAlan ?? panel.current)?.focus();
+    // Dokunmatikte ilk alana odaklanmak klavyeyi açıp pencerenin yarısını kapatır: yalnızca pencere odak alır.
+    const ilkAlan = dokunmatik()
+      ? null
+      : panel.current?.querySelector<HTMLElement>('input:not([type="hidden"]):not(:disabled), select:not(:disabled), textarea:not(:disabled), button:not([data-modal-close]):not(:disabled)');
+    (ilkAlan ?? panel.current)?.focus({ preventScroll: true });
     return () => {
       document.removeEventListener('keydown', onKey);
       document.body.style.overflow = prev;
@@ -100,17 +140,26 @@ export function Modal({ open, onClose, title, subtitle, icon, children, footer, 
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-6">
-      <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-[2px]" onClick={kapatmayiDene} />
+    <div className="fixed inset-0 z-(--z-modal) flex items-end justify-center sm:items-center sm:p-6">
+      <div className="absolute inset-0 touch-none bg-slate-900/40 backdrop-blur-[2px]" onClick={kapatmayiDene} />
       <div
         ref={panel}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className={`login-enter relative flex max-h-[92vh] outline-none w-full flex-col overflow-hidden rounded-t-3xl bg-white pb-[env(safe-area-inset-bottom)] shadow-2xl sm:rounded-3xl sm:pb-0 ${WIDTH[size]}`}
+        style={kayma ? { transform: `translateY(${kayma}px)`, transition: 'none' } : undefined}
+        className={`login-enter relative flex max-h-[calc(100dvh-env(safe-area-inset-top)-0.5rem)] w-full flex-col overflow-hidden rounded-t-3xl bg-white pb-[env(safe-area-inset-bottom)] shadow-2xl outline-none transition-transform sm:max-h-[92dvh] sm:rounded-3xl sm:pb-0 ${WIDTH[size]}`}
       >
-        <div className="flex items-start gap-3 border-b border-slate-100 px-5 py-4 sm:px-6">
+        <div
+          className="relative flex touch-none items-start gap-3 border-b border-slate-100 px-5 pt-5 pb-4 sm:touch-auto sm:px-6 sm:pt-4"
+          onPointerDown={surukBasla}
+          onPointerMove={surukHareket}
+          onPointerUp={surukBitir}
+          onPointerCancel={surukBitir}
+        >
+          {/* Tutamaç: aşağı çekince kapanır (yalnızca mobil). */}
+          <span aria-hidden className="absolute top-2 left-1/2 h-1 w-10 -translate-x-1/2 rounded-full bg-slate-200 sm:hidden" />
           {icon}
           <div className="min-w-0 flex-1">
             <h2 id={titleId} className="text-lg font-semibold tracking-tight text-slate-900">
@@ -123,12 +172,12 @@ export function Modal({ open, onClose, title, subtitle, icon, children, footer, 
             data-modal-close
             onClick={kapatmayiDene}
             aria-label="Kapat"
-            className="grid size-9 shrink-0 place-items-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+            className="-m-1 grid size-11 shrink-0 place-items-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-700 active:bg-slate-200 sm:m-0 sm:size-9"
           >
             <CloseIcon className="size-5" />
           </button>
         </div>
-        <div className="flex-1 overflow-y-auto px-5 py-5 sm:px-6">{children}</div>
+        <div className="flex-1 overscroll-contain overflow-y-auto px-5 py-5 sm:px-6">{children}</div>
         {onay && (
           <div className="absolute inset-0 z-10 grid place-items-center bg-slate-900/30 p-4" role="alertdialog" aria-modal="true" aria-label="Kaydedilmemiş değişiklikler">
             <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl">
@@ -144,7 +193,7 @@ export function Modal({ open, onClose, title, subtitle, icon, children, footer, 
             </div>
           </div>
         )}
-        {footer && <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 bg-slate-50/70 px-5 py-3 sm:px-6">{footer}</div>}
+        {footer && <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-slate-100 bg-slate-50/70 px-5 py-3 sm:px-6">{footer}</div>}
       </div>
     </div>
   );

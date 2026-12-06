@@ -209,7 +209,7 @@ export function ZirveAktarPage() {
                         Kaldır
                       </button>
                     )}
-                    <label className={`cursor-pointer rounded-lg border px-2.5 py-1 text-xs font-medium ${o ? 'border-slate-200 text-slate-600' : 'border-brand-200 bg-brand-50 text-brand-700'}`}>
+                    <label className={`cursor-pointer rounded-xl border px-2.5 py-1 text-xs font-medium ${o ? 'border-slate-200 text-slate-600' : 'border-brand-200 bg-brand-50 text-brand-700'}`}>
                       {o ? 'Değiştir' : 'Dosya seç'}
                       <input
                         type="file"
@@ -323,7 +323,7 @@ export function ZirveAktarPage() {
                     : `${l.length} kartın tamamının aktarım sonrası bakiyesi Zirve'deki son bakiyeyle aynı.`}
                 </p>
                 {!stok && (
-                  <div className="mt-2 overflow-auto rounded-xl border border-slate-200">
+                  <div className="tablo-kaydir mt-2 overflow-auto rounded-xl border border-slate-200">
                     <table className="w-full text-sm">
                       <thead className="bg-slate-50 text-left text-xs text-slate-500">
                         <tr>
@@ -369,7 +369,7 @@ export function ZirveAktarPage() {
                   : `Ekstredeki tüm carilerin (${onizleme.kontroller.length}) aktarım sonrası bakiyesi Zirve'deki son bakiyeyle aynı.`}
               </p>
               {(hatali.length > 0 || tumKontroller) && (
-                <div className="mt-2 max-h-80 overflow-auto rounded-xl border border-slate-200">
+                <div className="tablo-kaydir mt-2 max-h-80 overflow-auto overscroll-contain rounded-xl border border-slate-200">
                   <table className="w-full text-sm">
                     <thead className="sticky top-0 bg-slate-50 text-left text-xs text-slate-500">
                       <tr>
@@ -417,7 +417,7 @@ export function ZirveAktarPage() {
               </label>
               <details className="mt-2 text-xs">
                 <summary className="cursor-pointer text-brand-700">Carileri göster</summary>
-                <div className="mt-2 max-h-60 overflow-auto">
+                <div className="tablo-kaydir mt-2 max-h-60 overflow-auto overscroll-contain">
                   <table className="w-full">
                     <tbody className="divide-y divide-slate-100">
                       {[...onizleme.kapaliCariler]

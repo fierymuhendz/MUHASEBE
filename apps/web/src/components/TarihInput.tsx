@@ -100,15 +100,17 @@ export function TarihInput({ id, value, onChange, min, max, className = '', disa
 
   // Genişlik sınıfları (w-36 gibi) kapsayıcıya taşınır; alanın kendisi kapsayıcıyı doldurur.
   const tumGenislik = className.split(/\s+/).filter((c) => /^(sm:|md:|lg:)?w-/.test(c));
-  // inputClass'taki w-full, çağıranın verdiği daha özel genişliği (w-36 gibi) ezmesin.
-  const genislik = tumGenislik.length > 1 ? tumGenislik.filter((c) => c !== 'w-full') : tumGenislik;
+  // inputClass'taki w-full, çağıranın verdiği daha özel temel genişliği (w-36 gibi) ezmesin; yalnızca
+  // kırılımlı genişlik verildiyse (`w-full sm:w-36`: telefonda tam, genişte 36) w-full kalır.
+  const ozelTemel = tumGenislik.some((c) => /^w-/.test(c) && c !== 'w-full');
+  const genislik = [...new Set(ozelTemel ? tumGenislik.filter((c) => c !== 'w-full') : tumGenislik)];
   const alanSinifi = className
     .split(/\s+/)
     .filter((c) => !tumGenislik.includes(c))
     .join(' ');
 
   return (
-    <div className={`relative shrink-0 ${genislik.length ? genislik.join(' ') : 'w-full'}`}>
+    <div className={`relative min-w-0 shrink-0 ${genislik.length ? genislik.join(' ') : 'w-full'}`}>
       <input
         id={id}
         type="text"

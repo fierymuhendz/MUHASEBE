@@ -183,7 +183,7 @@ function Field({
         <input
           id={id}
           {...input}
-          className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50/60 pr-11 pl-11 text-[15px] text-slate-900 transition outline-none placeholder:text-slate-400 hover:border-slate-300 focus:border-brand-500 focus:bg-white focus:ring-4 focus:ring-brand-500/15"
+          className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50/60 pr-11 pl-11 text-base text-slate-900 transition outline-none placeholder:text-slate-400 hover:border-slate-300 focus:border-brand-500 focus:bg-white focus:ring-4 focus:ring-brand-500/15"
         />
         {trailing && <span className="absolute inset-y-0 right-0 grid w-11 place-items-center">{trailing}</span>}
       </div>
@@ -229,7 +229,7 @@ export function LoginPage() {
   if (kullanici && !loading) return <Navigate to={donus} replace />;
 
   return (
-    <div className="acik-tema ust-guvenli flex min-h-screen bg-slate-50">
+    <div className="acik-tema ust-guvenli flex min-h-dvh bg-slate-50">
       <Showcase />
 
       <main className="relative flex flex-1 items-center justify-center px-6 py-12 sm:px-10">
@@ -246,7 +246,7 @@ export function LoginPage() {
           </div>
 
           <h1 className="text-3xl font-semibold tracking-tight text-slate-900">Tekrar hoş geldiniz</h1>
-          <p className="mt-2 text-[15px] text-slate-500">Devam etmek için hesabınıza giriş yapın.</p>
+          <p className="mt-2 text-base text-slate-500">Devam etmek için hesabınıza giriş yapın.</p>
 
           <form onSubmit={onSubmit} className="mt-10 space-y-5">
             <Field

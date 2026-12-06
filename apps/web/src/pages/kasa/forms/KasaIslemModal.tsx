@@ -4,8 +4,8 @@ import { KASA_ISLEM_ETIKET, KASA_ISLEM_HESAP, KASA_ISLEM_YON, formatMoney, type 
 import { Modal } from '@/components/Modal';
 import { useKirli } from '@/components/useKirli';
 import { MoneyInput } from '@/components/MoneyInput';
-import { Button, Field, formatTarih, inputClass } from '@/components/form';
-import { BankIcon, CheckIcon } from '@/components/icons';
+import { Button, Field, formatTarih, inputClass, SecimNoktasi } from '@/components/form';
+import { BankIcon } from '@/components/icons';
 import { useCariStore } from '@/data/cariStore';
 import { useBelgeAlani } from '@/components/belge/belgeAlani';
 import { cariAdi } from '../../cari/cariUi';
@@ -151,7 +151,7 @@ export function KasaIslemModal({ tur, kasaId: ilkKasa, cekId: ilkCek, duzenle, o
             {(id) => <TarihInput id={id} className={inputClass} {...yilAraligi()} value={tarih} onChange={(e) => setTarih(e.target.value)} />}
           </Field>
           <Field label="Belge no" required>
-            {(id) => <input id={id} className={`${inputClass} font-mono`} value={belgeNo} onChange={(e) => setBelgeNo(e.target.value)} />}
+            {(id) => <input id={id} autoCapitalize="characters" autoCorrect="off" spellCheck={false} enterKeyHint="next" className={`${inputClass} font-mono`} value={belgeNo} onChange={(e) => setBelgeNo(e.target.value)} />}
           </Field>
         </div>
 
@@ -185,7 +185,7 @@ export function KasaIslemModal({ tur, kasaId: ilkKasa, cekId: ilkCek, duzenle, o
                       }`}
                     >
                       <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-sky-50 text-sky-600">
-                        <BankIcon className="size-[18px]" />
+                        <BankIcon className="size-4.5" />
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="block text-sm font-medium text-slate-900">
@@ -198,9 +198,7 @@ export function KasaIslemModal({ tur, kasaId: ilkKasa, cekId: ilkCek, duzenle, o
                         Bakiye
                         <span className="block text-sm font-semibold text-slate-900 tabular-nums">{formatMoney(store.bankaBakiyesi(b.id))}</span>
                       </span>
-                      <span className={`grid size-5 shrink-0 place-items-center rounded-full ${secili ? 'bg-brand-600 text-white' : 'ring-1 ring-slate-300'}`}>
-                        {secili && <CheckIcon className="size-3.5" />}
-                      </span>
+                      <SecimNoktasi secili={secili} />
                     </button>
                   </li>
                 );
@@ -234,9 +232,7 @@ export function KasaIslemModal({ tur, kasaId: ilkKasa, cekId: ilkCek, duzenle, o
                           secili ? 'border-brand-500 bg-brand-50/60 ring-4 ring-brand-500/10' : 'border-slate-200 hover:bg-slate-50'
                         }`}
                       >
-                        <span className={`grid size-5 shrink-0 place-items-center rounded-full ${secili ? 'bg-brand-600 text-white' : 'ring-1 ring-slate-300'}`}>
-                          {secili && <CheckIcon className="size-3.5" />}
-                        </span>
+                        <SecimNoktasi secili={secili} />
                         <span className="min-w-0 flex-1">
                           <span className="block text-sm font-medium text-slate-900">
                             {c.banka} · <span className="font-mono">No {c.cekNo}</span>
