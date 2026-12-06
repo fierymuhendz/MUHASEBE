@@ -19,6 +19,7 @@ import { useCalismaYili, useHamDepo } from '@/data/cariStore';
 import { zirvePaketiHazirla, zirvePaketiUygula, type ZirveGirdi, type ZirveHesapKontrol } from '@/data/zirveAktarim';
 import { BULUT_MODU } from '@/lib/supabase';
 import { pdfSatirlari } from '@/lib/pdfMetin';
+import { ZirveDokumKarti } from './ZirveDokumKarti';
 
 /** İstenen altı rapor, Zirve'deki adları ve aktarımdaki katkılarıyla (sıra ekrandaki sıradır). */
 const RAPORLAR: { tur: ZirveRaporTuru; icerik: string }[] = [
@@ -180,8 +181,10 @@ export function ZirveAktarPage() {
         description={`Zirve'den alınan altı raporu (PDF) yükleyin; cariler, faturalar, kasa, banka, stok ve çekler ${calismaYili} çalışma yılına aktarılır.`}
       />
 
+      <ZirveDokumKarti />
+
       <div className="mb-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
-        <h2 className="text-sm font-semibold text-slate-900">1. Altı raporu yükleyin</h2>
+        <h2 className="text-sm font-semibold text-slate-900">Ya da: altı raporu (PDF) yükleyin</h2>
         <p className="mt-1 text-xs text-slate-500">
           Raporları Zirve'de PDF olarak kaydedin. Altı raporun hepsi yüklenmeden aktarım yapılmaz, çünkü aynı işlem (örn. carideki tahsilat fişi ile
           kasadaki kalem) tek işlem olarak birbirine bağlanır. Aynı raporları tekrar aktarmak güvenlidir: önceki Zirve kayıtları yenileriyle değişir,

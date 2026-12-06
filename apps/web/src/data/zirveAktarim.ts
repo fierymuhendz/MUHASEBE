@@ -164,7 +164,7 @@ export interface ZirveOnizleme {
 export const ZIRVE_KULLANICI = 'Zirve aktarımı';
 
 /** Kod → kimliklerde güvenle kullanılabilir kısaltma (alt çizgi ayraçtır). */
-const kodSlug = (kod: string) => kod.replace(/[^A-Za-z0-9.-]/g, '-');
+export const kodSlug = (kod: string) => kod.replace(/[^A-Za-z0-9.-]/g, '-');
 
 const TUR_KISA: Record<string, string> = {
   'Açılış Fişi': 'AC',
@@ -274,7 +274,7 @@ function faturaSatirlari(h: ZirveHareket, tur: FaturaTuru, tutar: number, stokId
 }
 
 /** Satırların toplamı Zirve tutarından farklıysa (yuvarlama) fark satırı ekler. */
-function farkSatiri(tur: FaturaTuru, satirlar: FaturaSatiri[], tutar: number): FaturaSatiri[] {
+export function farkSatiri(tur: FaturaTuru, satirlar: FaturaSatiri[], tutar: number): FaturaSatiri[] {
   const t = faturaHesapla({ tur, satirlar });
   const fark = tutar - t.cariTutar;
   if (fark === 0) return satirlar;
