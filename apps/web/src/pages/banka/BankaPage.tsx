@@ -172,7 +172,9 @@ export function BankaPage() {
     setBildirim(m);
   };
 
-  const kademeli = useKademeli(gorunen, `${hesap?.id}|${filtre}|${baslangic}|${bitis}|${q}`);
+  // En yeni işlem en üstte. Yürüyen bakiye eskiden yeniye hesaplandığı için her satırda doğru kalır;
+  // dönem başındaki devreden bakiye satırı listenin en altında, tüm satırlar gösterilince görünür.
+  const kademeli = useKademeli([...gorunen].reverse(), `${hesap?.id}|${filtre}|${baslangic}|${bitis}|${q}`);
 
   useIslemKisayollari<Islem>({
     etkin: !aktif && !yeniHesap && !yardim,
@@ -388,18 +390,6 @@ export function BankaPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {devreden != null && (
-                  <tr className="bg-sky-50/40">
-                    <td className="py-2.5 pl-4 text-slate-500 tabular-nums">{formatTarih(baslangic)}</td>
-                    <td className="px-3 py-2.5 font-medium text-slate-700" colSpan={4}>
-                      Devreden bakiye
-                    </td>
-                    <td className="py-2.5 pr-4 text-right font-medium">
-                      <BankaTutar kurus={devreden} />
-                    </td>
-                    <td />
-                  </tr>
-                )}
                 {kademeli.parca.map((h) => (
                   <tr key={h.id} {...silme.hedef({ tur: 'islem', islemId: h.islemId })} className="hover:bg-slate-50/60">
                     <td className="py-2.5 pl-4 whitespace-nowrap text-slate-600 tabular-nums">{formatTarih(h.tarih)}</td>
@@ -429,6 +419,18 @@ export function BankaPage() {
                     </td>
                   </tr>
                 ))}
+                {devreden != null && filtre === 'hepsi' && !s && kademeli.kalan === 0 && (
+                  <tr className="bg-sky-50/40">
+                    <td className="py-2.5 pl-4 text-slate-500 tabular-nums">{formatTarih(baslangic)}</td>
+                    <td className="px-3 py-2.5 font-medium text-slate-700" colSpan={4}>
+                      Devreden bakiye
+                    </td>
+                    <td className="py-2.5 pr-4 text-right font-medium">
+                      <BankaTutar kurus={devreden} />
+                    </td>
+                    <td />
+                  </tr>
+                )}
               </tbody>
               <tfoot className="border-t border-slate-200 bg-slate-50/70 text-sm font-semibold text-slate-900">
                 <tr>
@@ -446,12 +448,6 @@ export function BankaPage() {
             </table>
 
             <ul className="divide-y divide-slate-100 md:hidden">
-              {devreden != null && (
-                <li className="flex justify-between bg-sky-50/40 px-4 py-2.5 text-sm">
-                  <span className="font-medium text-slate-700">Devreden bakiye</span>
-                  <BankaTutar kurus={devreden} className="font-semibold" />
-                </li>
-              )}
               {kademeli.parca.map((h) => (
                 <li key={h.id} {...silme.hedef({ tur: 'islem', islemId: h.islemId })} className="flex items-start gap-3 px-4 py-3">
                   <BankaIslemSimge tur={h.islemTuru} className="size-9" />
@@ -474,6 +470,12 @@ export function BankaPage() {
                   <SatirMenusu hedef={{ tur: 'islem', islemId: h.islemId }} className="-mr-2 self-center" />
                 </li>
               ))}
+              {devreden != null && filtre === 'hepsi' && !s && kademeli.kalan === 0 && (
+                <li className="flex justify-between bg-sky-50/40 px-4 py-2.5 text-sm">
+                  <span className="font-medium text-slate-700">Devreden bakiye</span>
+                  <BankaTutar kurus={devreden} className="font-semibold" />
+                </li>
+              )}
             </ul>
             <DahaFazlaGoster kalan={kademeli.kalan} onClick={kademeli.dahaFazla} />
           </>
