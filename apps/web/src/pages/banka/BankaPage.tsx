@@ -21,7 +21,7 @@ import { useCariStore } from '@/data/cariStore';
 import { cariAdi, trLower } from '../cari/cariUi';
 import { BankaHesapFormModal } from './forms/BankaHesapFormModal';
 import { BankaIslemModal, type BankaIslem } from './forms/BankaIslemModal';
-import { BankaIslemSimge, BankaTutar, bankaRenk } from './bankaUi';
+import { BankaIslemSimge, BankaTutar } from './bankaUi';
 
 /** Banka sayfasındaki işlem düğmeleri: banka işlem formları + yalnızca bu hesabı etkileyen açılış fişi. */
 type Islem = BankaIslem | 'acilis-fisi';
@@ -138,7 +138,6 @@ export function BankaPage() {
 
   const hesaplar = store.bankaHesaplari.filter((b) => b.aktif);
   const hesap = store.bankaById(hesapId) ?? store.varsayilanBanka;
-  const toplamBakiye = hesaplar.reduce((t, b) => t + store.bankaBakiyesi(b.id), 0);
 
   // Yürüyen bakiye tüm hareketler üzerinden; filtre yalnızca gösterimi daraltır.
   const hareketler = useMemo(() => (hesap ? kasaYuruyenBakiye(store.bankaHareketleriOf(hesap.id)) : []), [store.bankaHareketleri, hesap]);

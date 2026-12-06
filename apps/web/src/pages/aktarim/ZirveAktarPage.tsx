@@ -15,6 +15,7 @@ import {
 } from '@muhasebe/shared';
 import { PageHeader } from '@/components/PageHeader';
 import { Button } from '@/components/form';
+import { CheckIcon } from '@/components/icons';
 import { useCalismaYili, useHamDepo } from '@/data/cariStore';
 import { zirvePaketiHazirla, zirvePaketiUygula, type ZirveGirdi, type ZirveHesapKontrol } from '@/data/zirveAktarim';
 import { BULUT_MODU } from '@/lib/supabase';
@@ -199,7 +200,7 @@ export function ZirveAktarPage() {
                   <span
                     className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${o ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-600'}`}
                   >
-                    {o ? '✓' : i + 1}
+                    {o ? <CheckIcon className="size-3.5" /> : i + 1}
                   </span>
                   <span className="font-medium text-slate-900">{ZIRVE_RAPOR_ETIKET[r.tur]}</span>
                   <span className="ml-auto flex items-center gap-2">

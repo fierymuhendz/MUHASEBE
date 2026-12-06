@@ -102,7 +102,7 @@ export function BankaHesapFormModal({ duzenle, onClose, onSaved }: { duzenle?: B
             {(id) => <input id={id} className={`${inputClass} font-mono`} value={hesapNo} onChange={(e) => setHesapNo(e.target.value)} />}
           </Field>
         </div>
-        <Field label="IBAN" error={denendi && ibanHata} hint={ibanYok ? 'İsteğe bağlı · boş bırakılabilir' : ibanGecerli(iban) ? '✓ Geçerli IBAN' : undefined}>
+        <Field label="IBAN" error={denendi && ibanHata} hint={ibanYok ? 'İsteğe bağlı · boş bırakılabilir' : ibanGecerli(iban) ? 'Geçerli IBAN' : undefined}>
           {(id) => (
             <input
               id={id}

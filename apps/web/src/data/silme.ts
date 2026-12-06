@@ -19,7 +19,6 @@ import {
   STOK_HAREKET_ETIKET,
   STOK_HAREKET_YON,
   formatMiktar,
-  formatMoney,
   ibanBicimle,
   ibanBos,
   type CariHareket,

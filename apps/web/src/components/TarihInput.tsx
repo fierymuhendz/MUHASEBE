@@ -29,16 +29,17 @@ export function tarihCoz(metin: string, varsayilanYil = new Date().getFullYear()
   const t = metin.trim();
   if (!t) return '';
   let g: number, a: number, y: number;
+  const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(t); // yapıştırılan ISO tarih
   const parca = t.split(/[.\-/\s]+/).filter(Boolean);
-  if (parca.length >= 2) {
+  if (iso) {
+    y = Number(iso[1]);
+    a = Number(iso[2]);
+    g = Number(iso[3]);
+  } else if (parca.length >= 2) {
     g = Number(parca[0]);
     a = Number(parca[1]);
     y = parca[2] ? Number(parca[2]) : varsayilanYil;
-  } else if (/^\d{8}$/.test(t)) {
-    g = Number(t.slice(0, 2));
-    a = Number(t.slice(2, 4));
-    y = Number(t.slice(4));
-  } else if (/^\d{6}$/.test(t)) {
+  } else if (/^(\d{6}|\d{8})$/.test(t)) {
     g = Number(t.slice(0, 2));
     a = Number(t.slice(2, 4));
     y = Number(t.slice(4));
@@ -48,7 +49,7 @@ export function tarihCoz(metin: string, varsayilanYil = new Date().getFullYear()
     y = varsayilanYil;
   } else return null;
   if (y < 100) y += 2000;
-  if (!Number.isInteger(g) || !Number.isInteger(a) || !Number.isInteger(y)) return null;
+  if (!Number.isInteger(g) || !Number.isInteger(a) || !Number.isInteger(y) || y < 1900 || y > 2100) return null;
   const d = new Date(y, a - 1, g);
   if (d.getFullYear() !== y || d.getMonth() !== a - 1 || d.getDate() !== g) return null;
   const p = (n: number) => String(n).padStart(2, '0');
@@ -71,10 +72,14 @@ export function TarihInput({ id, value, onChange, min, max, className = '', disa
 
   const varsayilanYil = Number((min ?? max ?? value)?.slice(0, 4)) || new Date().getFullYear();
 
-  const uygula = (m: string) => {
+  /** `geriAl`: geçersiz metin alandan çıkınca son geçerli tarihe döner (ekranda yanlış tarih kalmasın). */
+  const uygula = (m: string, geriAl = false) => {
     const iso = tarihCoz(m, varsayilanYil);
     if (iso === null || (iso && ((min && iso < min) || (max && iso > max)))) {
-      setHata(true);
+      if (geriAl) {
+        setMetin(isoGoster(value));
+        setHata(false);
+      } else setHata(true);
       return;
     }
     setHata(false);
@@ -112,6 +117,7 @@ export function TarihInput({ id, value, onChange, min, max, className = '', disa
         placeholder="gg.aa.yyyy"
         aria-label={ariaLabel}
         aria-invalid={hata || undefined}
+        title={hata ? `Geçersiz tarih: gg.aa.yyyy yazın${min && max ? ` (${isoGoster(min)} – ${isoGoster(max)})` : ''}` : 'gg.aa.yyyy · Alt+↓ takvim'}
         required={required}
         disabled={disabled}
         className={`${alanSinifi} w-full pr-9 tabular-nums ${hata ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/15' : ''}`}
@@ -129,10 +135,14 @@ export function TarihInput({ id, value, onChange, min, max, className = '', disa
         }}
         onBlur={() => {
           odakta.current = false;
-          uygula(metin);
+          uygula(metin, true);
         }}
         onKeyDown={(e) => {
           if (e.key === 'Enter') uygula(metin);
+          if (e.key === 'ArrowDown' && e.altKey) {
+            e.preventDefault();
+            takvimiAc();
+          }
         }}
       />
       <button
