@@ -26,7 +26,9 @@ param(
   [string]$SqlSunucu = '.\ZRVSQL2014',
   [string]$SqlServis = 'MSSQL$ZRVSQL2014',
   [string]$SqlBaslatBat = 'C:\zirvenet\SQL_Baslat.bat',
-  [int]$YedekOlayKimligi = 3,
+  # Azure Backup (MARS) günlüğü: 3 = yedek tamamlandı, 11 = hatalarla tamamlandı (ikisinde de SQL açılır).
+  [string]$YedekKanali = 'CloudBackup',
+  [int[]]$YedekOlayKimlikleri = @(3, 11),
   [switch]$DosyalariIndirme,
   [switch]$Kaldir
 )
@@ -91,12 +93,17 @@ $t = New-ScheduledTaskTrigger -Daily -At '00:00'
 $t.Repetition = (New-ScheduledTaskTrigger -Once -At '00:00' -RepetitionInterval (New-TimeSpan -Minutes 5) -RepetitionDuration (New-TimeSpan -Days 1)).Repetition
 Register-ScheduledTask -TaskName $Gorevler[0] -Action (PsEylem 'zirve-senkron.ps1') -Trigger $t -Principal $sistem -Settings $ayarlar -Description 'Zirve hareketlerini 5 dakikada bir siteye aktarır (salt okunur). 18:50-19:05 arası ve SQL kapalıyken bekler.' -Force | Out-Null
 
-# 2) Azure yedeği tamamlanınca SQL'i başlat.
-$sinif = Get-CimClass -ClassName MSFT_TaskEventTrigger -Namespace Root/Microsoft/Windows/TaskScheduler
-$olay = New-CimInstance -CimClass $sinif -ClientOnly
-$olay.Enabled = $true
-$olay.Subscription = "<QueryList><Query Id=`"0`" Path=`"CloudBackup/Operational`"><Select Path=`"CloudBackup/Operational`">*[System[(EventID=$YedekOlayKimligi)]]</Select></Query></QueryList>"
-Register-ScheduledTask -TaskName $Gorevler[1] -Action (PsEylem 'sql-baslat.ps1') -Trigger $olay -Principal $sistem -Settings $ayarlar -Description 'Akşam Azure yedeği tamamlanınca Zirve SQL Server''ını başlatır (çalışıyorsa bir şey yapmaz).' -Force | Out-Null
+# 2) Azure yedeği tamamlanınca SQL'i başlat (günlük bulunamazsa yalnızca 19:45 güvencesi kalır).
+try {
+  $sinif = Get-CimClass -ClassName MSFT_TaskEventTrigger -Namespace Root/Microsoft/Windows/TaskScheduler
+  $olay = New-CimInstance -CimClass $sinif -ClientOnly
+  $olay.Enabled = $true
+  $kosul = ($YedekOlayKimlikleri | ForEach-Object { "EventID=$_" }) -join ' or '
+  $olay.Subscription = "<QueryList><Query Id=`"0`" Path=`"$YedekKanali`"><Select Path=`"$YedekKanali`">*[System[($kosul)]]</Select></Query></QueryList>"
+  Register-ScheduledTask -TaskName $Gorevler[1] -Action (PsEylem 'sql-baslat.ps1') -Trigger $olay -Principal $sistem -Settings $ayarlar -Description 'Akşam Azure yedeği tamamlanınca Zirve SQL Server''ını başlatır (çalışıyorsa bir şey yapmaz).' -Force | Out-Null
+} catch {
+  Write-Warning "Yedek bitti olayı için görev eklenemedi ($YedekKanali, olay $($YedekOlayKimlikleri -join '/')): $($_.Exception.Message). SQL yalnızca 19:45'te başlatılacak."
+}
 
 # 3) 19:45 güvencesi.
 $t3 = New-ScheduledTaskTrigger -Daily -At '19:45'
