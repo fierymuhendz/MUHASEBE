@@ -10,7 +10,7 @@ export const STOK_TUR_STIL: Record<StokTur, { chip: string; dot: string }> = {
 };
 
 export function StokTurBadge({ tur }: { tur: StokTur }) {
-  return <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset ${STOK_TUR_STIL[tur].chip}`}>{STOK_TUR_ETIKET[tur]}</span>;
+  return <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${STOK_TUR_STIL[tur].chip}`}>{STOK_TUR_ETIKET[tur]}</span>;
 }
 
 const HAREKET_TON: Record<StokHareketTuru, string> = {
@@ -27,7 +27,7 @@ const HAREKET_TON: Record<StokHareketTuru, string> = {
 export function HareketBadge({ tur }: { tur: StokHareketTuru }) {
   const giris = STOK_HAREKET_YON[tur] === 'giris';
   return (
-    <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium whitespace-nowrap ${HAREKET_TON[tur]}`}>
+    <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap ${HAREKET_TON[tur]}`}>
       <span aria-hidden>{giris ? '↓' : '↑'}</span>
       {STOK_HAREKET_ETIKET[tur]}
     </span>
@@ -40,7 +40,7 @@ export function Miktar({ m, birim, tone = '' }: { m: number; birim?: string; ton
   return (
     <span className={`tabular-nums ${tone}`}>
       {formatMiktar(m)}
-      {birim && <span className="ml-1 text-[11px] font-normal text-slate-400">{birim}</span>}
+      {birim && <span className="ml-1 text-xs font-normal text-slate-400">{birim}</span>}
     </span>
   );
 }
@@ -50,9 +50,9 @@ export function OzetKutu({ icon, tone, label, value, hint }: { icon: ReactNode; 
     <div className="flex items-center gap-3 rounded-2xl border border-slate-200/80 bg-white px-4 py-3 shadow-sm">
       <span className={`hidden size-9 shrink-0 place-items-center rounded-xl sm:grid ${tone}`}>{icon}</span>
       <div className="min-w-0">
-        <p className="text-[11px] leading-tight font-medium text-slate-500 sm:text-xs">{label}</p>
+        <p className="text-xs leading-tight font-medium text-slate-500 sm:text-xs">{label}</p>
         <p className="truncate text-[15px] font-semibold text-slate-900 tabular-nums sm:text-base">{value}</p>
-        {hint && <p className="truncate text-[11px] text-slate-400">{hint}</p>}
+        {hint && <p className="truncate text-xs text-slate-400">{hint}</p>}
       </div>
     </div>
   );

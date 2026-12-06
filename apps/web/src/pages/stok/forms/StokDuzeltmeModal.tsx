@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { TarihInput } from '@/components/TarihInput';
 import { STOK_HAREKET_ETIKET, formatMiktar, formatMoney, type StokKart } from '@muhasebe/shared';
 import { Modal } from '@/components/Modal';
 import { MoneyInput } from '@/components/MoneyInput';
@@ -95,7 +96,7 @@ export function StokDuzeltmeModal({
             {(id) => <input id={id} className={`${inputClass} font-mono`} value={belgeNo} onChange={(e) => setBelgeNo(e.target.value)} />}
           </Field>
           <Field label="Tarih" required>
-            {(id) => <input id={id} type="date" className={inputClass} {...yilAraligi()} value={tarih} onChange={(e) => setTarih(e.target.value)} />}
+            {(id) => <TarihInput id={id} className={inputClass} {...yilAraligi()} value={tarih} onChange={(e) => setTarih(e.target.value)} />}
           </Field>
           <Field label={`Miktar (${stok.birim})`} required>
             {(id) => <input id={id} inputMode="decimal" className={`${inputClass} text-right`} value={miktar} onChange={(e) => setMiktar(e.target.value.replace(/[^\d.,]/g, ''))} />}
@@ -108,19 +109,19 @@ export function StokDuzeltmeModal({
         </div>
         <div className="grid grid-cols-3 divide-x divide-slate-200/70 rounded-2xl bg-slate-50 text-center ring-1 ring-slate-200/70 ring-inset">
           <div className="px-2 py-3">
-            <p className="text-[11px] font-medium text-slate-500">Mevcut</p>
+            <p className="text-xs font-medium text-slate-500">Mevcut</p>
             <p className="text-sm font-semibold tabular-nums">
               {formatMiktar(ozet.kalan)} {stok.birim}
             </p>
           </div>
           <div className="px-2 py-3">
-            <p className="text-[11px] font-medium text-slate-500">{giris ? 'Giriş' : 'Çıkış'}</p>
+            <p className="text-xs font-medium text-slate-500">{giris ? 'Giriş' : 'Çıkış'}</p>
             <p className={`text-sm font-semibold tabular-nums ${giris ? 'text-emerald-700' : 'text-rose-700'}`}>
               {giris ? '+' : '−'} {formatMiktar(m)}
             </p>
           </div>
           <div className="px-2 py-3">
-            <p className="text-[11px] font-medium text-slate-500">Yeni kalan</p>
+            <p className="text-xs font-medium text-slate-500">Yeni kalan</p>
             <p className={`text-sm font-semibold tabular-nums ${yeniKalan < 0 ? 'text-rose-600' : ''}`}>{formatMiktar(yeniKalan)}</p>
           </div>
         </div>

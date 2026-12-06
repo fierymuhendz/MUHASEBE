@@ -9,6 +9,7 @@ Web tabanlı ön muhasebe ve genel muhasebe uygulaması.
 | Frontend | React 19 + TypeScript + Vite | Yaygın, hızlı geliştirme, geniş ekosistem |
 | Yönlendirme | React Router 7 | Sayfa sayfa geliştirmeye uygun, iç içe layout desteği |
 | Stil | Tailwind CSS 4 | Ek bileşen kütüphanesi olmadan tutarlı arayüz |
+| Yazı tipi | Inter (`@fontsource-variable/inter`) | Her işletim sisteminde aynı görünen, rakamları düzgün hizalanan arayüz yazısı; uygulamayla birlikte paketlenir |
 | Backend | Node.js 22 + Express 5 + TypeScript | Frontend ile aynı dil, tipler paylaşılabilir |
 | Doğrulama | Zod | İstek gövdesi ve ortam değişkenleri için tip güvenli şema |
 | Veritabanı | PostgreSQL 17 (Docker) | Muhasebe için gerekli işlem (transaction) güvenliği ve sayısal hassasiyet |

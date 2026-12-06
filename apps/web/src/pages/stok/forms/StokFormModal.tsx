@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { TarihInput } from '@/components/TarihInput';
 import { KDV_ORANLARI, STOK_TDHP, STOK_TURLERI, STOK_TUR_ETIKET, formatMoney, type StokKart, type StokTur } from '@muhasebe/shared';
 import { Modal } from '@/components/Modal';
 import { MoneyInput } from '@/components/MoneyInput';
@@ -215,9 +216,9 @@ function StokFormInner({ onClose, stok, onSaved }: Props) {
               <Field label="Birim maliyet" hint="Boşsa alış fiyatı">
                 {(id) => <MoneyInput id={id} value={acilisMaliyeti} onChange={setAcilisMaliyeti} />}
               </Field>
-              <Field label="Tarih">{(id) => <input id={id} type="date" className={inputClass} {...yilAraligi()} value={f.acilisTarihi} onChange={set('acilisTarihi')} />}</Field>
+              <Field label="Tarih">{(id) => <TarihInput id={id} className={inputClass} {...yilAraligi()} value={f.acilisTarihi} onChange={set('acilisTarihi')} />}</Field>
               <div className="flex flex-col justify-end pb-2 text-right">
-                <p className="text-[11px] text-slate-500">Açılış değeri</p>
+                <p className="text-xs text-slate-500">Açılış değeri</p>
                 <p className="font-semibold text-slate-900 tabular-nums">{formatMoney(acilisTutar)}</p>
               </div>
             </div>

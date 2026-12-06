@@ -311,7 +311,7 @@ function DosyaSatiri({
         <p className="truncate text-xs font-medium text-slate-700" title={ad}>
           {ad}
         </p>
-        <p className="text-[11px] text-slate-400">
+        <p className="text-xs text-slate-400">
           {formatBoyut(boyut)} · {etiket}
         </p>
       </div>
@@ -327,7 +327,7 @@ export function KucukResim({ mime, kaynak, className = 'size-9' }: { mime: strin
   const { url } = useBlobUrl(belgeResimMi(mime) ? kaynak : null);
   if (url) return <img src={url} alt="" className={`${className} shrink-0 rounded-md border border-slate-200 bg-white object-cover`} />;
   return (
-    <span className={`${className} grid shrink-0 place-items-center rounded-md border border-slate-200 bg-white text-[10px] font-bold text-rose-600`}>
+    <span className={`${className} grid shrink-0 place-items-center rounded-md border border-slate-200 bg-white text-xs font-bold text-rose-600`}>
       {mime === 'application/pdf' ? 'PDF' : <FileIcon className="size-4 text-slate-400" />}
     </span>
   );

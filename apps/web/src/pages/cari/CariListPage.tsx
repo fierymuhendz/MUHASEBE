@@ -1,10 +1,11 @@
+import { useYeniParam } from '@/lib/yeniParam';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { CARI_TURLERI, CARI_TUR_ETIKET, formatMoney, type CariKart, type CariTur } from '@muhasebe/shared';
 import { PageHeader } from '@/components/PageHeader';
 import { Button, inputClass } from '@/components/form';
 import { ArrowDownLeftIcon, ArrowUpRightIcon, ChevronDownIcon, PlusIcon, SearchIcon, SortIcon, UsersIcon } from '@/components/icons';
-import { useSilme } from '@/components/silme/SilmeProvider';
+import { IslemMenusu, useSilme } from '@/components/silme/SilmeProvider';
 import { useCariStore } from '@/data/cariStore';
 import { Bakiye, CariAvatar, TUR_STIL, TurBadge, trCompare, trLower } from './cariUi';
 import { CariFormModal } from './forms/CariFormModal';
@@ -58,10 +59,10 @@ export function CariListPage() {
   const silme = useSilme();
   const navigate = useNavigate();
   const [adQ, setAdQ] = useState('');
-  const [soyadQ, setSoyadQ] = useState('');
   const [tur, setTur] = useState<CariTur | 'hepsi'>('hepsi');
   const [sort, setSort] = useState<Sort>({ key: 'ad', dir: 'asc' });
   const [yeniAcik, setYeniAcik] = useState(false);
+  useYeniParam(() => setYeniAcik(true));
 
   const bakiyeler = useMemo(() => {
     const m = new Map<string, number>();
@@ -77,12 +78,8 @@ export function CariListPage() {
 
   const liste = useMemo(() => {
     const a = trLower(adQ.trim());
-    const s = trLower(soyadQ.trim());
     const filtreli = store.cariler.filter(
-      (c) =>
-        (tur === 'hepsi' || c.tur === tur) &&
-        (!a || trLower(c.ad).includes(a)) &&
-        (!s || trLower(c.soyad ?? '').includes(s)),
+      (c) => (tur === 'hepsi' || c.tur === tur) && (!a || trLower(`${c.ad} ${c.soyad ?? ''} ${c.kod}`).includes(a) || trLower(`${c.soyad ?? ''} ${c.ad}`).includes(a)),
     );
     const yon = sort.dir === 'asc' ? 1 : -1;
     return filtreli.sort((x, y) => {
@@ -96,7 +93,7 @@ export function CariListPage() {
       else r = (bakiyeler.get(x.id) ?? 0) - (bakiyeler.get(y.id) ?? 0);
       return r * yon;
     });
-  }, [store.cariler, adQ, soyadQ, tur, sort, bakiyeler]);
+  }, [store.cariler, adQ, tur, sort, bakiyeler]);
 
   const ozet = useMemo(() => {
     let borclu = 0;
@@ -112,7 +109,7 @@ export function CariListPage() {
   const basliktanSirala = (key: SortKey) =>
     setSort((s) => ({ key, dir: s.key === key && s.dir === 'asc' ? 'desc' : 'asc' }));
 
-  const filtreVar = adQ || soyadQ || tur !== 'hepsi';
+  const filtreVar = adQ || tur !== 'hepsi';
 
   return (
     <div className="mx-auto max-w-7xl">
@@ -140,8 +137,7 @@ export function CariListPage() {
         {/* Araç çubuğu */}
         <div className="space-y-3 border-b border-slate-100 p-4">
           <div className="flex flex-col gap-2 md:flex-row">
-            <SearchBox label="Ad ile ara" value={adQ} onChange={setAdQ} placeholder="Ad / ünvan ile ara…" />
-            <SearchBox label="Soyad ile ara" value={soyadQ} onChange={setSoyadQ} placeholder="Soyad ile ara…" />
+            <SearchBox label="Cari ara" value={adQ} onChange={setAdQ} placeholder="Ad, soyad, ünvan ya da kod ile ara…" />
             <label className="relative md:w-64">
               <span className="sr-only">Sıralama</span>
               <SortIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400" />
@@ -162,7 +158,6 @@ export function CariListPage() {
                   <option value={`${sort.key}-${sort.dir}`}>Özel sıralama</option>
                 )}
               </select>
-              <ChevronDownIcon className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-slate-400" />
             </label>
           </div>
           <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-0.5" role="tablist" aria-label="Kod türü">
@@ -185,7 +180,6 @@ export function CariListPage() {
                 className="text-sm font-medium text-brand-600 hover:underline"
                 onClick={() => {
                   setAdQ('');
-                  setSoyadQ('');
                   setTur('hepsi');
                 }}
               >
@@ -210,9 +204,10 @@ export function CariListPage() {
                   </Th>
                   <th className="px-3 py-2.5 font-medium">Tür</th>
                   <th className="hidden px-3 py-2.5 font-medium lg:table-cell">İl</th>
-                  <Th onClick={() => basliktanSirala('bakiye')} aktif={sort.key === 'bakiye'} dir={sort.dir} className="pr-4 text-right" alignRight>
+                  <Th onClick={() => basliktanSirala('bakiye')} aktif={sort.key === 'bakiye'} dir={sort.dir} className="pr-1 text-right" alignRight>
                     Bakiye
                   </Th>
+                  <th className="w-12" />
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -234,13 +229,16 @@ export function CariListPage() {
                         </span>
                       </Link>
                     </td>
-                    <td className="px-3 py-2.5 text-slate-700">{c.soyad ? <Vurgu text={c.soyad} q={soyadQ.trim()} /> : <span className="text-slate-300">—</span>}</td>
+                    <td className="px-3 py-2.5 text-slate-700">{c.soyad ? <Vurgu text={c.soyad} q={adQ.trim()} /> : <span className="text-slate-300">—</span>}</td>
                     <td className="px-3 py-2.5">
                       <TurBadge tur={c.tur} />
                     </td>
                     <td className="hidden px-3 py-2.5 text-slate-500 lg:table-cell">{c.il ?? '—'}</td>
-                    <td className="py-2.5 pr-4 text-right font-medium">
+                    <td className="py-2.5 pr-1 text-right font-medium">
                       <Bakiye kurus={bakiyeler.get(c.id) ?? 0} />
+                    </td>
+                    <td className="py-2.5 pr-2 text-right">
+                      <IslemMenusu hedef={{ tur: 'cari', id: c.id }} />
                     </td>
                   </tr>
                 ))}
@@ -250,8 +248,9 @@ export function CariListPage() {
             {/* Mobil kart listesi */}
             <ul className="divide-y divide-slate-100 md:hidden">
               {liste.map((c) => (
-                <li key={c.id} {...silme.hedef({ tur: 'cari', id: c.id })}>
-                  <CariSatirMobil cari={c} bakiye={bakiyeler.get(c.id) ?? 0} adQ={adQ.trim()} soyadQ={soyadQ.trim()} />
+                <li key={c.id} {...silme.hedef({ tur: 'cari', id: c.id })} className="flex items-center gap-1 pr-2">
+                  <CariSatirMobil cari={c} bakiye={bakiyeler.get(c.id) ?? 0} adQ={adQ.trim()} />
+                  <IslemMenusu hedef={{ tur: 'cari', id: c.id }} />
                 </li>
               ))}
             </ul>
@@ -264,9 +263,9 @@ export function CariListPage() {
   );
 }
 
-function CariSatirMobil({ cari, bakiye, adQ, soyadQ }: { cari: CariKart; bakiye: number; adQ: string; soyadQ: string }) {
+function CariSatirMobil({ cari, bakiye, adQ }: { cari: CariKart; bakiye: number; adQ: string }) {
   return (
-    <Link to={`/cari/${cari.id}`} className="flex items-center gap-3 px-4 py-3 active:bg-slate-50">
+    <Link to={`/cari/${cari.id}`} className="flex min-w-0 flex-1 items-center gap-3 py-3 pl-4 active:bg-slate-50">
       <CariAvatar cari={cari} />
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium text-slate-900">
@@ -274,7 +273,7 @@ function CariSatirMobil({ cari, bakiye, adQ, soyadQ }: { cari: CariKart; bakiye:
           {cari.soyad && (
             <>
               {' '}
-              <Vurgu text={cari.soyad} q={soyadQ} />
+              <Vurgu text={cari.soyad} q={adQ} />
             </>
           )}
         </p>
@@ -294,7 +293,7 @@ function OzetKutu({ icon, tone, label, value }: { icon: ReactNode; tone: string;
     <div className="flex items-center gap-3 rounded-2xl border border-slate-200/80 bg-white px-4 py-3 shadow-sm">
       <span className={`hidden size-9 shrink-0 place-items-center rounded-xl sm:grid ${tone}`}>{icon}</span>
       <div className="min-w-0">
-        <p className="text-[11px] leading-tight font-medium text-slate-500 sm:text-xs">{label}</p>
+        <p className="text-xs leading-tight font-medium text-slate-500 sm:text-xs">{label}</p>
         <p className="truncate text-[15px] font-semibold text-slate-900 tabular-nums sm:text-base">{value}</p>
       </div>
     </div>
@@ -342,7 +341,7 @@ function Th({
         className={`inline-flex items-center gap-1 hover:text-slate-900 ${aktif ? 'text-slate-900' : ''} ${alignRight ? 'flex-row-reverse' : ''}`}
       >
         {children}
-        <span className={`text-[10px] ${aktif ? 'opacity-100' : 'opacity-30'}`}>{aktif && dir === 'desc' ? '▼' : '▲'}</span>
+        <span className={`text-xs ${aktif ? 'opacity-100' : 'opacity-30'}`}>{aktif && dir === 'desc' ? '▼' : '▲'}</span>
       </button>
     </th>
   );

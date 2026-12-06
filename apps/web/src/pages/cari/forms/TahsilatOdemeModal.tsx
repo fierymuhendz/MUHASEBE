@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { TarihInput } from '@/components/TarihInput';
 import { CARI_ISLEM_ETIKET, ODEME_SEKLI_ETIKET, formatMoney, type OdemeSekli } from '@muhasebe/shared';
 import { Modal } from '@/components/Modal';
 import { MoneyInput } from '@/components/MoneyInput';
@@ -81,7 +82,7 @@ export function TahsilatOdemeModal({
       <div className="space-y-4">
         <div className="grid grid-cols-2 gap-3">
           <Field label="Tarih" required>
-            {(id) => <input id={id} type="date" className={inputClass} {...yilAraligi()} value={tarih} onChange={(e) => setTarih(e.target.value)} />}
+            {(id) => <TarihInput id={id} className={inputClass} {...yilAraligi()} value={tarih} onChange={(e) => setTarih(e.target.value)} />}
           </Field>
           <Field label="Belge no" required>
             {(id) => <input id={id} className={`${inputClass} font-mono`} value={belgeNo} onChange={(e) => setBelgeNo(e.target.value)} />}

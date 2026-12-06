@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ComponentType, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   CARI_ISLEM_ETIKET,
@@ -16,8 +16,9 @@ import { Button, bugunISO, formatTarih } from '@/components/form';
 import { Kbd } from '@/components/Kbd';
 import { Modal } from '@/components/Modal';
 import { ayniKisayol, kisayolMetni, useKisayollar, type Kisayol } from '@/lib/kisayol';
-import { ArrowLeftIcon, BankIcon, ChequeIcon, CheckIcon, InvoiceIcon, MailIcon, MapPinIcon, PencilIcon, PhoneIcon, SwapIcon, CashIcon } from '@/components/icons';
-import { BelgeIsareti, SilDugmesi, useSilme } from '@/components/silme/SilmeProvider';
+import { ArrowLeftIcon, CheckIcon, MailIcon, MapPinIcon, PencilIcon, PhoneIcon } from '@/components/icons';
+import { BelgeIsareti, IslemMenusu, SilDugmesi, useSilme } from '@/components/silme/SilmeProvider';
+import { IslemCubugu } from '@/components/IslemCubugu';
 import { useCariStore } from '@/data/cariStore';
 import { BankaIslemModal } from '../banka/forms/BankaIslemModal';
 import { NotFoundPage } from '../NotFoundPage';
@@ -39,23 +40,44 @@ const islemEtiketi = (t: Islem) => (t === 'gelen-havale' || t === 'giden-havale'
 
 interface IslemGrubu {
   baslik: string;
-  aciklama: string;
-  icon: ComponentType<{ className?: string }>;
-  tone: string;
-  /** Grubun satırlarındaki renk noktası. */
-  nokta: string;
-  /** Tam satır kaplar (Faturalar: alt satırda, işlemleri yan yana). */
-  genis?: boolean;
   islemler: Islem[];
 }
 
 const ISLEM_GRUPLARI: IslemGrubu[] = [
-  { baslik: 'Fişler', aciklama: 'Kasa / banka', icon: CashIcon, tone: 'from-emerald-400 to-teal-500', nokta: 'bg-emerald-500', islemler: ['tahsilat', 'odeme'] },
-  { baslik: 'Havale / EFT', aciklama: 'Banka hesabı üzerinden', icon: BankIcon, tone: 'from-sky-400 to-cyan-500', nokta: 'bg-sky-500', islemler: ['gelen-havale', 'giden-havale'] },
-  { baslik: 'Dekontlar', aciklama: 'Virman ve açılış fişi', icon: SwapIcon, tone: 'from-indigo-500 to-violet-500', nokta: 'bg-violet-500', islemler: ['borc-dekontu', 'alacak-dekontu', 'devir'] },
-  { baslik: 'Çekler', aciklama: 'Portföy giriş / çıkış', icon: ChequeIcon, tone: 'from-fuchsia-500 to-pink-500', nokta: 'bg-fuchsia-500', islemler: ['cek-giris', 'cek-cikis'] },
-  { baslik: 'Faturalar', aciklama: 'Satış, alış, iade, perakende, müstahsil', icon: InvoiceIcon, tone: 'from-brand-500 to-sky-500', nokta: 'bg-brand-500', genis: true, islemler: [...FATURA_TURLERI] },
+  { baslik: 'Fişler', islemler: ['tahsilat', 'odeme'] },
+  { baslik: 'Havale / EFT', islemler: ['gelen-havale', 'giden-havale'] },
+  { baslik: 'Dekontlar', islemler: ['borc-dekontu', 'alacak-dekontu', 'devir'] },
+  { baslik: 'Çekler', islemler: ['cek-giris', 'cek-cikis'] },
+  { baslik: 'Faturalar', islemler: [...FATURA_TURLERI] },
 ];
+
+/** İşlem çubuğundaki kısa düğme adları (kısayol penceresi ve ipucu tam adı kullanır). */
+const ARAC_ETIKET: Partial<Record<Islem, string>> = {
+  tahsilat: 'Tahsilat',
+  odeme: 'Ödeme',
+  'gelen-havale': 'Gelen havale',
+  'giden-havale': 'Giden havale',
+  'borc-dekontu': 'Borç dekontu',
+  'alacak-dekontu': 'Alacak dekontu',
+  devir: 'Açılış fişi',
+  'cek-giris': 'Çek girişi',
+  'cek-cikis': 'Çek çıkışı',
+  'satis-faturasi': 'Satış',
+  'alis-faturasi': 'Alış',
+  'satis-iade-faturasi': 'Satış iade',
+  'alis-iade-faturasi': 'Alış iade',
+  'perakende-satis-faturasi': 'Perakende',
+  'perakende-satis-iade-faturasi': 'Perakende iade',
+  'mustahsil-makbuzu': 'Müstahsil',
+};
+const ARAC_YON: Partial<Record<Islem, 'giris' | 'cikis'>> = {
+  tahsilat: 'giris',
+  odeme: 'cikis',
+  'gelen-havale': 'giris',
+  'giden-havale': 'cikis',
+  'cek-giris': 'giris',
+  'cek-cikis': 'cikis',
+};
 
 /**
  * İşlem kısayolları. Kural: harf işlemin baş harfi; Shift aynı harfle ters yönü açar
@@ -164,140 +186,107 @@ export function CariKartPage() {
         Cari listesi
       </Link>
 
-      {/* Başlık kartı */}
-      <section className="relative overflow-hidden rounded-3xl border border-slate-200/80 bg-white p-5 shadow-sm sm:p-6">
-        <div className="pointer-events-none absolute -top-24 -right-24 size-64 rounded-full bg-brand-500/10 blur-3xl" />
-        <div className="relative flex flex-col gap-5 lg:flex-row lg:items-center">
-          <div className="flex min-w-0 flex-1 items-start gap-4">
-            <CariAvatar cari={cari} size="lg" />
+      {/* Başlık kartı ve işlem çubuğu */}
+      <section className="rounded-2xl border border-slate-200/80 bg-white px-4 py-4 shadow-sm sm:px-5">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex min-w-0 items-center gap-3">
+            <CariAvatar cari={cari} />
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="truncate text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl">{cariAdi(cari)}</h1>
+                <h1 className="truncate text-lg font-semibold tracking-tight text-slate-900">{cariAdi(cari)}</h1>
                 <TurBadge tur={cari.tur} />
+                <span className="font-mono text-xs text-slate-500">{cari.kod}</span>
               </div>
-              <p className="mt-0.5 font-mono text-sm text-slate-500">{cari.kod}</p>
-              <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-sm text-slate-600">
+              <div className="mt-0.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
                 {cari.telefon && (
                   <a href={`tel:${cari.telefon.replace(/\s/g, '')}`} className="inline-flex items-center gap-1.5 hover:text-brand-700">
-                    <PhoneIcon className="size-4 text-slate-400" />
+                    <PhoneIcon className="size-3.5 text-slate-400" />
                     {cari.telefon}
                   </a>
                 )}
                 {cari.eposta && (
                   <a href={`mailto:${cari.eposta}`} className="inline-flex items-center gap-1.5 hover:text-brand-700">
-                    <MailIcon className="size-4 text-slate-400" />
+                    <MailIcon className="size-3.5 text-slate-400" />
                     {cari.eposta}
                   </a>
                 )}
                 {cari.il && (
                   <span className="inline-flex items-center gap-1.5">
-                    <MapPinIcon className="size-4 text-slate-400" />
+                    <MapPinIcon className="size-3.5 text-slate-400" />
                     {[cari.ilce, cari.il].filter(Boolean).join(' / ')}
                   </span>
                 )}
               </div>
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-2 rounded-2xl bg-slate-50 p-3 sm:grid-cols-3 ring-1 ring-slate-200/70 ring-inset sm:gap-4 sm:p-4 lg:w-[28rem]">
-            <Rakam label="Toplam borç" value={formatMoney(ozet.borc)} />
-            <Rakam label="Toplam alacak" value={formatMoney(ozet.alacak)} />
-            <Rakam label="Bakiye" value={<Bakiye kurus={ozet.bakiye} />} vurgulu className="col-span-2 border-t border-slate-200/70 pt-2 sm:col-span-1 sm:border-0 sm:pt-0" />
-          </div>
-          <div className="flex gap-2 self-start lg:flex-col lg:self-center">
-            <Button variant="secondary" onClick={() => setDuzenle(true)}>
-              <PencilIcon className="size-4" />
-              Kartı düzenle
-            </Button>
-            <SilDugmesi hedef={{ tur: 'cari', id: cari.id }} etiket="Kartı sil" onSilindi={() => navigate('/cari')} />
+          <div className="flex flex-wrap items-end gap-x-6 gap-y-3 lg:flex-nowrap lg:gap-x-8">
+            <dl className="grid flex-1 grid-cols-3 gap-x-6 lg:flex lg:flex-none lg:items-end lg:gap-8">
+              <Rakam label="Toplam borç" value={formatMoney(ozet.borc)} />
+              <Rakam label="Toplam alacak" value={formatMoney(ozet.alacak)} />
+              <Rakam label="Bakiye" value={<Bakiye kurus={ozet.bakiye} />} vurgulu />
+            </dl>
+            <div className="flex gap-2">
+              <Button variant="secondary" onClick={() => setDuzenle(true)}>
+                <PencilIcon className="size-4" />
+                Kartı düzenle
+              </Button>
+              <SilDugmesi hedef={{ tur: 'cari', id: cari.id }} etiket="Kartı sil" onSilindi={() => navigate('/cari')} />
+            </div>
           </div>
         </div>
+        <IslemCubugu
+          ariaLabel="Yeni cari işlem"
+          gruplar={ISLEM_GRUPLARI.map((g) => ({
+            etiket: g.baslik === 'Faturalar' ? 'Fatura' : undefined,
+            ogeler: g.islemler.map((t) => ({
+              key: t,
+              etiket: ARAC_ETIKET[t] ?? islemEtiketi(t),
+              yon: ARAC_YON[t],
+              title: `${islemEtiketi(t)} (${kisayolMetni(ISLEM_KISAYOL[t])})`,
+              kisayol: kisayolMetni(ISLEM_KISAYOL[t]),
+              onClick: () => setAktif(t),
+            })),
+          }))}
+          sonuc={
+            <button
+              type="button"
+              onClick={() => setYardim(true)}
+              className="ml-auto hidden shrink-0 items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-500 transition hover:bg-slate-50 hover:text-slate-800 pointer-fine:inline-flex"
+            >
+              Klavye kısayolları
+              <Kbd kisayol={YARDIM_KISAYOL} />
+            </button>
+          }
+        />
       </section>
 
       <CariVadeOzeti cariId={cari.id} />
 
-      {/* Yeni işlem */}
-      <section aria-labelledby="yeni-islem-baslik" className="mt-5 overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
-        <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-3">
-          <div>
-            <h2 id="yeni-islem-baslik" className="text-sm font-semibold text-slate-900">
-              Yeni işlem
-            </h2>
-            <p className="text-xs text-slate-500">Bu cariye fiş, havale, dekont, fatura veya çek kaydı ekleyin</p>
-          </div>
-          <button
-            type="button"
-            onClick={() => setYardim(true)}
-            className="hidden shrink-0 items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-500 ring-1 ring-slate-200 transition ring-inset hover:bg-slate-50 hover:text-slate-800 pointer-fine:inline-flex"
-          >
-            Klavye kısayolları
-            <Kbd kisayol={YARDIM_KISAYOL} />
-          </button>
-        </div>
-        <div className="grid gap-px bg-slate-100 sm:grid-cols-2 lg:grid-cols-4">
-          {ISLEM_GRUPLARI.map((g) => (
-            <div key={g.baslik} className={`bg-white p-3 sm:p-4 ${g.genis ? 'sm:col-span-2 lg:col-span-4' : ''}`}>
-              <div className="mb-2.5 flex items-center gap-2.5 px-1">
-                <span className={`grid size-8 shrink-0 place-items-center rounded-lg bg-gradient-to-br text-white shadow-sm ${g.tone}`}>
-                  <g.icon className="size-4" />
-                </span>
-                <div className="min-w-0">
-                  <h3 className="text-sm leading-tight font-semibold text-slate-900">{g.baslik}</h3>
-                  <p className="truncate text-xs text-slate-500">{g.aciklama}</p>
-                </div>
-              </div>
-              <ul className={`grid grid-cols-2 gap-x-2 gap-y-0.5 ${g.genis ? 'lg:grid-cols-4' : 'sm:grid-cols-1'}`}>
-                {g.islemler.map((t) => {
-                  const k = ISLEM_KISAYOL[t];
-                  return (
-                    <li key={t}>
-                      <button
-                        type="button"
-                        onClick={() => setAktif(t)}
-                        title={`${islemEtiketi(t)} (${kisayolMetni(k)})`}
-                        aria-keyshortcuts={kisayolMetni(k)}
-                        className="group flex h-9 w-full items-center gap-2.5 rounded-lg px-2 text-left text-sm text-slate-700 transition outline-none hover:bg-slate-50 hover:text-slate-900 focus-visible:ring-2 focus-visible:ring-brand-500/40"
-                      >
-                        <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${g.nokta} opacity-70 group-hover:opacity-100`} />
-                        <span className="min-w-0 flex-1 truncate">{islemEtiketi(t)}</span>
-                        <Kbd kisayol={k} className="hidden opacity-70 group-hover:opacity-100 pointer-fine:inline-flex" />
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          ))}
-        </div>
-      </section>
-
       {/* Sekmeler */}
-      <section className="mt-5 overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
-        <div className="flex gap-1 border-b border-slate-100 px-3 pt-2" role="tablist">
-          {(
-            [
-              ['hareket', `Hareketler (${hareketler.length})`],
-              ['cek', `Çekler (${cekler.length})`],
-              ['bilgi', 'Kart bilgileri'],
-            ] as const
-          ).map(([k, l]) => (
-            <button
-              key={k}
-              type="button"
-              role="tab"
-              aria-selected={sekme === k}
-              onClick={() => setSekme(k)}
-              className={`-mb-px border-b-2 px-3 py-2.5 text-sm font-medium transition ${
-                sekme === k ? 'border-brand-600 text-brand-700' : 'border-transparent text-slate-500 hover:text-slate-800'
-              }`}
-            >
-              {l}
-            </button>
-          ))}
+      <section className="mt-4 overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
+        <div className="flex items-center gap-3 px-4 pt-3">
+          <div className="inline-flex rounded-xl bg-slate-100 p-1" role="tablist" aria-label="Cari kartı bölümleri">
+            {(
+              [
+                ['hareket', `Hareketler (${hareketler.length})`],
+                ['cek', `Çekler (${cekler.length})`],
+                ['bilgi', 'Kart bilgileri'],
+              ] as const
+            ).map(([k, l]) => (
+              <button
+                key={k}
+                type="button"
+                role="tab"
+                aria-selected={sekme === k}
+                onClick={() => setSekme(k)}
+                className={`rounded-lg px-3 py-1.5 text-sm font-medium whitespace-nowrap transition ${sekme === k ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
+              >
+                {l}
+              </button>
+            ))}
+          </div>
           {stokHareketSayisi > 0 && (
-            <Link
-              to={`/stok?sekme=hareketler&cari=${cari.id}`}
-              className="-mb-px ml-auto hidden items-center gap-1 self-center px-2 py-2 text-sm font-medium text-brand-600 hover:underline sm:inline-flex"
-            >
+            <Link to={`/stok?sekme=hareketler&cari=${cari.id}`} className="ml-auto hidden items-center gap-1 text-sm font-medium text-brand-600 hover:underline sm:inline-flex">
               Stok hareketleri ({stokHareketSayisi}) →
             </Link>
           )}
@@ -327,7 +316,7 @@ export function CariKartPage() {
               ))}
             </div>
             {gorunen.length === 0 ? (
-              <p className="px-4 pb-10 pt-6 text-center text-sm text-slate-500">Bu kartta henüz hareket yok. Yukarıdan bir işlem başlatın.</p>
+              <p className="px-4 pb-10 pt-6 text-center text-sm text-slate-500">Bu kartta henüz hareket yok. Üstteki işlem çubuğundan bir işlem başlatın.</p>
             ) : (
               <>
                 <table className="hidden w-full text-sm md:table">
@@ -339,7 +328,8 @@ export function CariKartPage() {
                       <th className="hidden px-3 py-2.5 font-medium lg:table-cell">Vade</th>
                       <th className="px-3 py-2.5 text-right font-medium">Borç</th>
                       <th className="px-3 py-2.5 text-right font-medium">Alacak</th>
-                      <th className="py-2.5 pr-4 text-right font-medium">Bakiye</th>
+                      <th className="py-2.5 pr-2 text-right font-medium">Bakiye</th>
+                      <th className="w-10" />
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -368,8 +358,11 @@ export function CariKartPage() {
                           <td className="hidden px-3 py-2.5 whitespace-nowrap text-slate-500 tabular-nums lg:table-cell">{formatTarih(h.vadeTarihi) || '—'}</td>
                           <td className="px-3 py-2.5 text-right whitespace-nowrap text-slate-900 tabular-nums">{h.borc ? formatMoney(h.borc) : ''}</td>
                           <td className="px-3 py-2.5 text-right whitespace-nowrap text-slate-900 tabular-nums">{h.alacak ? formatMoney(h.alacak) : ''}</td>
-                          <td className="py-2.5 pr-4 text-right font-medium whitespace-nowrap">
+                          <td className="py-2.5 pr-2 text-right font-medium whitespace-nowrap">
                             <Bakiye kurus={h.bakiye} />
+                          </td>
+                          <td className="px-2 text-right">
+                            <IslemMenusu hedef={{ tur: 'islem', islemId: h.islemId }} />
                           </td>
                         </tr>
                       );
@@ -383,9 +376,10 @@ export function CariKartPage() {
                       <td className="hidden lg:table-cell" />
                       <td className="px-3 py-3 text-right tabular-nums">{formatMoney(ozet.borc)}</td>
                       <td className="px-3 py-3 text-right tabular-nums">{formatMoney(ozet.alacak)}</td>
-                      <td className="py-3 pr-4 text-right">
+                      <td className="py-3 pr-2 text-right">
                         <Bakiye kurus={ozet.bakiye} />
                       </td>
+                      <td />
                     </tr>
                   </tfoot>
                 </table>
@@ -408,10 +402,11 @@ export function CariKartPage() {
                           <p className={`text-sm font-semibold tabular-nums ${h.borc ? 'text-slate-900' : 'text-rose-700'}`}>
                             {h.borc ? formatMoney(h.borc) : `− ${formatMoney(h.alacak)}`}
                           </p>
-                          <p className="text-[11px] text-slate-500">
+                          <p className="text-xs text-slate-500">
                             {h.borc ? 'Borç' : 'Alacak'} · <Bakiye kurus={h.bakiye} />
                           </p>
                         </div>
+                        <IslemMenusu hedef={{ tur: 'islem', islemId: h.islemId }} className="-mr-2" />
                       </li>
                     );
                   })}
@@ -442,6 +437,7 @@ export function CariKartPage() {
                     </div>
                     <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">{CEK_DURUM_ETIKET[c.durum]}</span>
                     <span className="w-32 text-right text-sm font-semibold text-slate-900 tabular-nums">{formatMoney(c.tutar)}</span>
+                    <IslemMenusu hedef={{ tur: 'cek', id: c.id, cikis: !giris }} />
                   </li>
                 );
               })}
@@ -529,7 +525,7 @@ export function CariKartPage() {
 
       {/* Bildirim */}
       {bildirim && (
-        <div role="status" className="login-enter fixed bottom-5 left-1/2 z-[60] flex -translate-x-1/2 items-center gap-2 rounded-full bg-slate-900 px-4 py-2.5 text-sm font-medium text-white shadow-xl">
+        <div role="status" className="login-enter fixed bottom-20 left-1/2 lg:bottom-5 z-[60] flex -translate-x-1/2 items-center gap-2 rounded-full bg-slate-900 px-4 py-2.5 text-sm font-medium text-white shadow-xl">
           <span className="grid size-5 place-items-center rounded-full bg-emerald-500">
             <CheckIcon className="size-3.5" />
           </span>
@@ -543,8 +539,8 @@ export function CariKartPage() {
 function Rakam({ label, value, vurgulu, className = '' }: { label: string; value: ReactNode; vurgulu?: boolean; className?: string }) {
   return (
     <div className={`min-w-0 ${className}`}>
-      <p className="truncate text-[11px] font-medium text-slate-500">{label}</p>
-      <p className={`truncate font-semibold tabular-nums ${vurgulu ? 'text-base sm:text-lg' : 'text-sm text-slate-900 sm:text-base'}`}>{value}</p>
+      <dt className="truncate text-xs font-medium text-slate-500">{label}</dt>
+      <dd className={`truncate font-semibold tabular-nums ${vurgulu ? 'text-xl tracking-tight' : 'text-sm text-slate-900 sm:text-base'}`}>{value}</dd>
     </div>
   );
 }
@@ -612,3 +608,4 @@ function CariVadeOzeti({ cariId }: { cariId: string }) {
     </section>
   );
 }
+

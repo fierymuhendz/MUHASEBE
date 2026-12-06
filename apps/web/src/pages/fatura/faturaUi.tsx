@@ -2,14 +2,15 @@
 import { CARI_ISLEM_ETIKET, FATURA_ODEME_TIPI_ETIKET, FATURA_TARAF, faturaOdemeTipi, type CariKart, type Fatura, type FaturaTuru } from '@muhasebe/shared';
 import { cariAdi } from '../cari/cariUi';
 
+/** Tür rozetleri nötr; türü yalnızca küçük renkli nokta ayırır (renk uyarı için saklı kalsın). */
 export const FATURA_STIL: Record<FaturaTuru, { dot: string; chip: string; kisa: string }> = {
-  'satis-faturasi': { dot: 'bg-brand-500', chip: 'bg-brand-50 text-brand-700 ring-brand-500/15', kisa: 'Satış' },
-  'alis-faturasi': { dot: 'bg-violet-500', chip: 'bg-violet-50 text-violet-700 ring-violet-500/15', kisa: 'Alış' },
-  'satis-iade-faturasi': { dot: 'bg-amber-500', chip: 'bg-amber-50 text-amber-700 ring-amber-500/20', kisa: 'Satış iade' },
-  'alis-iade-faturasi': { dot: 'bg-orange-500', chip: 'bg-orange-50 text-orange-700 ring-orange-500/20', kisa: 'Alış iade' },
-  'perakende-satis-faturasi': { dot: 'bg-cyan-500', chip: 'bg-cyan-50 text-cyan-700 ring-cyan-500/20', kisa: 'Perakende satış' },
-  'perakende-satis-iade-faturasi': { dot: 'bg-rose-500', chip: 'bg-rose-50 text-rose-700 ring-rose-500/15', kisa: 'Perakende iade' },
-  'mustahsil-makbuzu': { dot: 'bg-lime-500', chip: 'bg-lime-50 text-lime-700 ring-lime-500/20', kisa: 'Müstahsil' },
+  'satis-faturasi': { dot: 'bg-brand-500', chip: 'bg-slate-100 text-slate-700 ring-slate-500/10', kisa: 'Satış' },
+  'alis-faturasi': { dot: 'bg-violet-500', chip: 'bg-slate-100 text-slate-700 ring-slate-500/10', kisa: 'Alış' },
+  'satis-iade-faturasi': { dot: 'bg-amber-500', chip: 'bg-slate-100 text-slate-700 ring-slate-500/10', kisa: 'Satış iade' },
+  'alis-iade-faturasi': { dot: 'bg-orange-500', chip: 'bg-slate-100 text-slate-700 ring-slate-500/10', kisa: 'Alış iade' },
+  'perakende-satis-faturasi': { dot: 'bg-cyan-500', chip: 'bg-slate-100 text-slate-700 ring-slate-500/10', kisa: 'Perakende satış' },
+  'perakende-satis-iade-faturasi': { dot: 'bg-rose-500', chip: 'bg-slate-100 text-slate-700 ring-slate-500/10', kisa: 'Perakende iade' },
+  'mustahsil-makbuzu': { dot: 'bg-lime-500', chip: 'bg-slate-100 text-slate-700 ring-slate-500/10', kisa: 'Müstahsil' },
 };
 
 export function FaturaTurBadge({ tur, uzun }: { tur: FaturaTuru; uzun?: boolean }) {

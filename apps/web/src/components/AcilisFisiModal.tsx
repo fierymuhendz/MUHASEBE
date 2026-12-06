@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { TarihInput } from '@/components/TarihInput';
 import { formatMoney } from '@muhasebe/shared';
 import { Modal } from './Modal';
 import { MoneyInput } from './MoneyInput';
@@ -122,7 +123,7 @@ export function AcilisFisiModal({ hesap, mevcutBakiye, bakiyeGoster, yonlu, belg
         )}
         <div className="grid grid-cols-2 gap-3">
           <Field label="Tarih" required>
-            {(id) => <input id={id} type="date" className={inputClass} {...yilAraligi()} value={tarih} onChange={(e) => tarihDegis(e.target.value)} />}
+            {(id) => <TarihInput id={id} className={inputClass} {...yilAraligi()} value={tarih} onChange={(e) => tarihDegis(e.target.value)} />}
           </Field>
           <Field label="Fiş no" required>
             {(id) => (
@@ -147,17 +148,17 @@ export function AcilisFisiModal({ hesap, mevcutBakiye, bakiyeGoster, yonlu, belg
 
         <div className="grid grid-cols-3 divide-x divide-slate-200/70 rounded-2xl bg-slate-50 text-center ring-1 ring-slate-200/70 ring-inset">
           <div className="px-2 py-3">
-            <p className="text-[11px] font-medium text-slate-500">Mevcut bakiye</p>
+            <p className="text-xs font-medium text-slate-500">Mevcut bakiye</p>
             <p className="mt-0.5 text-sm font-semibold">{goster(mevcutBakiye)}</p>
           </div>
           <div className="px-2 py-3">
-            <p className="text-[11px] font-medium text-slate-500">{yonlu ? (yon === 'borc' ? 'Borç açılış' : 'Alacak açılış') : 'Açılış girişi'}</p>
+            <p className="text-xs font-medium text-slate-500">{yonlu ? (yon === 'borc' ? 'Borç açılış' : 'Alacak açılış') : 'Açılış girişi'}</p>
             <p className={`mt-0.5 text-sm font-semibold tabular-nums ${isaret > 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
               {isaret > 0 ? '+' : '−'} {formatMoney(tutar ?? 0)}
             </p>
           </div>
           <div className="px-2 py-3">
-            <p className="text-[11px] font-medium text-slate-500">Fiş sonrası</p>
+            <p className="text-xs font-medium text-slate-500">Fiş sonrası</p>
             <p className="mt-0.5 text-sm font-semibold">{goster(sonra)}</p>
           </div>
         </div>

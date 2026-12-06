@@ -66,8 +66,8 @@ export function gunFarki(a: string, b: string) {
 /** Vadeye kalan gün etiketi; sadece açık çeklerde gösterilir. */
 export function KalanGun({ vade, bugun }: { vade: string; bugun: string }) {
   const fark = gunFarki(bugun, vade);
-  if (fark < 0) return <span className="rounded-full bg-rose-50 px-1.5 py-0.5 text-[11px] font-medium text-rose-700 ring-1 ring-rose-500/20 ring-inset">{-fark} gün geçti</span>;
-  if (fark === 0) return <span className="rounded-full bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-700 ring-1 ring-amber-500/20 ring-inset">Bugün</span>;
-  if (fark <= 7) return <span className="rounded-full bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-700 ring-1 ring-amber-500/20 ring-inset">{fark} gün kaldı</span>;
-  return <span className="text-[11px] text-slate-500">{fark} gün kaldı</span>;
+  if (fark < 0) return <span className="rounded-full bg-rose-50 px-1.5 py-0.5 text-xs font-medium text-rose-700 ring-1 ring-rose-500/20 ring-inset">{-fark} gün geçti</span>;
+  if (fark === 0) return <span className="rounded-full bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-700 ring-1 ring-amber-500/20 ring-inset">Bugün</span>;
+  if (fark <= 7) return <span className="rounded-full bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-700 ring-1 ring-amber-500/20 ring-inset">{fark} gün kaldı</span>;
+  return <span className="text-xs text-slate-500">{fark} gün kaldı</span>;
 }

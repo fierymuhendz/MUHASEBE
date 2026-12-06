@@ -13,7 +13,7 @@ import { useAuth } from '@/auth/AuthContext';
 import { Modal } from '@/components/Modal';
 import { Button, Field, bugunISO, inputClass } from '@/components/form';
 import { OdemeIsaretModal } from '@/components/vade/OdemeIsaretModal';
-import { CheckIcon, ChevronRightIcon, EyeIcon, PaperclipIcon, PencilIcon, PlusIcon, TrashIcon } from '@/components/icons';
+import { CheckIcon, ChevronRightIcon, DotsIcon, EyeIcon, PaperclipIcon, PencilIcon, PlusIcon, TrashIcon } from '@/components/icons';
 import { BelgePenceresi, type BelgeKipi } from '@/components/belge/BelgePenceresi';
 import { DuzenlePenceresi, type Ekran } from './DuzenlePenceresi';
 import { CariFormModal } from '@/pages/cari/forms/CariFormModal';
@@ -37,6 +37,8 @@ interface SilmeCtx {
   belgeleriAc(islemId: string, kip?: BelgeKipi): void;
   /** Vade takibi: faturanın "Ödendi işaretle" penceresini açar (yalnızca takip işareti). */
   odemeyiAc(faturaId: string): void;
+  /** İşlem menüsünü verilen noktada açar (satırdaki ⋯ düğmesi). */
+  menuyuAc(h: SilmeHedefi, x: number, y: number, secenek?: SilmeSecenek): void;
 }
 
 const Ctx = createContext<SilmeCtx | null>(null);
@@ -142,7 +144,11 @@ export function SilmeProvider({ children }: { children: ReactNode }) {
     setMenu(null);
     setOdeme(faturaId);
   }, []);
-  const deger = useMemo(() => ({ hedef, silmeyiAc, duzenlemeyiAc, belgeleriAc, odemeyiAc }), [hedef, silmeyiAc, duzenlemeyiAc, belgeleriAc, odemeyiAc]);
+  const menuyuAc = useCallback((h: SilmeHedefi, x: number, y: number, secenek?: SilmeSecenek) => {
+    iptal();
+    setMenu({ hedef: h, secenek, x, y });
+  }, []);
+  const deger = useMemo(() => ({ hedef, silmeyiAc, duzenlemeyiAc, belgeleriAc, odemeyiAc, menuyuAc }), [hedef, silmeyiAc, duzenlemeyiAc, belgeleriAc, odemeyiAc, menuyuAc]);
 
   return (
     <Ctx.Provider value={deger}>
@@ -184,7 +190,7 @@ export function SilmeProvider({ children }: { children: ReactNode }) {
         />
       )}
       {mesaj && (
-        <div role="status" className="login-enter fixed bottom-5 left-1/2 z-[60] flex -translate-x-1/2 items-center gap-2 rounded-full bg-slate-900 px-4 py-2.5 text-sm font-medium text-white shadow-xl print:hidden">
+        <div role="status" className="login-enter fixed bottom-20 left-1/2 lg:bottom-5 z-[60] flex -translate-x-1/2 items-center gap-2 rounded-full bg-slate-900 px-4 py-2.5 text-sm font-medium text-white shadow-xl print:hidden">
           <span className="grid size-5 place-items-center rounded-full bg-emerald-500">
             <CheckIcon className="size-3.5" />
           </span>
@@ -208,6 +214,31 @@ export function SilmeProvider({ children }: { children: ReactNode }) {
 }
 
 /* ------------------------------------------------------------------ */
+
+/**
+ * Satırın görünür işlem düğmesi (⋯): sağ tık menüsünün aynısını açar (İncele, Düzenle, Belge, Sil…).
+ * Her liste satırının sonuna koyun; sağ tık / uzun basma kısayol olarak kalır.
+ */
+export function IslemMenusu({ hedef: h, secenek, className = '' }: { hedef: SilmeHedefi; secenek?: SilmeSecenek; className?: string }) {
+  const { menuyuAc } = useSilme();
+  return (
+    <button
+      type="button"
+      aria-label="İşlemler"
+      aria-haspopup="menu"
+      title="İşlemler (sağ tık da açar)"
+      onClick={(e) => {
+        e.stopPropagation();
+        const r = e.currentTarget.getBoundingClientRect();
+        menuyuAc(h, r.right - 240, r.bottom + 4, secenek);
+      }}
+      onContextMenu={(e) => e.stopPropagation()}
+      className={`islem-menusu inline-grid size-8 shrink-0 place-items-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 focus-visible:bg-slate-100 focus-visible:text-slate-700 ${className}`}
+    >
+      <DotsIcon className="size-5" />
+    </button>
+  );
+}
 
 function BaglamMenusu({
   hedef,
@@ -297,7 +328,7 @@ function BaglamMenusu({
         <button type="button" role="menuitem" onClick={() => onOdeme(takip.fatura.id)} className="flex w-full items-center gap-2 px-3 py-2.5 text-left font-medium text-emerald-700 hover:bg-emerald-50">
           <CheckIcon className="size-4" />
           <span className="flex-1">{takip.kalan > 0 ? (takip.yon === 'tahsil' ? 'Tahsil edildi işaretle…' : 'Ödendi işaretle…') : 'Ödeme işaretleri…'}</span>
-          {takip.odenen > 0 && takip.kalan > 0 && <span className="text-[11px] font-normal text-slate-400 tabular-nums">kalan {formatMoney(takip.kalan)}</span>}
+          {takip.odenen > 0 && takip.kalan > 0 && <span className="text-xs font-normal text-slate-400 tabular-nums">kalan {formatMoney(takip.kalan)}</span>}
         </button>
       )}
       {islemId && (
@@ -569,7 +600,7 @@ export function BelgeIsareti({ islemId, className = '' }: { islemId: string | un
       className={`inline-flex shrink-0 items-center gap-0.5 rounded-md px-1 py-0.5 align-middle text-slate-400 hover:bg-brand-50 hover:text-brand-600 print:hidden ${className}`}
     >
       <PaperclipIcon className="size-3.5" />
-      {n > 1 && <span className="text-[11px] font-semibold tabular-nums">{n}</span>}
+      {n > 1 && <span className="text-xs font-semibold tabular-nums">{n}</span>}
     </button>
   );
 }

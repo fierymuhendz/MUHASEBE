@@ -16,7 +16,7 @@ export function CariSekmeleri() {
       </NavLink>
       <NavLink to="/cari/vade-takibi" className={sinif}>
         Vade takibi
-        {geciken > 0 && <span className="rounded-full bg-rose-500 px-1.5 text-[11px] font-semibold text-white tabular-nums">{geciken}</span>}
+        {geciken > 0 && <span className="rounded-full bg-rose-500 px-1.5 text-xs font-semibold text-white tabular-nums">{geciken}</span>}
       </NavLink>
     </nav>
   );

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { TarihInput } from '@/components/TarihInput';
 import {
   CARI_ISLEM_ETIKET,
   CARI_ISLEM_YON,
@@ -267,32 +268,40 @@ export function FaturaModal({ tur: ilkTur, cari: sabitCari, duzenle, onClose, on
       icon={<IslemSimge tur={tur} className="size-10" />}
       footer={
         <>
-          {((denendi && hata) || kayitHatasi) && <p className="mr-auto text-xs text-rose-600">{kayitHatasi || hata}</p>}
+          {/* Toplamlar her zaman görünür: kaydetmeden önce kaydırmaya gerek yok. */}
+          <div className="mr-auto min-w-0">
+            {((denendi && hata) || kayitHatasi) ? (
+              <p className="text-xs text-rose-600">{kayitHatasi || hata}</p>
+            ) : (
+              <p className="hidden text-xs text-slate-500 tabular-nums sm:block">
+                {mustahsil ? 'Brüt' : 'Ara toplam'} {formatMoney(toplam.araToplam)}
+                {!mustahsil && <> · KDV {formatMoney(toplam.kdvToplam)}</>}
+              </p>
+            )}
+            <p className="text-sm text-slate-600">
+              {mustahsil ? 'Net ödenecek' : 'Genel toplam'} <span className="text-lg font-semibold text-slate-900 tabular-nums">{formatMoney(toplam.cariTutar)}</span>
+            </p>
+          </div>
           <Button variant="secondary" onClick={onClose}>
             Vazgeç
           </Button>
-          <Button onClick={kaydet}>
-            {duzenle ? 'Değişiklikleri kaydet' : 'Kaydet'} · {formatMoney(toplam.cariTutar)}
-          </Button>
+          <Button onClick={kaydet}>{duzenle ? 'Değişiklikleri kaydet' : 'Kaydet'}</Button>
         </>
       }
     >
       <div className="space-y-5">
         {/* Tür seçimi */}
-        <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1" role="radiogroup" aria-label="Fatura türü">
-          {FATURA_TURLERI.map((t) => (
-            <button
-              key={t}
-              type="button"
-              role="radio"
-              aria-checked={tur === t}
-              onClick={() => turDegistir(t)}
-              className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-medium transition ${tur === t ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
-            >
-              {CARI_ISLEM_ETIKET[t]}
-            </button>
-          ))}
-        </div>
+        <Field label="Belge türü" className="sm:max-w-xs">
+          {(id) => (
+            <select id={id} className={inputClass} value={tur} onChange={(e) => turDegistir(e.target.value as FaturaTuru)}>
+              {FATURA_TURLERI.map((t) => (
+                <option key={t} value={t}>
+                  {CARI_ISLEM_ETIKET[t]}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
 
         {/* Cari / perakende müşteri */}
         {!sabitCari && (
@@ -417,9 +426,8 @@ export function FaturaModal({ tur: ilkTur, cari: sabitCari, duzenle, onClose, on
           </Field>
           <Field label="Tarih" required>
             {(id) => (
-              <input
+              <TarihInput
                 id={id}
-                type="date"
                 className={inputClass}
                 {...yilAraligi()}
                 value={tarih}
@@ -447,7 +455,7 @@ export function FaturaModal({ tur: ilkTur, cari: sabitCari, duzenle, onClose, on
             <Field label="Vade">{(id) => <input id={id} disabled className={`${inputClass} bg-slate-50 text-slate-500`} value={odemeTipi === 'pesin' ? 'Peşin' : 'Vadesiz (açık hesap)'} />}</Field>
           ) : (
             <Field label="Vade tarihi" required hint={cari?.vadeGun ? `Kart vadesi: ${cari.vadeGun} gün` : undefined}>
-              {(id) => <input id={id} type="date" className={inputClass} value={vadeTarihi} onChange={(e) => setVadeTarihi(e.target.value)} />}
+              {(id) => <TarihInput id={id} className={inputClass} value={vadeTarihi} onChange={(e) => setVadeTarihi(e.target.value)} />}
             </Field>
           )}
           {!IADE(tur) && <Field label="Açıklama">{(id) => <input id={id} className={inputClass} value={aciklama} onChange={(e) => setAciklama(e.target.value)} />}</Field>}
@@ -640,17 +648,17 @@ function KasaEtkisi({ kasaAd, mevcut, tutar, cariVar }: { kasaAd: string; mevcut
     <div className="space-y-2">
       <div className="grid grid-cols-3 divide-x divide-slate-200/70 rounded-2xl bg-slate-50 text-center ring-1 ring-slate-200/70 ring-inset">
         <div className="px-2 py-3">
-          <p className="truncate text-[11px] font-medium text-slate-500">{kasaAd} bakiyesi</p>
+          <p className="truncate text-xs font-medium text-slate-500">{kasaAd} bakiyesi</p>
           <p className="mt-0.5 text-sm font-semibold text-slate-900 tabular-nums">{formatMoney(mevcut)}</p>
         </div>
         <div className="px-2 py-3">
-          <p className="text-[11px] font-medium text-slate-500">{tutar >= 0 ? 'Kasaya girer' : 'Kasadan çıkar'}</p>
+          <p className="text-xs font-medium text-slate-500">{tutar >= 0 ? 'Kasaya girer' : 'Kasadan çıkar'}</p>
           <p className={`mt-0.5 text-sm font-semibold tabular-nums ${tutar >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
             {tutar >= 0 ? '+' : '−'} {formatMoney(Math.abs(tutar))}
           </p>
         </div>
         <div className="px-2 py-3">
-          <p className="text-[11px] font-medium text-slate-500">İşlem sonrası</p>
+          <p className="text-xs font-medium text-slate-500">İşlem sonrası</p>
           <p className={`mt-0.5 text-sm font-semibold tabular-nums ${mevcut + tutar < 0 ? 'text-rose-700' : 'text-slate-900'}`}>{formatMoney(mevcut + tutar)}</p>
         </div>
       </div>
@@ -677,7 +685,7 @@ function StokBilgisi({ stokId, miktar, cikis, onKaldir }: { stokId?: string; mik
   const kalan = store.stokHesabi(st.id).ozet.kalan;
   const yetersiz = !hizmet && cikis && miktar > kalan;
   return (
-    <div className="col-span-6 -mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] lg:order-last lg:col-span-full">
+    <div className="col-span-6 -mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs lg:order-last lg:col-span-full">
       <span className="inline-flex items-center gap-1 rounded-full bg-brand-50 px-2 py-0.5 font-medium text-brand-700">
         <BoxIcon className="size-3" />
         <span className="font-mono">{st.kod}</span>
