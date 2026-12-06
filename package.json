@@ -12,8 +12,9 @@
     "dev:web": "npm run dev -w @muhasebe/web",
     "dev:api": "npm run dev -w @muhasebe/api",
     "build": "npm run build --workspaces --if-present",
-    "typecheck": "npm run typecheck --workspaces --if-present",
-    "test": "npm run test --workspaces --if-present"
+    "typecheck": "npm run typecheck --workspaces --if-present && tsc -p tools/zirve-senkron/tsconfig.json",
+    "test": "npm run test --workspaces --if-present",
+    "zirve-senkron:derle": "node tools/zirve-senkron/derle.mjs"
   },
   "engines": {
     "node": ">=22"

@@ -3,6 +3,10 @@ import type { ZirveDokum } from '@muhasebe/shared';
 // Web uygulamasının Zirve veritabanı dökümü çevirisi (saf fonksiyon).
 import { zirveDokumPaketi } from '../../web/src/data/zirveVeritabani';
 import { zirvePaketiUygula } from '../../web/src/data/zirveAktarim';
+import { zirveSenkronDurumu } from '../../web/src/data/zirveSenkron';
+import { degisikliktenSatir, farkHesapla, satirlariUygula } from '../../web/src/data/satirlar';
+import { durumTamamla } from '../../web/src/data/kalicilik';
+import { BOS_DURUM } from '../../web/src/data/bosDurum';
 
 const bos = () =>
   ({ cariler: [], hareketler: [], cekler: [], kasalar: [], kasaHareketleri: [], bankaHesaplari: [], bankaHareketleri: [], stoklar: [], stokHareketleri: [], faturalar: [], silinenler: [], belgeler: [], faturaOdemeleri: [], devredenFaturalar: [], devirler: [] }) as never;
@@ -93,5 +97,39 @@ describe('Zirve veritabanı dökümü', () => {
       ['satis', 2],
       ['devir', 10],
     ]);
+  });
+});
+
+describe('Zirve otomatik aktarımı (zirveSenkronDurumu)', () => {
+  // Sunucudaki hali taklit eder: yazılan değişiklikler satır olarak okunup depo kurulur.
+  const sunucudan = (s: never) => {
+    const { degisiklikler } = farkHesapla(undefined, undefined, s);
+    const taban = satirlariUygula(undefined, undefined, degisiklikler.map(degisikliktenSatir));
+    return { taban, ekran: durumTamamla(BOS_DURUM, taban.veri as never) };
+  };
+
+  it('aynı döküm tekrar uygulanınca hiçbir kayıt değişmez (zaman damgası dahil)', () => {
+    const ilk = zirveSenkronDurumu(bos(), DOKUM, '2025-03-01T08:00:00Z').veri;
+    const { taban, ekran } = sunucudan(ilk as never);
+    const ikinci = zirveSenkronDurumu(ekran, DOKUM, '2025-03-02T09:00:00Z').veri;
+    expect(farkHesapla(taban.veri, taban.siralar, ikinci).degisiklikler).toEqual([]);
+  });
+
+  it('Zirve\'de silinen fiş yalnızca kendi kayıtlarını değiştirir; diğer kimlikler ve sıralar korunur', () => {
+    const ilk = zirveSenkronDurumu(bos(), DOKUM, '2025-03-01T08:00:00Z').veri;
+    const { taban, ekran } = sunucudan(ilk as never);
+    const yeni = { ...DOKUM, islemler: DOKUM.islemler.filter((i) => i.REF !== 4) };
+    const sonra = zirveSenkronDurumu(ekran, yeni, '2025-03-02T09:00:00Z').veri;
+    const { degisiklikler } = farkHesapla(taban.veri, taban.siralar, sonra);
+    // Tahsilat fişi: cari satırı + kasa satırı silinir; başka kayıt yeniden yazılmaz.
+    expect(degisiklikler.filter((d) => d.v === null).map((d) => d.t).sort()).toEqual(['cari_hareketleri', 'kasa_hareketleri']);
+    expect(degisiklikler.filter((d) => d.v !== null && !d.id.startsWith('zo_'))).toEqual([]);
+  });
+
+  it('sitede elle girilen kayıtlara dokunmaz', () => {
+    const ilk = zirveSenkronDurumu(bos(), DOKUM, '2025-03-01T08:00:00Z').veri;
+    const elle = { id: 'elle-1', islemId: 'elle-1', cariId: 'zc_0001', tarih: '2025-02-01', belgeNo: 'X', islemTuru: 'dekont-borc', aciklama: 'elle', borc: 5, alacak: 0 };
+    const sonra = zirveSenkronDurumu({ ...ilk, hareketler: [...ilk.hareketler, elle] } as never, DOKUM).veri;
+    expect(sonra.hareketler.some((h) => h.id === 'elle-1')).toBe(true);
   });
 });

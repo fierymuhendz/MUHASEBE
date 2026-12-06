@@ -204,8 +204,16 @@ export function zirveDokumPaketi(state: State, d: ZirveDokum, simdi = new Date()
     kullanilanKodlar.add(kodSlug(cari.kod));
     return `zirve_${kodSlug(cari.kod)}_${tarih}_${kisa}_${ref}`;
   };
+  // Satır kimlikleri işlem içindeki sırayla verilir (genel sayaç değil): Zirve'de bir kayıt eklenip silinince
+  // diğer kayıtların kimliği değişmez, otomatik aktarım yalnızca değişen kayıtları yazar.
+  const sayaclar = new Map<string, number>();
+  const sira = (anahtar: string) => {
+    const n = sayaclar.get(anahtar) ?? 0;
+    sayaclar.set(anahtar, n + 1);
+    return n;
+  };
   const cariYaz = (h: Omit<CariHareket, 'id'>) => {
-    if (h.borc || h.alacak) hareketler.push({ ...h, id: `${h.islemId}_h${hareketler.length}` });
+    if (h.borc || h.alacak) hareketler.push({ ...h, id: `${h.islemId}_h${sira(`h|${h.islemId}`)}` });
   };
   /** Giriş/çıkış eksi olamaz: eksi tutar karşı sütuna geçer. */
   const artir = <T extends { giris: number; cikis: number }>(h: T): T => {
@@ -213,10 +221,10 @@ export function zirveDokumPaketi(state: State, d: ZirveDokum, simdi = new Date()
     return { ...h, giris: Math.max(net, 0), cikis: Math.max(-net, 0) };
   };
   const kasaYaz = (h: Omit<KasaHareket, 'id'>) => {
-    if (h.giris || h.cikis) kasaHareketleri.push({ ...artir(h), id: `zkh_${kasaHareketleri.length}_${h.islemId}` });
+    if (h.giris || h.cikis) kasaHareketleri.push({ ...artir(h), id: `zkh_${sira(`k|${h.islemId}`)}_${h.islemId}` });
   };
   const bankaYaz = (h: Omit<BankaHareket, 'id'>) => {
-    if (h.giris || h.cikis) bankaHareketleri.push({ ...artir(h), id: `zbh_${bankaHareketleri.length}_${h.islemId}` });
+    if (h.giris || h.cikis) bankaHareketleri.push({ ...artir(h), id: `zbh_${sira(`b|${h.islemId}`)}_${h.islemId}` });
   };
   const aciklamaYap = (i: ZirveDokumIslem) => [i.ISLEMAC, i.ACIKLAMA].filter(Boolean).join(' · ') || '-';
 
@@ -306,7 +314,7 @@ export function zirveDokumPaketi(state: State, d: ZirveDokum, simdi = new Date()
       if (!stok || !s.MIKTAR) continue;
       const net = kurus((s.TUTARTL ?? 0) - (s.INDTL ?? 0));
       stokHareketleri.push({
-        id: `zsh_${stokHareketleri.length}_${islemId}`,
+        id: `zsh_${sira(`s|${islemId}`)}_${islemId}`,
         stokId: stok.id,
         tarih,
         belgeNo,
@@ -330,7 +338,8 @@ export function zirveDokumPaketi(state: State, d: ZirveDokum, simdi = new Date()
       if (s.MIKTAR) uyarilar.push(`Stok fişi ${s.TURAC ?? s.TUR} (${s.STK ?? '?'}) alınmadı.`);
       continue;
     }
-    const id = `zsh_${stokHareketleri.length}_${s.TUR}_${s.TARIH}`;
+    const fis = `${s.TUR}_${s.TARIH}_${s.P_ID ?? s.EVRAKNO ?? ''}`;
+    const id = `zsh_${sira(`f|${fis}`)}_${fis}`;
     stokHareketleri.push({
       id,
       stokId: stok.id,

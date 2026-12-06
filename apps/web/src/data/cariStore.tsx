@@ -95,6 +95,7 @@ import { aktifFirma, useFirma } from './firma';
 import { aktifYil, aktifYilAyarla, islemTarihi, yilDisiHatasi } from './calismaYili';
 import { devirUygula, donemlereAyir, yeniYilDurumu, type DevirKaydi, type DevirSecimi, type Donemler } from './donemler';
 import { zirvePaketiUygula, type ZirvePaket } from './zirveAktarim';
+import { BOS_DURUM } from './bosDurum';
 import { eksiBakiyeEngeli } from './bakiyeKontrol';
 import { belgeSilmePlani, geriYuklemeEngeli, hedefIslemId, silmePlaniOlustur, sonBakiyeEngeli } from './silme';
 
@@ -498,24 +499,6 @@ const ORNEK_DURUM: State = {
   cariTurleri: VARSAYILAN_CARI_TUR_TANIMLARI,
 };
 
-const BOS_DURUM: State = {
-  cariler: [],
-  hareketler: [],
-  cekler: [],
-  kasalar: ORNEK_KASALAR.filter((k) => k.varsayilan),
-  kasaHareketleri: [],
-  bankaHesaplari: [],
-  bankaHareketleri: [],
-  stoklar: [],
-  stokHareketleri: [],
-  faturalar: [],
-  silinenler: [],
-  belgeler: [],
-  faturaOdemeleri: [],
-  devredenFaturalar: [],
-  devirler: [],
-  cariTurleri: VARSAYILAN_CARI_TUR_TANIMLARI,
-};
 
 /** Depo arayüzü: verilen duruma göre okuma yardımcıları ve kayıt fonksiyonları (yazmalar `dispatch` ile). */
 function apiOlustur(state: State, dispatch: (a: Action) => void) {
