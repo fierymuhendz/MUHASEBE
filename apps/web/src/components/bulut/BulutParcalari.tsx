@@ -59,7 +59,7 @@ export function BulutKapisi({ children }: { children: ReactNode }) {
   if (durum.asama === 'yukleniyor' || durum.asama === 'bekliyor') {
     return (
       <TamEkran>
-        <p className="text-sm text-slate-600">Veriler buluttan yükleniyor…</p>
+        <p className="text-sm text-slate-600">{durum.bilgi ?? 'Veriler buluttan yükleniyor…'}</p>
       </TamEkran>
     );
   }
