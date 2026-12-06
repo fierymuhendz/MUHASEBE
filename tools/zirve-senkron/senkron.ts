@@ -22,7 +22,9 @@ import type { State } from '../../apps/web/src/data/cariStore';
 const BULUT_SURUM = 6;
 const PARCA_BOYUTU = 1000;
 const EN_KUCUK_PARCA = 50;
-const OKUMA_SAYFASI = 10000;
+/** Okuma sayfası; sunucu zaman aşımında yarıya iner (en az `EN_KUCUK_OKUMA`). */
+const OKUMA_SAYFASI = 2000;
+const EN_KUCUK_OKUMA = 100;
 
 interface Ayar {
   supabaseUrl: string;
@@ -45,8 +47,13 @@ async function satirlariOku(sb: SupabaseClient, firma: string, yil: number) {
   const satirlar: SunucuSatiri[] = [];
   let imlec: [string, string] | null = null;
   let ilk: { revizyon: number; surum: number } | null = null;
+  let sinir = OKUMA_SAYFASI;
   do {
-    const { data, error } = await sb.rpc('donem_oku', { f: firma, y: yil, sonra: 0, imlec_tablo: imlec?.[0] ?? null, imlec_id: imlec?.[1] ?? null, sinir: OKUMA_SAYFASI });
+    const { data, error } = await sb.rpc('donem_oku', { f: firma, y: yil, sonra: 0, imlec_tablo: imlec?.[0] ?? null, imlec_id: imlec?.[1] ?? null, sinir });
+    if (error && zamanAsimiMi(error) && sinir > EN_KUCUK_OKUMA) {
+      sinir = Math.max(EN_KUCUK_OKUMA, Math.floor(sinir / 2));
+      continue;
+    }
     if (error) throw new Error(`Bulut okunamadı: ${error.message}`);
     const y = data as { revizyon: number; surum: number; satirlar: [Tablo, string, unknown, number, boolean][]; devam: [string, string] | null };
     ilk ??= { revizyon: Number(y.revizyon), surum: Number(y.surum) };
