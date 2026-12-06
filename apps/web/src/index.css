@@ -167,3 +167,31 @@ select:not([multiple]) {
   outline: 2px solid var(--color-brand-500);
   outline-offset: -2px;
 }
+
+/* ------------------------------------------------------------------ */
+/* Ana ekrandan tam ekran açılan uygulama (PWA, viewport-fit=cover)     */
+/* ------------------------------------------------------------------ */
+/* iOS durum çubuğu (saat, pil) beyaz yazılıdır ve içeriğin üstüne biner: üst çubukların üstüne güvenli alan
+   kadar marka renginde şerit konur. Tarayıcı sekmesinde env() değerleri 0'dır, hiçbir şey değişmez. */
+:root {
+  --durum-cubugu: #1d4ed8;
+}
+.dark {
+  --durum-cubugu: #0b1220;
+}
+.ust-guvenli {
+  border-top: env(safe-area-inset-top, 0px) solid var(--durum-cubugu);
+}
+.ust-guvenli.h-14 {
+  height: calc(3.5rem + env(safe-area-inset-top, 0px));
+}
+html {
+  -webkit-tap-highlight-color: transparent;
+}
+@media (display-mode: standalone) {
+  /* Uygulama gibi: sayfa kenardan çekilince esneyip boşluk göstermesin. */
+  html,
+  body {
+    overscroll-behavior-y: none;
+  }
+}

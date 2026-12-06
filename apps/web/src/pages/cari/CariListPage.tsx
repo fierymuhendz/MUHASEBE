@@ -352,7 +352,7 @@ export function CariListPage() {
       {seciliListe.length > 0 && (
         <>
           <div className="h-20" aria-hidden />
-          <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center p-3 sm:bottom-4">
+          <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:bottom-4 sm:pb-3">
             <div
               role="toolbar"
               aria-label="Toplu işlemler"

@@ -32,7 +32,7 @@ export function FirmaSecPage() {
     <div className="relative min-h-full overflow-hidden bg-slate-50">
       <div className="pointer-events-none absolute -top-40 -left-32 size-[32rem] rounded-full bg-brand-500/10 blur-3xl" />
       <div className="pointer-events-none absolute -top-24 right-[-8rem] size-[28rem] rounded-full bg-violet-500/10 blur-3xl" />
-      <header className="relative z-10 border-b border-slate-200/70 bg-white/70 backdrop-blur">
+      <header className="ust-guvenli relative z-10 border-b border-slate-200/70 bg-white/70 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-3xl items-center justify-between gap-4 px-4 sm:px-6">
           <Brand />
           <KullaniciMenu />

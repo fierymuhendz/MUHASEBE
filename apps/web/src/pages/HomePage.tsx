@@ -24,6 +24,7 @@ import { DevirDugmesi } from '@/components/devir/DevirModal';
 import { GeciciSifreKapisi, KullaniciMenu, SaltOkunurUyarisi, SifreUyarisi } from '@/auth/OturumParcalari';
 import { BulutDurumu, BulutUyarilari } from '@/components/bulut/BulutParcalari';
 import { BULUT_MODU } from '@/lib/supabase';
+import { YuklemeOnerisi } from '@/components/pwa/MobilUygulama';
 
 /* ------------------------------------------------------------------ */
 /* Özet şeridi                                                          */
@@ -252,7 +253,7 @@ export function HomePage() {
       <div className="pointer-events-none absolute -top-40 -left-32 size-[32rem] rounded-full bg-brand-500/10 blur-3xl" />
       <div className="pointer-events-none absolute -top-24 right-[-8rem] size-[28rem] rounded-full bg-violet-500/10 blur-3xl" />
 
-      <header className="relative z-10 border-b border-slate-200/70 bg-white/70 backdrop-blur">
+      <header className="ust-guvenli relative z-10 border-b border-slate-200/70 bg-white/70 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
           <Brand />
           <div className="flex items-center gap-2 sm:gap-3">
@@ -270,8 +271,9 @@ export function HomePage() {
         </div>
       </header>
 
-      <main className="relative z-10 mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
+      <main className="relative z-10 mx-auto max-w-6xl px-4 py-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:px-6 sm:py-8">
         <CalismaYiliRozeti className="mb-4 md:hidden" />
+        <YuklemeOnerisi className="mb-4" />
         <BulutUyarilari className="mb-4" />
         <SifreUyarisi className="mb-4" />
         <SaltOkunurUyarisi className="mb-4" />

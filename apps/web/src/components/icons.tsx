@@ -335,3 +335,34 @@ export const BuildingIcon = ({ className }: IconProps) => (
     <path d="M8 8h3M8 12h3M8 16h3" />
   </svg>
 );
+
+export const BellIcon = ({ className }: IconProps) => (
+  <svg {...base} className={className}>
+    <path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15L6 16.5Z" />
+    <path d="M10 20.5a2.2 2.2 0 0 0 4 0" />
+  </svg>
+);
+
+/** iOS "Paylaş" düğmesinin simgesi (Ana Ekrana Ekle yönergesi için). */
+export const ShareIcon = ({ className }: IconProps) => (
+  <svg {...base} className={className}>
+    <path d="M12 14.5V3M8 6.5 12 2.5l4 4" />
+    <path d="M8.5 10H7a2 2 0 0 0-2 2v7.5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V12a2 2 0 0 0-2-2h-1.5" />
+  </svg>
+);
+
+/** Kare içinde artı (iOS "Ana Ekrana Ekle" seçeneğinin simgesi). */
+export const PlusSquareIcon = ({ className }: IconProps) => (
+  <svg {...base} className={className}>
+    <rect x="3.5" y="3.5" width="17" height="17" rx="4" />
+    <path d="M12 8.5v7M8.5 12h7" />
+  </svg>
+);
+
+/** Akıllı telefon (mobil uygulama). */
+export const SmartphoneIcon = ({ className }: IconProps) => (
+  <svg {...base} className={className}>
+    <rect x="6.5" y="2.5" width="11" height="19" rx="2.5" />
+    <path d="M10.5 18.5h3" />
+  </svg>
+);

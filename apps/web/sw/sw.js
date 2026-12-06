@@ -1,0 +1,146 @@
+/*
+ * Muhasebe hizmet çalışanı (service worker): ana ekrana eklenen uygulamanın hızlı açılması, bağlantı yokken
+ * uygulama kabuğunun açılması ve bildirime dokununca ilgili sayfanın açılması.
+ *
+ * VERİ GÜVENLİĞİ: Yalnızca uygulamanın kendi dosyalarını (HTML, derlenmiş JS/CSS, simgeler) önbelleğe alır.
+ * localStorage, IndexedDB ve bulut (Supabase, başka alan adı) isteklerine hiç dokunmaz; GET dışındaki
+ * istekler ve başka alan adları olduğu gibi ağa gider. Önbellek silinse bile veri kaybı olmaz.
+ */
+// Derlemede (vite.config.ts → swEklentisi) doldurulur: sürüm = derleme özeti, VARLIKLAR = önceden indirilecek dosyalar.
+// Her derlemede dosya değiştiği için tarayıcı yeni sürümü kendiliğinden kurar.
+const SURUM = '__SURUM__';
+const VARLIKLAR = /* __VARLIKLAR__ */ [];
+const KABUK = `muhasebe-kabuk-${SURUM}`;
+// Derlenmiş dosyalar adlarında içerik özeti taşır (değişmez); sürümler arası korunur ki açık eski sekme
+// sonradan yüklediği parçaları bulabilsin. En fazla VARLIK_SINIR dosya tutulur (en eskiler silinir).
+const VARLIK = 'muhasebe-varlik';
+const VARLIK_SINIR = 400;
+
+const KAPSAM = new URL(self.registration.scope);
+const INDEX = new URL('./', KAPSAM).href;
+
+/** Kurulumda uygulama kabuğu ve tüm sayfa dosyaları indirilir: hiç açılmamış sayfa da bağlantısız açılır. */
+self.addEventListener('install', (e) => {
+  e.waitUntil(
+    Promise.all([
+      caches
+        .open(KABUK)
+        .then((c) => c.add(new Request(INDEX, { cache: 'reload' })))
+        .catch(() => {}),
+      caches.open(VARLIK).then(async (c) => {
+        for (const yol of VARLIKLAR) {
+          const url = new URL(yol, KAPSAM).href;
+          if (await c.match(url, { ignoreVary: true })) continue;
+          try {
+            const y = await fetch(url);
+            if (y.ok) await c.put(url, y);
+          } catch {
+            /* bağlantı koparsa sonraki açılışta istenince alınır */
+          }
+        }
+      }),
+    ]).then(() => self.skipWaiting()),
+  );
+});
+
+self.addEventListener('activate', (e) => {
+  e.waitUntil(
+    caches
+      .keys()
+      .then((adlar) => Promise.all(adlar.filter((a) => a.startsWith('muhasebe-kabuk-') && a !== KABUK).map((a) => caches.delete(a))))
+      .then(varlikSinirla)
+      .then(() => self.clients.claim()),
+  );
+});
+
+async function varlikSinirla() {
+  const c = await caches.open(VARLIK);
+  const anahtarlar = await c.keys();
+  const guncel = new Set(VARLIKLAR.map((y) => new URL(y, KAPSAM).href));
+  // En eskiden başlayarak, bu sürümün dosyalarına dokunmadan sınırın altına in.
+  let fazla = anahtarlar.length - VARLIK_SINIR;
+  for (const k of anahtarlar) {
+    if (fazla <= 0) break;
+    if (guncel.has(k.url)) continue;
+    await c.delete(k);
+    fazla--;
+  }
+}
+
+/** Sayfa açılışı: önce ağ (her zaman en yeni sürüm), bağlantı yoksa son kaydedilen uygulama kabuğu. */
+async function sayfa(istek) {
+  try {
+    const yanit = await fetch(istek);
+    // GitHub Pages derin bağlantılarda 404.html (aynı uygulama) döner; yalnızca kök sayfa kabuk olarak saklanır.
+    if (yanit.ok && new URL(istek.url).href === INDEX) {
+      const kopya = yanit.clone();
+      caches.open(KABUK).then((c) => c.put(INDEX, kopya));
+    }
+    return yanit;
+  } catch {
+    const kayitli = await caches.match(INDEX, { cacheName: KABUK, ignoreVary: true });
+    if (kayitli) return kayitli;
+    return new Response(
+      '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Muhasebe</title>' +
+        '<body style="font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;color:#334155;text-align:center">' +
+        '<div><p style="font-size:18px;font-weight:600">İnternet bağlantısı yok</p><p>Bağlantı gelince sayfayı yenileyin.</p></div>',
+      { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } },
+    );
+  }
+}
+
+/** Derlenmiş dosyalar: önce önbellek (değişmezler), yoksa ağdan alıp sakla. */
+async function varlik(istek) {
+  const c = await caches.open(VARLIK);
+  // ignoreVary: modül içe aktarmaları Origin başlığı gönderir; sunucunun Vary başlığı yüzünden kayıt kaçmasın.
+  const kayitli = await c.match(istek.url, { ignoreVary: true });
+  if (kayitli) return kayitli;
+  const yanit = await fetch(istek);
+  if (yanit.ok) {
+    await c.put(istek.url, yanit.clone());
+    varlikSinirla();
+  }
+  return yanit;
+}
+
+/** Simge, açılış ekranı, uygulama tanımı: önbellekten hemen, arkada güncelle. */
+async function gorsel(istek) {
+  const c = await caches.open(KABUK);
+  const kayitli = await c.match(istek.url, { ignoreVary: true });
+  const ag = fetch(istek)
+    .then((y) => {
+      if (y.ok) c.put(istek.url, y.clone());
+      return y;
+    })
+    .catch(() => kayitli);
+  return kayitli || ag;
+}
+
+self.addEventListener('fetch', (e) => {
+  const istek = e.request;
+  if (istek.method !== 'GET') return;
+  const url = new URL(istek.url);
+  // Başka alan adları (bulut veritabanı, yazı tipleri vb.) ve kapsam dışı yollar: hiç karışma.
+  if (url.origin !== KAPSAM.origin || !url.pathname.startsWith(KAPSAM.pathname)) return;
+  const yol = url.pathname.slice(KAPSAM.pathname.length);
+  if (istek.mode === 'navigate') return e.respondWith(sayfa(istek));
+  if (yol.startsWith('assets/')) return e.respondWith(varlik(istek));
+  if (yol.startsWith('icons/') || yol.startsWith('splash/') || yol === 'manifest.webmanifest') return e.respondWith(gorsel(istek));
+  // Diğer her şey (ör. araclar/ indirmeleri, /api): doğrudan ağ.
+});
+
+/** Bildirime dokununca: açık uygulama penceresi varsa ona geç ve sayfayı aç, yoksa yeni pencere aç. */
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const hedef = new URL((e.notification.data && e.notification.data.url) || './', KAPSAM).href;
+  e.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((pencereler) => {
+      const pencere = pencereler.find((p) => p.url.startsWith(KAPSAM.href));
+      if (pencere) {
+        pencere.postMessage({ tur: 'git', url: hedef });
+        return pencere.focus();
+      }
+      return self.clients.openWindow(hedef);
+    }),
+  );
+});
