@@ -22,7 +22,9 @@ const HESAP_BAGLANTILARI = [
 
 export function AyarlarPage() {
   const { kullanici } = useAuth();
-  const { yillar, yilVerisi, yilYuklu, yillariYukle, siteyiSifirla } = useCalismaYili();
+  const { yil: acikYil, yillar, yilVerisi, yilYuklu, yillariYukle, siteyiSifirla } = useCalismaYili();
+  // Sıfırlanacak yıllar: varsayılan yalnızca açık çalışma yılı.
+  const [secilen, setSecilen] = useState<number[]>([]);
   const [yukleniyor, setYukleniyor] = useState(false);
   const firmaAd = firmaAdi(useFirma().firma);
   const yonetici = kullanici?.rol === 'admin';
@@ -51,6 +53,7 @@ export function AyarlarPage() {
 
   function kapat() {
     setAcik(false);
+    setSecilen([]);
     setOnay('');
     setAnladim(false);
   }
@@ -69,16 +72,31 @@ export function AyarlarPage() {
     }
   }
 
+  // Seçilen yıllar özet için yüklenir (bulutta yalnızca açılan yıllar indirilir).
+  const secilenEksik = secilen.filter((y) => !yilYuklu(y));
+  async function yilSecimi(y: number, secili: boolean) {
+    setSecilen((l) => (secili ? [...new Set([...l, y])].sort((a, b) => a - b) : l.filter((x) => x !== y)));
+    if (secili && !yilYuklu(y)) {
+      setHata(null);
+      try {
+        await yillariYukle([y]);
+      } catch (e) {
+        setHata(e instanceof Error ? e.message : 'Yıl yüklenemedi.');
+      }
+    }
+  }
+
   function sifirlamayiAc() {
     setAcik(true);
-    if (eksikYillar.length) void digerYillariYukle();
+    setSecilen(acikYil && yillar.includes(acikYil) ? [acikYil] : []);
   }
 
   async function sifirla() {
     setHata(null);
     try {
-      await siteyiSifirla();
-      setSonuc(`${firmaAd} sıfırlandı: ${yillar.join(', ')} çalışma yıllarının tüm kayıtları silindi. Kullanıcılar ve girişler aynen duruyor.`);
+      const liste = [...secilen];
+      await siteyiSifirla(liste);
+      setSonuc(`${firmaAd}: ${liste.join(', ')} çalışma ${liste.length > 1 ? 'yıllarının' : 'yılının'} tüm kayıtları silindi. Diğer yıllar, kullanıcılar ve girişler aynen duruyor.`);
       kapat();
     } catch (e) {
       setHata(e instanceof Error ? e.message : 'Sıfırlama yapılamadı.');
@@ -176,14 +194,14 @@ export function AyarlarPage() {
           <h2 className="text-sm font-semibold text-rose-700">Tehlikeli bölge</h2>
           <div className="mt-2 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="text-sm text-slate-600">
-              <p className="font-medium text-slate-900">Siteyi sıfırla</p>
+              <p className="font-medium text-slate-900">Yıl verilerini sıfırla</p>
               <p className="mt-0.5">
-                Yalnızca açık firmanın (<b>{firmaAd}</b>) tüm çalışma yıllarındaki cari, kasa, banka, çek, stok, fatura kayıtları ve kartlar
-                silinir; firma boş başlar. Diğer firmalar, kullanıcılar ve giriş bilgileri silinmez.
+                Açık firmanın (<b>{firmaAd}</b>) seçtiğiniz çalışma yıllarındaki cari, kasa, banka, çek, stok, fatura kayıtları ve kartlar silinir;
+                o yıllar boş başlar. Seçmediğiniz yıllar, diğer firmalar, kullanıcılar ve giriş bilgileri silinmez.
               </p>
             </div>
-            <Button variant="danger" className="shrink-0" onClick={sifirlamayiAc}>
-              Siteyi sıfırla
+            <Button variant="danger" className="shrink-0" onClick={sifirlamayiAc} disabled={!yillar.length}>
+              Verileri sıfırla
             </Button>
           </div>
         </div>
@@ -192,26 +210,42 @@ export function AyarlarPage() {
       <Modal
         open={acik}
         onClose={kapat}
-        title="Siteyi sıfırla"
-        subtitle="Bu işlem tüm cihazlarda verileri siler"
+        title="Yıl verilerini sıfırla"
+        subtitle="Bu işlem seçilen yılların verilerini tüm cihazlarda siler"
         footer={
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <Button variant="secondary" onClick={kapat}>
               Vazgeç
             </Button>
-            <Button variant="danger" disabled={!anladim || eksikYillar.length > 0 || onay.trim().toLocaleUpperCase('tr-TR') !== ONAY_METNI} onClick={() => void sifirla()}>
+            <Button variant="danger" disabled={!anladim || !secilen.length || secilenEksik.length > 0 || onay.trim().toLocaleUpperCase('tr-TR') !== ONAY_METNI} onClick={() => void sifirla()}>
               Kalıcı olarak sıfırla
             </Button>
           </div>
         }
       >
         <div className="space-y-3 text-sm text-slate-700">
+          <div>
+            <p className="mb-1.5 text-xs font-medium text-slate-600">Sıfırlanacak çalışma yılları</p>
+            <div className="flex flex-wrap gap-2">
+              {yillar.map((y) => (
+                <label
+                  key={y}
+                  className={`flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-1.5 tabular-nums ${secilen.includes(y) ? 'border-rose-300 bg-rose-50 text-rose-800' : 'border-slate-200 bg-white'}`}
+                >
+                  <input type="checkbox" className="size-4 accent-rose-600" checked={secilen.includes(y)} onChange={(e) => void yilSecimi(y, e.target.checked)} />
+                  {y}
+                  {y === acikYil && <span className="text-xs text-slate-500">(açık)</span>}
+                </label>
+              ))}
+            </div>
+          </div>
           <p>
-            <b>{firmaAd}</b> firmasının şu kayıtlarının hepsi silinecek (diğer firmalar etkilenmez):
+            <b>{firmaAd}</b> firmasının seçilen yıllardaki kayıtlarının hepsi silinecek (diğer yıllar ve firmalar etkilenmez):
           </p>
           <ul className="list-disc space-y-1 pl-5">
-            {eksikYillar.length > 0 && <li className="list-none text-slate-500">Tüm yılların verileri yükleniyor…</li>}
-            {ozet.filter((o) => o.yuklu).map((o) => (
+            {!secilen.length && <li className="list-none text-slate-500">Yıl seçilmedi.</li>}
+            {secilenEksik.length > 0 && <li className="list-none text-slate-500">{secilenEksik.join(', ')} verileri yükleniyor…</li>}
+            {ozet.filter((o) => o.yuklu && secilen.includes(o.yil)).map((o) => (
               <li key={o.yil}>
                 <b>{o.yil}</b>: {o.cari.toLocaleString('tr-TR')} cari kartı, {o.hareket.toLocaleString('tr-TR')} hareket, {o.fatura.toLocaleString('tr-TR')} fatura,{' '}
                 {o.cek.toLocaleString('tr-TR')} çek, {o.stok.toLocaleString('tr-TR')} stok kartı
@@ -224,7 +258,7 @@ export function AyarlarPage() {
           </p>
           <label className="flex items-start gap-2">
             <input type="checkbox" className="mt-0.5 size-4 accent-rose-600" checked={anladim} onChange={(e) => setAnladim(e.target.checked)} />
-            <span>Tüm verilerin silineceğini anladım.</span>
+            <span>Seçilen yılların tüm verilerinin silineceğini anladım.</span>
           </label>
           <div>
             <label className="mb-1.5 block text-xs font-medium text-slate-600">
