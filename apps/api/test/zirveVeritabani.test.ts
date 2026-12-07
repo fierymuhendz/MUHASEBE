@@ -100,6 +100,40 @@ describe('Zirve veritabanı dökümü', () => {
   });
 });
 
+describe('Zirve veritabanı dökümü: diğer fiş türleri', () => {
+  const d: ZirveDokum = {
+    ...DOKUM,
+    islemler: [
+      { REF: 1, TARIH: '2025-01-01', ISLEMTURU: 40, ISLEMAC: 'Açılış Fişi', KASAREF: 1, TUTARB: 1000 },
+      { REF: 2, TARIH: '2025-01-02', ISLEMTURU: 41, ISLEMAC: 'Kasa Tahsil Fişi', KASAREF: 1, TUTARB: 50 },
+      { REF: 3, TARIH: '2025-01-02', ISLEMTURU: 42, ISLEMAC: 'Kasa Ödeme Fişi', KASAREF: 1, TUTARA: 300 },
+      { REF: 4, TARIH: '2025-01-03', ISLEMTURU: 33, ISLEMAC: 'Cari Virman Fişi', CARIREF: 1, CARIREF2: 3, TUTARA: 250 },
+      { REF: 5, TARIH: '2025-01-04', ISLEMTURU: 38, ISLEMAC: 'Tahsilat Makbuzu', CARIREF: 1, TUTARA: 100 },
+      { REF: 6, TARIH: '2025-01-05', ISLEMTURU: 54, ISLEMAC: 'Banka Döviz Fişi', BANKAREF: 3, BANKAREF2: 4, TUTARA: 700 },
+      // Zirve'de boş kalmış kayıt: uyarı vermeden atlanır.
+      { REF: 7, TUTARB: 0, TUTARA: 0 } as ZirveDokum['islemler'][number],
+    ],
+    faturalar: [],
+    faturaSatirlari: [],
+    cekBordrolari: [],
+    cekHareketleri: [],
+  };
+  const o = zirveDokumPaketi(bos(), d, '2025-12-31T00:00:00.000Z');
+  const s = zirvePaketiUygula(bos(), o.paket);
+  const cari = (kod: string) => s.hareketler.filter((h) => h.cariId === `zc_${kod}`).reduce((t, h) => t + h.borc - h.alacak, 0);
+
+  it('kasa tahsil/ödeme, cari virman, tahsilat makbuzu ve döviz fişini tanır', () => {
+    expect(o.uyarilar).toEqual([]);
+    expect(s.kasaHareketleri.reduce((t, k) => t + k.giris - k.cikis, 0)).toBe(75000);
+    // Virman: 0001 alacaklanır, F.001 borçlanır; makbuz 0001'i alacaklandırır.
+    expect(cari('0001')).toBe(-35000);
+    expect(cari('F.001')).toBe(25000);
+    const banka = (ad: string) => o.bakiyeler.find((b) => b.ad.startsWith(ad))!.tutar;
+    expect(banka('Banka: ZİRAAT')).toBe(-70000);
+    expect(banka('Banka: VAKIF')).toBe(70000);
+  });
+});
+
 describe('Zirve otomatik aktarımı (zirveSenkronDurumu)', () => {
   // Sunucudaki hali taklit eder: yazılan değişiklikler satır olarak okunup depo kurulur.
   const sunucudan = (s: never) => {
