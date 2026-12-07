@@ -20,4 +20,5 @@ export const BOS_DURUM: State = {
   devredenFaturalar: [],
   devirler: [],
   cariTurleri: VARSAYILAN_CARI_TUR_TANIMLARI,
+  stokRaporFiyatlari: [],
 };

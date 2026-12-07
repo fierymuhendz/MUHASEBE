@@ -111,22 +111,39 @@ function cekAylik(baslik: string, list: Cek[], aciklama: string): Bolum {
 export function genelDurumRaporu(v: CariStore, f: GenelDurumFiltre): { sonuc: RaporSonuc; ozet: GenelDurumOzet } {
   const { tarih } = f;
 
-  /* Stok durumu (hizmetler hariç; hareketli ağırlıklı ortalama maliyet) */
+  /*
+   * Stok durumu (hizmetler hariç; hareketli ağırlıklı ortalama maliyet). Eksi bakiyeli stok ortalama maliyetle
+   * eksi değer alır ve toplamdan düşer. Raporda elle birim fiyat girilen stokta değer = miktar × elle fiyat.
+   */
+  const elleFiyat = new Map((v.stokRaporFiyatlari ?? []).map((x) => [x.id, x.birimFiyat]));
+  const stokHareketleri = new Map<string, CariStore['stokHareketleri']>();
+  for (const h of v.stokHareketleri) {
+    if (h.tarih > tarih) continue;
+    const l = stokHareketleri.get(h.stokId);
+    if (l) l.push(h);
+    else stokHareketleri.set(h.stokId, [h]);
+  }
   const stokSatirlar: Satir[] = [];
   let stokMiktar = 0;
   let stokDeger = 0;
+  let eksiStok = 0;
+  let elleStok = 0;
   for (const s of [...v.stoklar].filter((s) => s.tur !== 'hizmet').sort(kodSirasi)) {
-    const hs = v.stokHareketleri.filter((h) => h.stokId === s.id && h.tarih <= tarih);
-    const o = stokYuruyen(hs).ozet;
-    const deger = o.kalan > 0 ? o.deger : 0;
+    const o = stokYuruyen(stokHareketleri.get(s.id) ?? [], s.alisFiyati).ozet;
+    const elle = elleFiyat.get(s.id);
+    const deger = elle != null ? Math.round(o.kalan * elle) || 0 : o.deger;
+    if (elle != null) elleStok++;
+    if (o.kalan < 0) eksiStok++;
     stokMiktar += o.kalan;
     stokDeger += deger;
     stokSatirlar.push({
-      hucreler: [stokSatirlar.length + 1, s.kod, s.ad, o.kalan, s.birim, o.kalan > 0 ? deger : '--', o.kalan > 0 ? o.ortalamaMaliyet : 0],
+      hucreler: [stokSatirlar.length + 1, s.kod, s.ad, o.kalan, s.birim, o.kalan !== 0 ? deger : '--', o.ortalamaMaliyet, elle ?? null],
       link: `/stok/${s.id}`,
+      anahtar: s.id,
       stil: o.kalan < 0 ? 'uyari' : o.kalan === 0 ? 'soluk' : undefined,
     });
   }
+  stokMiktar = Math.round(stokMiktar * 1000) / 1000;
 
   /* Cari durumu (seçilen türler, bakiyesi olanlar) */
   const turAdi = (t: CariTur) => cariTurEtiketi(v.cariTurleri, t);
@@ -190,7 +207,8 @@ export function genelDurumRaporu(v: CariStore, f: GenelDurumFiltre): { sonuc: Ra
   const bolumler: Bolum[] = [
     {
       baslik: 'Stok durumu',
-      aciklama: 'Rapor tarihi itibarıyla kalan miktar; bakiye tutarı hareketli ağırlıklı ortalama maliyetle (hizmet kartları hariç). Eksi bakiyeli stoklar değerlenmez.',
+      aciklama:
+        'Rapor tarihi itibarıyla kalan miktar; bakiye tutarı hareketli ağırlıklı ortalama maliyetle (hizmet kartları hariç). Eksi bakiyeli stoklar ortalama maliyetle eksi değer alır ve toplamdan düşer. "Elle birim fiyat" girilirse tutar miktar × o fiyattır; alanı boşaltınca ortalamaya döner.',
       kolonlar: [
         { baslik: '#', tip: 'sayi', ikincil: true },
         { baslik: 'Stok kodu' },
@@ -198,10 +216,12 @@ export function genelDurumRaporu(v: CariStore, f: GenelDurumFiltre): { sonuc: Ra
         { baslik: 'Bakiye miktarı', tip: 'miktar' },
         { baslik: 'Birim', ikincil: true },
         { baslik: 'Bakiye tutar', tip: 'para' },
-        { baslik: 'Birim fiyat', tip: 'para', ikincil: true },
+        { baslik: 'Ort. birim fiyat', tip: 'para', ikincil: true },
+        { baslik: 'Elle birim fiyat', tip: 'para' },
       ],
+      duzenlenebilirKolon: 7,
       satirlar: stokSatirlar,
-      toplam: ['', 'Stok durumu toplamları', `${stokSatirlar.length} kart`, stokMiktar, '', stokDeger, null],
+      toplam: ['', 'Stok durumu toplamları', `${stokSatirlar.length} kart`, stokMiktar, '', stokDeger, null, elleStok ? `${elleStok} elle` : null],
       bos: 'Stok kartı yok.',
       kaydir: true,
     },
@@ -288,6 +308,7 @@ export function genelDurumRaporu(v: CariStore, f: GenelDurumFiltre): { sonuc: Ra
       notlar: [
         'Açık cari hesap = borçlu carilerin toplamı (alacağımız) − alacaklı carilerin toplamı (borcumuz). Cari türü seçimi yalnızca cari bölümünü ve bu tutarı etkiler.',
         'Genel toplam = nakit + eldeki çekler − verilen çekler + stok değeri + açık cari hesap.',
+        `Stok değeri: eksi bakiyeli stoklar (${eksiStok}) ortalama maliyetle eksi değer alır ve toplamdan düşer; elle birim fiyat girilen ${elleStok} stokta tutar miktar × elle fiyattır. Elle fiyatlar bu çalışma yılında saklanır, Zirve aktarımı bunlara dokunmaz.`,
         'Çeklerde geçmiş tarihli durum takibi yoktur; çekler güncel durumlarına göre listelenir.',
       ],
     },

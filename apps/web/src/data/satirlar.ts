@@ -27,6 +27,7 @@ export const KAYIT_TABLOLARI = {
   devredenFaturalar: 'devreden_faturalar',
   devirler: 'devirler',
   cariTurleri: 'cari_turleri',
+  stokRaporFiyatlari: 'stok_rapor_fiyatlari',
 } as const satisfies Record<keyof State, string>;
 
 export type DepoAnahtari = keyof typeof KAYIT_TABLOLARI;

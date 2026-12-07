@@ -438,7 +438,7 @@ language sql immutable as $$
   select array[
     'cari_kartlari', 'cari_hareketleri', 'cekler', 'kasalar', 'kasa_hareketleri', 'banka_hesaplari',
     'banka_hareketleri', 'stok_kartlari', 'stok_hareketleri', 'faturalar', 'silinenler', 'belge_kayitlari',
-    'fatura_odemeleri', 'devreden_faturalar', 'devirler', 'cari_turleri'
+    'fatura_odemeleri', 'devreden_faturalar', 'devirler', 'cari_turleri', 'stok_rapor_fiyatlari'
   ];
 $$;
 
@@ -561,6 +561,7 @@ begin
       when 'cekler' then array['tutar']
       when 'fatura_odemeleri' then array['tutar']
       when 'stok_hareketleri' then array['tutar']
+      when 'stok_rapor_fiyatlari' then array['birimFiyat']
       else array[]::text[] end
   loop
     if jsonb_typeof(v -> alan) is distinct from 'number' or (v ->> alan)::numeric <> trunc((v ->> alan)::numeric) then

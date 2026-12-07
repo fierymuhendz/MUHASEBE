@@ -1,7 +1,7 @@
 /* Rapor görünümü ortak parçaları: KPI kutuları ve bölüm tablosu. */
-import { Fragment } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { formatMoney } from '@muhasebe/shared';
+import { formatKurusInput, formatMoney, parseKurus } from '@muhasebe/shared';
 import { hucreMetni } from './raporBicim';
 import type { Bolum, Kpi, KpiTon, Satir } from './raporModel';
 
@@ -39,7 +39,59 @@ const SATIR_STIL: Record<NonNullable<Satir['stil']>, string> = {
   soluk: 'text-slate-400',
 };
 
-export function BolumTablosu({ bolum, id }: { bolum: Bolum; id?: string }) {
+/** Raporda elle girilen tutar kaydı (ör. stok birim fiyatı); null alanı boşaltır. */
+export type GirisKaydet = (anahtar: string, kurus: number | null) => void;
+
+/**
+ * Tablo içinde tutar girişi: yazarken kaydetmez, alandan çıkınca ya da Enter'da kaydeder (Esc vazgeçer).
+ * Boş bırakılırsa elle değer kaldırılır.
+ */
+function TutarHucresi({ deger, etiket, kaydet }: { deger: number | null; etiket: string; kaydet: (k: number | null) => void }) {
+  const metin = (d: number | null) => (d == null ? '' : formatKurusInput(d));
+  const [text, setText] = useState(metin(deger));
+  const [odak, setOdak] = useState(false);
+  useEffect(() => {
+    if (!odak) setText(metin(deger));
+  }, [deger, odak]);
+  const bitir = () => {
+    const k = text.trim() ? parseKurus(text) : null;
+    if (text.trim() && k == null) {
+      setText(metin(deger));
+      return;
+    }
+    if (k !== deger) kaydet(k);
+    setText(metin(k));
+  };
+  return (
+    <>
+      <input
+        inputMode="decimal"
+        autoComplete="off"
+        aria-label={etiket}
+        placeholder="—"
+        value={text}
+        onFocus={() => setOdak(true)}
+        onBlur={() => {
+          setOdak(false);
+          bitir();
+        }}
+        onChange={(e) => setText(e.target.value.replace(/[^\d.,\s]/g, ''))}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') e.currentTarget.blur();
+          if (e.key === 'Escape') {
+            setText(metin(deger));
+            setOdak(false);
+            e.currentTarget.blur();
+          }
+        }}
+        className={`w-28 rounded-lg border px-2 py-1 text-right text-sm tabular-nums outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 print:hidden ${deger != null ? 'border-brand-300 bg-brand-50/60 font-medium text-slate-900' : 'border-slate-200 bg-white text-slate-700'}`}
+      />
+      <span className="hidden print:inline">{deger != null ? formatMoney(deger) : ''}</span>
+    </>
+  );
+}
+
+export function BolumTablosu({ bolum, id, girisKaydet }: { bolum: Bolum; id?: string; girisKaydet?: GirisKaydet }) {
   const navigate = useNavigate();
   const { kolonlar } = bolum;
   const hucreSinif = (i: number) => {
@@ -83,11 +135,21 @@ export function BolumTablosu({ bolum, id }: { bolum: Bolum; id?: string }) {
                 onClick={s.link ? () => navigate(s.link!) : undefined}
                 className={`border-b border-slate-100 last:border-0 print:break-inside-avoid ${s.stil ? SATIR_STIL[s.stil] : 'text-slate-700'} ${s.link ? 'cursor-pointer hover:bg-brand-50/40' : ''}`}
               >
-                {s.hucreler.map((d, i) => (
-                  <td key={i} className={`px-3 py-2 first:pl-4 last:pr-4 print:px-1.5 print:py-1 ${hucreSinif(i)} ${negatifMi(d, i) ? 'text-rose-600' : sifirMi(d, i) ? 'text-slate-300' : ''} ${i === 1 && s.link ? 'font-medium text-slate-900' : ''}`}>
-                    {hucreMetni(d, kolonlar[i]?.tip)}
-                  </td>
-                ))}
+                {s.hucreler.map((d, i) =>
+                  i === bolum.duzenlenebilirKolon && s.anahtar && girisKaydet ? (
+                    <td key={i} onClick={(e) => e.stopPropagation()} className={`cursor-default px-3 py-1 first:pl-4 last:pr-4 print:px-1.5 print:py-1 ${hucreSinif(i)}`}>
+                      <TutarHucresi
+                        deger={typeof d === 'number' ? d : null}
+                        etiket={`${kolonlar[i]?.baslik ?? 'Tutar'}: ${s.hucreler[2] ?? s.hucreler[1] ?? ''}`}
+                        kaydet={(k) => girisKaydet(s.anahtar!, k)}
+                      />
+                    </td>
+                  ) : (
+                    <td key={i} className={`px-3 py-2 first:pl-4 last:pr-4 print:px-1.5 print:py-1 ${hucreSinif(i)} ${negatifMi(d, i) ? 'text-rose-600' : sifirMi(d, i) ? 'text-slate-300' : ''} ${i === 1 && s.link ? 'font-medium text-slate-900' : ''}`}>
+                      {hucreMetni(d, kolonlar[i]?.tip)}
+                    </td>
+                  ),
+                )}
               </tr>
             ))}
           </tbody>
@@ -109,7 +171,7 @@ export function BolumTablosu({ bolum, id }: { bolum: Bolum; id?: string }) {
 }
 
 /** Bölümleri kısım başlıklarıyla çizer. */
-export function Bolumler({ bolumler }: { bolumler: Bolum[] }) {
+export function Bolumler({ bolumler, girisKaydet }: { bolumler: Bolum[]; girisKaydet?: GirisKaydet }) {
   let onceki: string | undefined;
   return (
     <>
@@ -123,7 +185,7 @@ export function Bolumler({ bolumler }: { bolumler: Bolum[] }) {
                 {b.kisim}
               </h2>
             )}
-            <BolumTablosu bolum={b} id={`bolum-${i}`} />
+            <BolumTablosu bolum={b} id={`bolum-${i}`} girisKaydet={girisKaydet} />
           </Fragment>
         );
       })}
