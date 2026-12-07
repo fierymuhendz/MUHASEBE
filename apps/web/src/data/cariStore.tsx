@@ -1399,7 +1399,7 @@ export interface CalismaYiliDurumu {
    * Siteyi sıfırlar (Ayarlar, yalnızca yönetici): her çalışma yılının deposu boş hale getirilir.
    * Kullanıcılar/giriş etkilenmez. Bulutta normal (revizyonlu) yazışla yapılır; silinen kayıtların önceki hali `kayit_gecmisi`nde kalır.
    */
-  siteyiSifirla(): Promise<void>;
+  siteyiSifirla(yillar: number[]): Promise<void>;
   /** Cari türü listesini tüm çalışma yıllarına yazar (Ayarlar). */
   cariTurleriKaydet(turler: CariTurTanim[]): void;
 }
@@ -1613,10 +1613,13 @@ function FirmaDeposu({ firma, saltOkunur, children }: { firma: FirmaKimlik | nul
           return devirUygula(kaynak, yil, hedef, secim, kullanici);
         });
       },
-      async siteyiSifirla() {
+      async siteyiSifirla(secilen) {
+        // Yalnızca seçilen yıllar sıfırlanır; diğer yıllara dokunulmaz.
+        const hedef = [...new Set(secilen)].filter((y) => yilListesi.includes(y));
+        if (!hedef.length) throw new Error('Sıfırlanacak çalışma yılını seçin.');
         // Her yıl sıfırlanmadan önce yüklenir (cari türleri bir ayardır; sıfırlamada korunur).
-        await yillariYukle(yilListesi);
-        for (const y of yilListesi) yilDegistir(y, (m) => ({ ...BOS_DURUM, cariTurleri: m?.cariTurleri ?? BOS_DURUM.cariTurleri }));
+        await yillariYukle(hedef);
+        for (const y of hedef) yilDegistir(y, (m) => ({ ...BOS_DURUM, cariTurleri: m?.cariTurleri ?? BOS_DURUM.cariTurleri }));
       },
       cariTurleriKaydet(turler) {
         const hata = cariTurleriHatasi(turler);
