@@ -27,6 +27,8 @@ export interface Satir {
   link?: string;
   /** `ara`: ara toplam / devreden satırı, `baslik`: grup başlığı, `vurgu`: sonuç satırı, `uyari`: dikkat gerektiren satır. */
   stil?: 'ara' | 'baslik' | 'vurgu' | 'uyari' | 'soluk';
+  /** Satırın kaydı (düzenlenebilir hücre kaydedilirken verilir; ör. stok kartı kimliği). */
+  anahtar?: string;
 }
 
 export interface Bolum {
@@ -42,6 +44,8 @@ export interface Bolum {
   bos?: string;
   /** Uzun tablolar ekranda kendi içinde kaydırılır (başlık ve toplam sabit kalır); yazdırmada tamamı basılır. */
   kaydir?: boolean;
+  /** Ekranda tutar girişi olarak gösterilen kolon (değer kuruş ya da null); kaydı sayfa yapar (`girisKaydet`). */
+  duzenlenebilirKolon?: number;
 }
 
 export type KpiTon = 'pozitif' | 'negatif' | 'uyari' | 'notr';

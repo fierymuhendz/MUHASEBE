@@ -77,6 +77,7 @@ import {
   stokYuruyen,
   type StokDuzeltmeGirisi,
   type StokHareket,
+  type StokRaporFiyati,
   type StokKart,
   type StokKartGirisi,
   type StokTur,
@@ -123,6 +124,11 @@ export interface State {
   devirler: DevirKaydi[];
   /** Cari türleri (Ayarlar → Cari türleri). Her yılda aynı liste tutulur; kaldırılan kullanımdaki tür `pasif` kalır. */
   cariTurleri: CariTurTanim[];
+  /**
+   * Genel Durum raporunda stoklara elle girilen birim fiyatlar (kimlik = stok kartı). Ayrı tabloda durur;
+   * Zirve aktarımı stok kartlarını yenilese de bunlara dokunmaz.
+   */
+  stokRaporFiyatlari: StokRaporFiyati[];
 }
 
 export type Action =
@@ -145,6 +151,8 @@ export type Action =
   | { type: 'odeme-isareti-geri-al'; id: string }
   /** Cari türü listesini olduğu gibi yazar (tekrar uygulanınca sonuç değişmez). */
   | { type: 'cari-turleri'; turler: CariTurTanim[] }
+  /** Raporda elle girilen stok birim fiyatını yazar ya da (null) kaldırır; tekrar uygulanınca sonuç değişmez. */
+  | { type: 'stok-rapor-fiyati'; stokId: string; fiyat: StokRaporFiyati | null }
   /** Tek işlemin tüm satırlarını (cari + kasa + banka + stok + çek durumu) birlikte yazar. */
   /** Zirve'den içe aktarma: aynı carilerin önceki Zirve kayıtlarını yenileriyle değiştirir (bkz. zirveAktarim.ts). */
   | { type: 'zirve-aktar'; paket: ZirvePaket }
@@ -217,6 +225,10 @@ function reducer(state: State, action: Action): State {
       return { ...state, hareketler: ekle(state.hareketler, action.hareketler) };
     case 'cari-turleri':
       return { ...state, cariTurleri: action.turler };
+    case 'stok-rapor-fiyati': {
+      const digerleri = (state.stokRaporFiyatlari ?? []).filter((x) => x.id !== action.stokId);
+      return { ...state, stokRaporFiyatlari: action.fiyat ? [...digerleri, { ...action.fiyat, id: action.stokId }] : digerleri };
+    }
     case 'cek-kaydet': {
       const exists = state.cekler.some((c) => c.id === action.cek.id);
       return {
@@ -497,6 +509,7 @@ const ORNEK_DURUM: State = {
   devredenFaturalar: [],
   devirler: [],
   cariTurleri: VARSAYILAN_CARI_TUR_TANIMLARI,
+  stokRaporFiyatlari: [],
 };
 
 
@@ -665,7 +678,7 @@ function apiOlustur(state: State, dispatch: (a: Action) => void) {
     {
       const grup = new Map<string, StokHareket[]>();
       for (const h of state.stokHareketleri) grup.set(h.stokId, [...(grup.get(h.stokId) ?? []), h]);
-      for (const st of state.stoklar) stokHesaplari.set(st.id, stokYuruyen(grup.get(st.id) ?? []));
+      for (const st of state.stoklar) stokHesaplari.set(st.id, stokYuruyen(grup.get(st.id) ?? [], st.alisFiyati));
     }
     const stokHesabi = (id: string) => stokHesaplari.get(id) ?? stokYuruyen([]);
 
@@ -1082,6 +1095,18 @@ function apiOlustur(state: State, dispatch: (a: Action) => void) {
        * "Ödendi işaretle": YALNIZCA takip işaretidir; kasa, banka ya da cari hareketi oluşturmaz.
        * Tutar kalan tutarı aşamaz; kalan sıfırlanınca fatura listelerden düşer.
        */
+      /** Genel Durum raporunda stoğa elle birim fiyat girer; null kaldırır (rapor hesaplanan ortalamaya döner). */
+      stokRaporFiyatiKaydet(stokId: string, birimFiyat: number | null, kullanici?: string) {
+        if (!stokById(stokId)) throw new Error('Stok kartı bulunamadı.');
+        if (birimFiyat != null && (!Number.isInteger(birimFiyat) || birimFiyat < 0)) throw new Error('Birim fiyat sıfır ya da daha büyük olmalı.');
+        const mevcut = state.stokRaporFiyatlari?.find((x) => x.id === stokId);
+        if ((mevcut?.birimFiyat ?? null) === birimFiyat) return;
+        dispatch({
+          type: 'stok-rapor-fiyati',
+          stokId,
+          fiyat: birimFiyat == null ? null : { id: stokId, birimFiyat, kullanici, zaman: new Date().toISOString() },
+        });
+      },
       faturaOdemeIsaretle(g: { faturaId: string; tarih: string; tutar: number; aciklama?: string; kullanici: string }) {
         const f = state.faturalar.find((x) => x.id === g.faturaId) ?? state.devredenFaturalar.find((x) => x.id === g.faturaId);
         if (!f) throw new Error('Fatura bulunamadı.');

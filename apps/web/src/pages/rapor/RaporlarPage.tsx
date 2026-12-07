@@ -7,6 +7,8 @@ import { PageHeader } from '@/components/PageHeader';
 import { Button, bugunISO, formatTarih, inputClass } from '@/components/form';
 import { CheckIcon, FileIcon, PrinterIcon } from '@/components/icons';
 import { useCariStore } from '@/data/cariStore';
+import { useAuth } from '@/auth/AuthContext';
+import { bildir } from '@/components/islem/Bildirim';
 import { aktifYil, islemTarihi } from '@/data/calismaYili';
 import { csvIndir, raporCsv } from './raporBicim';
 import { genelDurumRaporu } from './genelDurum';
@@ -58,6 +60,17 @@ export function RaporlarPage() {
   const altBaslik = `${formatTarih(tarih)} itibarıyla · Cari türleri: ${turMetni}`;
 
   const turDegistir = (t: CariTur) => turleriAyarla(cariTurleri.includes(t) ? cariTurleri.filter((x) => x !== t) : [...cariTurleri, t]);
+
+  const { kullanici } = useAuth();
+  /** Stok bölümündeki "Elle birim fiyat" alanı: seçili çalışma yılına kalıcı yazılır. */
+  const stokFiyatiKaydet = (stokId: string, kurus: number | null) => {
+    try {
+      store.stokRaporFiyatiKaydet(stokId, kurus, kullanici?.adSoyad || kullanici?.eposta);
+      bildir(kurus == null ? 'Elle fiyat kaldırıldı; ortalama maliyet kullanılıyor.' : 'Elle birim fiyat kaydedildi.');
+    } catch (e) {
+      bildir(e instanceof Error ? e.message : 'Kaydedilemedi.', { tur: 'hata' });
+    }
+  };
 
   const disaAktar = () => csvIndir(`genel-durum_${tarih}.csv`, raporCsv(`Demo Firma A.Ş. · ${BASLIK}`, `${altBaslik} · Oluşturma ${formatTarih(bugunISO())}`, sonuc));
 
@@ -140,7 +153,7 @@ export function RaporlarPage() {
 
       {sonuc.kpiler && <KpiIzgara kpiler={sonuc.kpiler} />}
 
-      <Bolumler bolumler={sonuc.bolumler} />
+      <Bolumler bolumler={sonuc.bolumler} girisKaydet={stokFiyatiKaydet} />
 
       {sonuc.notlar && sonuc.notlar.length > 0 && (
         <aside className="rounded-2xl border border-slate-200/80 bg-slate-50 p-4 text-xs leading-relaxed text-slate-500 print:border-0 print:bg-transparent print:p-0">
