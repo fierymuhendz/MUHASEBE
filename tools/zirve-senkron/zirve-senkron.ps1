@@ -47,15 +47,18 @@ try {
     $sure = [System.Diagnostics.Stopwatch]::StartNew()
     try {
       & (Join-Path $Klasor 'oku.ps1') -Sunucu $Ayar.sqlSunucu -Veritabani $vt -Yil $yil -Firma $Ayar.zirveFirma -Cikti $dokum | Out-Null
-      # Okuma sırasında Zirve'de kayıt yapıldıysa yarım fiş okunmuş olabilir: parmak izi değiştiyse sonraki tura bırak.
+      # Okuma sırasında Zirve'de kayıt yapıldıysa yarım fiş okunmuş olabilir. Mesai saatinde bu her turda olur,
+      # bu yüzden döküm yine yazılır; kaydedilen parmak izi okuma öncesinin izi olduğundan sonraki tur yılı
+      # yeniden okur ve yarım kalan fişi tamamlar.
       $iz2 = & (Join-Path $Klasor 'oku.ps1') -Sunucu $Ayar.sqlSunucu -Veritabani $vt -ParmakIzi
-      if ($iz2 -ne $iz) { Yaz "$yil okuma sırasında Zirve'de değişiklik oldu; sonraki turda aktarılacak"; continue }
+      if ($iz2 -ne $iz) { Yaz "$yil okuma sırasında Zirve'de değişiklik oldu; okunan hal yazılıyor, sonraki turda yeniden okunacak" }
     } catch {
       Yaz "$yil HATA (döküm alınamadı): $($_.Exception.Message)"
       continue
     }
     # Node'un uyarı çıktısı (stderr) PowerShell 5.1'de hata sayılmasın.
     $ErrorActionPreference = 'Continue'
+    [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 # Node çıktısındaki Türkçe harfler bozulmasın.
     $cikti = & $Node (Join-Path $Klasor 'senkron.mjs') --ayar (Join-Path $Klasor 'ayar.json') --dokum $dokum 2>&1 | ForEach-Object { "$_" }
     $kod = $LASTEXITCODE
     $ErrorActionPreference = 'Stop'
