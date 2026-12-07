@@ -88,8 +88,6 @@ export function KasaIslemModal({ tur, kasaId: ilkKasa, cekId: ilkCek, duzenle, o
     (!cekIslem && (!tutar || tutar <= 0) && 'Tutar sıfırdan büyük olmalı.') ||
     (!belgeNo.trim() && 'Belge no zorunlu.') ||
     (!tarih && 'Tarih zorunlu.') ||
-    (tur === 'bankadan-cekilen' && !!tutar && tutar > store.bankaBakiyesi(bankaId) && `Banka bakiyesi yetersiz (mevcut ${formatMoney(store.bankaBakiyesi(bankaId))}).`) ||
-    (sonra < 0 && `Kasa bakiyesi yetersiz (mevcut ${formatMoney(mevcut)}). Kasa eksi bakiye veremez.`) ||
     '';
 
   async function kaydet() {

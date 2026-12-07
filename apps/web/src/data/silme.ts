@@ -7,7 +7,7 @@
  * - Çek: çek girişi silinirse çek kaydı da silinir (yalnızca portföydeyse); ciro silinirse çek portföye döner;
  *   kendi çekimizin çıkışı silinirse çek silinir (ödenmemişse); kasadan çek tahsilat/ödemesi silinirse
  *   çek tekrar portföy / verildi durumuna döner. Sonraki aşamadaki işlem varken önce o silinmelidir.
- * - Silme sonrası kasa ve banka hesapları eksiye, stok kalanı sıfırın altına düşemez.
+ * - Silme sonrası stok kalanı sıfırın altına düşemez (kasa ve banka eksi bakiyeye düşebilir).
  * - Kartlar (cari, kasa, banka hesabı, stok) hareketi varken silinemez; son kasa silinemez.
  */
 import {
@@ -31,7 +31,6 @@ import {
   type SilmeHedefi,
   type StokHareket,
 } from '@muhasebe/shared';
-import { eksiBakiyeEngeli } from './bakiyeKontrol';
 import type { State } from './cariStore';
 
 export interface SilmePlani {
@@ -70,21 +69,11 @@ export function cekBul(state: State, h: CariHareket): Cek | undefined {
   return adaylar.find((c) => h.aciklama.includes(c.cekNo)) ?? (adaylar.length === 1 ? adaylar[0] : undefined);
 }
 
-/** Kasa/banka/stok satırları eklenip çıkarıldığında bakiyeler eksiye düşer mi? (işaret: -1 sil, +1 geri yükle) */
+/**
+ * Stok satırları eklenip çıkarıldığında kalan sıfırın altına düşer mi? (işaret: -1 sil, +1 geri yükle)
+ * Kasa ve banka eksi bakiyeye düşebilir; onlar için engel yoktur.
+ */
 export function bakiyeEngeli(state: State, veri: SilinenVeri, isaret: 1 | -1): string | undefined {
-  // Kasa / vadesiz banka: işlem silinince ya da geri gelince hiçbir gün sonunda eksiye düşülemez (tarih sırasıyla).
-  const kasaSil = new Set((veri.kasaHareketleri ?? []).map((h) => h.id));
-  const bankaSil = new Set((veri.bankaHareketleri ?? []).map((h) => h.id));
-  const sonra = {
-    ...state,
-    kasaHareketleri: [...state.kasaHareketleri.filter((h) => !kasaSil.has(h.id)), ...(isaret > 0 ? (veri.kasaHareketleri ?? []) : [])],
-    bankaHareketleri: [...state.bankaHareketleri.filter((h) => !bankaSil.has(h.id)), ...(isaret > 0 ? (veri.bankaHareketleri ?? []) : [])],
-  };
-  const engel = eksiBakiyeEngeli(state, sonra, {
-    kasa: new Set((veri.kasaHareketleri ?? []).map((h) => h.kasaId)),
-    banka: new Set((veri.bankaHareketleri ?? []).map((h) => h.bankaHesapId)),
-  });
-  if (engel) return `${engel}${isaret < 0 ? ' Önce bu parayı kullanan çıkış işlemlerini silin.' : ''}`;
   const stokFark = new Map<string, number>();
   const yonlu = (h: StokHareket) => (STOK_HAREKET_YON[h.hareketTuru] === 'giris' ? h.miktar : -h.miktar);
   for (const h of veri.stokHareketleri ?? []) stokFark.set(h.stokId, (stokFark.get(h.stokId) ?? 0) + isaret * yonlu(h));
@@ -396,14 +385,12 @@ export function geriYuklemeEngeli(state: State, k: SilinenKayit): string | undef
   return bakiyeEngeli(state, v, 1);
 }
 
-/** Düzenleme sonrası: etkilenen kasa/banka hesabı eksiye, stok kalanı sıfırın altına düşmüş mü? */
+/** Düzenleme sonrası: etkilenen stokun kalanı sıfırın altına düşmüş mü? (Kasa/banka eksiye düşebilir.) */
 export function sonBakiyeEngeli(
   state: State,
   ids: { kasa: Set<string>; banka: Set<string>; stok: Set<string> },
-  once?: Pick<State, 'kasaHareketleri' | 'bankaHareketleri'>,
+  _once?: Pick<State, 'kasaHareketleri' | 'bankaHareketleri'>,
 ): string | undefined {
-  const engel = eksiBakiyeEngeli(once ?? { kasaHareketleri: [], bankaHareketleri: [] }, state, ids);
-  if (engel) return engel;
   for (const id of ids.stok) {
     const k = state.stokHareketleri.reduce((t, h) => (h.stokId === id ? t + (STOK_HAREKET_YON[h.hareketTuru] === 'giris' ? h.miktar : -h.miktar) : t), 0);
     if (k < -1e-9) {

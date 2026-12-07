@@ -138,8 +138,6 @@ export function BankaIslemModal({ tur, bankaHesapId, cariId: sabitCariId, duzenl
     (masraf != null && masraf < 0 && 'Masraf eksi olamaz.') ||
     (!belgeNo.trim() && 'Belge no zorunlu.') ||
     (!tarih && 'Tarih zorunlu.') ||
-    (sonra < 0 && `Banka bakiyesi yetersiz (mevcut ${formatMoney(mevcut)}). Vadesiz hesap eksi bakiye veremez.`) ||
-    (kasaIslem && kasaSonra < 0 && `Kasa bakiyesi yetersiz (mevcut ${formatMoney(kasaMevcut)}).`) ||
     '';
 
   async function kaydet() {

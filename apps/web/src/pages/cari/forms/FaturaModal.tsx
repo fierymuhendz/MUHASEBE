@@ -186,9 +186,7 @@ export function FaturaModal({ tur: ilkTur, cari: sabitCari, duzenle, onClose, on
               ? 'Eksik satırları tamamlayın veya silin.'
               : toplam.cariTutar <= 0
                 ? 'Toplam sıfırdan büyük olmalı.'
-                : pesin && tur === 'perakende-satis-iade-faturasi' && toplam.cariTutar > kasaBakiye
-                  ? `Kasa bakiyesi yetersiz (mevcut ${formatMoney(kasaBakiye)}).`
-                  : '';
+                : '';
 
   function turDegistir(t: FaturaTuru) {
     setTur(t);
