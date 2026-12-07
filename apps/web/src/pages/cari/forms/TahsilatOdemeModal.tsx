@@ -43,13 +43,8 @@ export function TahsilatOdemeModal({
   const [kayitHatasi, setKayitHatasi] = useState('');
   const belge = useBelgeAlani([{ tur: sekil === 'banka' ? 'dekont' : 'makbuz', etiket: sekil === 'banka' ? 'Dekont / fiş görüntüsü' : `${tur === 'tahsilat' ? 'Tahsilat' : 'Ödeme'} fişi / makbuz görüntüsü` }]);
 
-  const kasaYetersiz = sekil === 'nakit' && tur === 'odeme' && !!tutar && tutar > store.kasaBakiyesi(hesapId);
-  const bankaYetersiz = sekil === 'banka' && tur === 'odeme' && !!tutar && tutar > store.bankaBakiyesi(hesapId);
-  const hata = kasaYetersiz
-    ? `Kasa bakiyesi yetersiz (mevcut ${formatMoney(store.kasaBakiyesi(hesapId))}).`
-    : bankaYetersiz
-      ? `Banka bakiyesi yetersiz (mevcut ${formatMoney(store.bankaBakiyesi(hesapId))}).`
-    : !tutar || tutar <= 0 ? 'Tutar sıfırdan büyük olmalı.' : !belgeNo.trim() ? 'Belge no zorunlu.' : !tarih ? 'Tarih zorunlu.' : '';
+  // Kasa ve banka eksi bakiyeye düşebilir; ödeme bakiyeyle sınırlanmaz.
+  const hata = !tutar || tutar <= 0 ? 'Tutar sıfırdan büyük olmalı.' : !belgeNo.trim() ? 'Belge no zorunlu.' : !tarih ? 'Tarih zorunlu.' : '';
 
   async function kaydet() {
     setDenendi(true);
@@ -115,7 +110,7 @@ export function TahsilatOdemeModal({
             </select>
           )}
         </Field>
-        <Field label="Tutar" required error={(denendi || kasaYetersiz || bankaYetersiz) && (hata || kayitHatasi)}>
+        <Field label="Tutar" required error={denendi && (hata || kayitHatasi)}>
           {(id) => <MoneyInput id={id} value={tutar} onChange={setTutar} className="text-base font-semibold" />}
         </Field>
         <Field label="Açıklama">

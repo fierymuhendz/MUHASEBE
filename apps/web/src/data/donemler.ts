@@ -55,7 +55,7 @@ export function devirHesapla(k: State, yil: number) {
   const kasaB = topla(k.kasaHareketleri, (h) => h.kasaId, (h) => h.giris - h.cikis);
   const bankaB = topla(k.bankaHareketleri, (h) => h.bankaHesapId, (h) => h.giris - h.cikis);
   const cariB = topla(k.hareketler, (h) => h.cariId, (h) => h.borc - h.alacak);
-  const kasa = k.kasalar.map((x) => ({ kart: x, bakiye: kasaB.get(x.id) ?? 0 })).filter((x) => x.bakiye > 0);
+  const kasa = k.kasalar.map((x) => ({ kart: x, bakiye: kasaB.get(x.id) ?? 0 })).filter((x) => x.bakiye !== 0);
   const banka = k.bankaHesaplari.map((x) => ({ kart: x, bakiye: bankaB.get(x.id) ?? 0 })).filter((x) => x.bakiye !== 0);
   const cari = k.cariler.map((x) => ({ kart: x, bakiye: cariB.get(x.id) ?? 0 })).filter((x) => x.bakiye !== 0);
   const stok = k.stoklar
@@ -170,7 +170,7 @@ export function devirUygula(kaynak: State, kaynakYil: number, hedef: State, seci
     const no = seri(`DVR-${yeniYil}-`, s.kasaHareketleri);
     s.kasaHareketleri = [
       ...s.kasaHareketleri,
-      ...h.kasa.map(({ kart, bakiye }): KasaHareket => ({ id: `${p}kh-${kart.id}`, islemId: `${p}kasa-${kart.id}`, islemTuru: 'devir', kasaId: kart.id, tarih, belgeNo: no(), aciklama, giris: bakiye, cikis: 0 })),
+      ...h.kasa.map(({ kart, bakiye }): KasaHareket => ({ id: `${p}kh-${kart.id}`, islemId: `${p}kasa-${kart.id}`, islemTuru: 'devir', kasaId: kart.id, tarih, belgeNo: no(), aciklama, giris: Math.max(0, bakiye), cikis: Math.max(0, -bakiye) })),
     ];
   }
   if (secim.banka) {

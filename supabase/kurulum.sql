@@ -9,8 +9,8 @@
 --  * İlk kayıtlı kullanıcı otomatik olarak onaylı yöneticidir.
 --  * Veriler kayıt başına satır olarak tablolarda tutulur (cari_kartlari, cari_hareketleri, kasa_hareketleri ...).
 --    Uygulama tablolara doğrudan yazamaz: her değişiklik `donem_yaz` fonksiyonundan geçer; sunucu yetkiyi,
---    revizyonu (iki cihaz birbirinin değişikliğini ezmez), tutar/tarih kurallarını, kasa/banka eksi bakiyesini ve
---    yönetici işlemlerini denetler. Eski düzendeki yıl başına tek blok (`donemler`) ilk açılışta tablolara
+--    revizyonu (iki cihaz birbirinin değişikliğini ezmez), tutar/tarih kurallarını ve
+--    yönetici işlemlerini denetler (kasa/banka eksi bakiyeye düşebilir). Eski düzendeki yıl başına tek blok (`donemler`) ilk açılışta tablolara
 --    taşınır ve yedek olarak kalır.
 --  * Firmalar tamamen ayrıdır: her veri satırı ve belge dosyası bir firmaya aittir; kullanıcı yalnızca
 --    yetkili olduğu firmaları görür (yönetici hepsini). Firmalardan önceki veriler Mahmutoğulları Merkez'dedir.
@@ -398,8 +398,7 @@ end $$;
 -- Çalışma yılının verisi tek blok yerine kayıt başına satır olarak tutulur (cari kartları, hareketler, faturalar,
 -- çekler ...: her dizi ayrı tablo). İstemci tablolara doğrudan yazamaz; her değişiklik `donem_yaz` fonksiyonundan
 -- geçer ve sunucu şunları denetler: firma yazma yetkisi, revizyon (iki cihaz birbirini ezmez), tutarların kuruş
--- cinsinden tam sayı olması, tarihlerin çalışma yılı içinde olması, kasa/banka hesabının hiçbir gün sonunda eksiye
--- düşmemesi, yönetici işlemleri (Zirve aktarımı, siteyi sıfırlama) ve yönetici olmayanın toplu silmesi.
+-- cinsinden tam sayı olması, tarihlerin çalışma yılı içinde olması, yönetici işlemleri (Zirve aktarımı, siteyi sıfırlama) ve yönetici olmayanın toplu silmesi.
 -- Değişen ya da silinen her kaydın önceki hali `kayit_gecmisi`ne yazılır; satırlar silinmez, `silindi` işaretlenir.
 --
 -- Geçiş: firmanın verisi ilk açılışta uygulama tarafından eski `donemler` bloğundan bu tablolara taşınır
@@ -663,7 +662,7 @@ begin
 end;
 $$;
 
--- Kasa/banka eksi bakiye kuralı (uygulamadaki `eksiGunSonu` ile aynı): değişiklikten sonra hesabın en düşük gün
+-- Kasa/banka eksi bakiye kuralı (ARTIK KULLANILMIYOR: kasa ve banka eksiye düşebilir; `donem_yaz` çağırmaz): değişiklikten sonra hesabın en düşük gün
 -- sonu bakiyesi eksiyse ve önceki en düşükten (en fazla 0) daha kötüyse yazış reddedilir. Önceden eksi olan
 -- (ör. aktarılmış eski) günler, durumu kötüleştirmeyen işlemleri engellemez.
 create or replace function public.bakiye_denetle(f text, y integer, tablo text, kolon text, kart_tablosu text, hesaplar text[], once jsonb, tur text)
@@ -703,11 +702,6 @@ declare
   adet integer;
   silinen integer;
   hata record;
-  kasa_ids text[];
-  banka_ids text[];
-  kasa_once jsonb;
-  banka_once jsonb;
-  bakiye_kontrolu boolean;
 begin
   if not public.firma_yazma(f) then
     raise exception using errcode = 'MU403', message = 'Bu firmada değişiklik yetkiniz yok.';
@@ -795,32 +789,7 @@ begin
   end if;
   yeni := mevcut.revizyon + 1;
 
-  -- Etkilenen kasa/banka hesaplarının değişiklikten önceki en düşük gün sonu bakiyesi.
-  bakiye_kontrolu := not tasima and not coalesce(aksiyon, '') ~ '(^|,)zirve-aktar(,|$)';
-  if bakiye_kontrolu then
-    select array_agg(distinct x) into kasa_ids from (
-      select k.kasa_id as x from jsonb_array_elements(degisiklikler) c
-        join public.kasa_hareketleri k on k.firma_id = f and k.yil = y and k.id = c ->> 'id'
-        where c ->> 't' = 'kasa_hareketleri'
-      union all
-      select c -> 'v' ->> 'kasaId' from jsonb_array_elements(degisiklikler) c
-        where c ->> 't' = 'kasa_hareketleri' and jsonb_typeof(c -> 'v') = 'object'
-    ) s where x is not null;
-    select array_agg(distinct x) into banka_ids from (
-      select k.banka_hesap_id as x from jsonb_array_elements(degisiklikler) c
-        join public.banka_hareketleri k on k.firma_id = f and k.yil = y and k.id = c ->> 'id'
-        where c ->> 't' = 'banka_hareketleri'
-      union all
-      select c -> 'v' ->> 'bankaHesapId' from jsonb_array_elements(degisiklikler) c
-        where c ->> 't' = 'banka_hareketleri' and jsonb_typeof(c -> 'v') = 'object'
-    ) s where x is not null;
-    if kasa_ids is not null then
-      select jsonb_object_agg(b.hesap, b.bakiye) into kasa_once from public.en_dusuk_bakiyeler(f, y, 'kasa_hareketleri', 'kasa_id', kasa_ids) b;
-    end if;
-    if banka_ids is not null then
-      select jsonb_object_agg(b.hesap, b.bakiye) into banka_once from public.en_dusuk_bakiyeler(f, y, 'banka_hareketleri', 'banka_hesap_id', banka_ids) b;
-    end if;
-  end if;
+  -- Kasa/banka eksi bakiyeye düşebilir: gün sonu bakiye denetimi yapılmaz.
 
   for t in select distinct c ->> 't' from jsonb_array_elements(degisiklikler) c loop
     if not tasima then
@@ -848,15 +817,6 @@ begin
         and k.firma_id = $1 and k.yil = $2 and k.id = c ->> 'id' and not k.silindi$q$, t)
     using f, y, yeni, degisiklikler, t;
   end loop;
-
-  if bakiye_kontrolu then
-    if kasa_ids is not null then
-      perform public.bakiye_denetle(f, y, 'kasa_hareketleri', 'kasa_id', 'kasalar', kasa_ids, coalesce(kasa_once, '{}'), 'Kasa');
-    end if;
-    if banka_ids is not null then
-      perform public.bakiye_denetle(f, y, 'banka_hareketleri', 'banka_hesap_id', 'banka_hesaplari', banka_ids, coalesce(banka_once, '{}'), 'Banka hesabı');
-    end if;
-  end if;
 
   update public.donem_durumu d
   set revizyon = yeni, surum = greatest(d.surum, coalesce(istemci_surum, d.surum)), guncelleyen = auth.uid(), guncelleme = now()
