@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { formatMiktar, formatMoney } from '@muhasebe/shared';
 import { useAuth } from '@/auth/AuthContext';
 import { Modal } from '@/components/Modal';
+import { Yukleniyor } from '@/components/Yukleniyor';
 import { Button } from '@/components/form';
 import { TransferIcon } from '@/components/icons';
 import { useCalismaYili } from '@/data/cariStore';
@@ -10,8 +11,16 @@ import { DEVIR_ETIKET, DEVIR_KALEMLERI, devirFarklari, devirHesapla, type DevirK
 
 /** Ana ekrandaki "Devir" düğmesi: seçili yıldan sonraki yıla devir ekranını açar. */
 export function DevirDugmesi() {
-  const { yil, yilVerisi } = useCalismaYili();
+  const { yil, yillar, yilVerisi, yillariYukle } = useCalismaYili();
   const [acik, setAcik] = useState(false);
+  // Bulutta yalnızca seçili yıl yüklüdür. Devrin güncelliğine bakmak için komşu yıl yalnızca aralarında devir
+  // varsa arkada yüklenir: sonraki yıl varsa (bu yıldan devir almış olabilir) ve bu yıl önceki yıldan devir aldıysa.
+  const buYilDevirKaynagi = yil ? yilVerisi(yil)?.devirler.some((d) => d.kaynakYil === yil - 1) : false;
+  const gereken = yil ? [yil + 1, ...(buYilDevirKaynagi ? [yil - 1] : [])].filter((y) => yillar.includes(y)).join(',') : '';
+  useEffect(() => {
+    // Uyarı içindir; olmazsa Devir penceresi yine yükler.
+    if (gereken) void yillariYukle(gereken.split(',').map(Number)).catch(() => undefined);
+  }, [gereken, yillariYukle]);
   // Devir yapıldıktan sonra kaynak yıl değiştiyse yeni yılın açılışı bayat kalır: kullanıcı uyarılır.
   const bayat = useMemo(() => {
     if (!yil) return [];
@@ -54,6 +63,28 @@ const tarihSaat = (iso: string) => new Date(iso).toLocaleString('tr-TR', { day: 
  * önceki devir fişleri güncel bakiyelerle yenilenir, yeni yılda girilen diğer kayıtlar değişmez.
  */
 export function DevirModal({ onClose }: { onClose: () => void }) {
+  const { yil, yilYuklu, yillariYukle } = useCalismaYili();
+  const hedefYil = yil! + 1;
+  // Tekrar devirde hedef yılın mevcut hali gerekir (bulutta yalnızca seçili yıl yüklüdür; hedef burada yüklenir).
+  const [hata, setHata] = useState('');
+  useEffect(() => {
+    yillariYukle([hedefYil]).catch((e: unknown) => setHata(e instanceof Error ? e.message : String(e)));
+  }, [hedefYil, yillariYukle]);
+  if (yilYuklu(hedefYil)) return <DevirIcerik onClose={onClose} />;
+  return (
+    <Modal open onClose={onClose} title={`Devir: ${yil} → ${hedefYil}`} icon={<TransferIcon className="size-5" />} size="lg">
+      {hata ? (
+        <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+          {hedefYil} yılının verileri yüklenemedi: {hata}
+        </p>
+      ) : (
+        <Yukleniyor metin={`${hedefYil} yılının verileri yükleniyor…`} className="p-0" />
+      )}
+    </Modal>
+  );
+}
+
+function DevirIcerik({ onClose }: { onClose: () => void }) {
   const { yil, yilVerisi, devirYap, yilSec } = useCalismaYili();
   const { kullanici } = useAuth();
   const navigate = useNavigate();
@@ -100,7 +131,7 @@ export function DevirModal({ onClose }: { onClose: () => void }) {
   }
 
   function yeniYilaGec() {
-    yilSec(hedefYil);
+    void yilSec(hedefYil);
     onClose();
     navigate('/', { replace: true });
   }

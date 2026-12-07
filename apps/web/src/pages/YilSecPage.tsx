@@ -28,10 +28,22 @@ export function YilSecPage() {
     return l;
   }, [yillar, buYil]);
   const [yeni, setYeni] = useState<number>(() => yeniSecenekler[0] ?? buYil + 1);
+  const [aciliyor, setAciliyor] = useState(false);
+  const [hata, setHata] = useState<string | null>(null);
 
-  function sec(y: number) {
-    yilSec(y);
-    navigate(guvenliDonus(params.get('sonra')), { replace: true });
+  // Bulutta yalnızca seçilen yılın verisi indirilir (yeni yılda kartların kopyalanacağı yıl da); veri gelene kadar
+  // uygulama yükleniyor ekranı gösterir.
+  async function sec(y: number) {
+    setHata(null);
+    setAciliyor(true);
+    try {
+      await yilSec(y);
+      navigate(guvenliDonus(params.get('sonra')), { replace: true });
+    } catch (e) {
+      setHata(e instanceof Error ? e.message : 'Yıl açılamadı.');
+    } finally {
+      setAciliyor(false);
+    }
   }
 
   return (
@@ -65,14 +77,16 @@ export function YilSecPage() {
               <button
                 key={y}
                 type="button"
-                onClick={() => sec(y)}
+                onClick={() => void sec(y)}
+                disabled={aciliyor}
                 className={`login-enter group flex items-center gap-4 rounded-2xl border bg-white p-5 text-left shadow-sm transition outline-none hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-lg focus-visible:ring-4 focus-visible:ring-brand-500/25 ${
                   seciliYil === y ? 'border-brand-400 ring-2 ring-brand-500/20' : 'border-slate-200'
                 }`}
               >
                 <span className="text-3xl font-semibold tracking-tight text-slate-900 tabular-nums">{y}</span>
                 <span className="min-w-0 flex-1 text-xs text-slate-500">
-                  <span className="block">{islem} işlem · {v?.faturalar.length ?? 0} fatura</span>
+                  {/* Yılın verisi bu cihaza yüklüyse özet gösterilir; diğer yıllar seçilince indirilir. */}
+                  {v && <span className="block">{islem} işlem · {v.faturalar.length} fatura</span>}
                   {devir && <span className="block text-emerald-600">{y - 1} yılından devir alındı</span>}
                   {seciliYil === y && <span className="block font-medium text-brand-600">Şu an açık</span>}
                 </span>
@@ -99,10 +113,15 @@ export function YilSecPage() {
                 ))}
               </select>
             </div>
-            <Button onClick={() => sec(yeni)} disabled={!yeniSecenekler.length}>
-              {yeni} yılını aç
+            <Button onClick={() => void sec(yeni)} disabled={!yeniSecenekler.length || aciliyor}>
+              {aciliyor ? 'Açılıyor…' : `${yeni} yılını aç`}
             </Button>
           </div>
+          {hata && (
+            <p role="alert" className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
+              {hata}
+            </p>
+          )}
         </div>
       </main>
     </div>

@@ -22,7 +22,8 @@ const HESAP_BAGLANTILARI = [
 
 export function AyarlarPage() {
   const { kullanici } = useAuth();
-  const { yillar, yilVerisi, siteyiSifirla } = useCalismaYili();
+  const { yillar, yilVerisi, yilYuklu, yillariYukle, siteyiSifirla } = useCalismaYili();
+  const [yukleniyor, setYukleniyor] = useState(false);
   const firmaAd = firmaAdi(useFirma().firma);
   const yonetici = kullanici?.rol === 'admin';
   const [acik, setAcik] = useState(false);
@@ -37,6 +38,7 @@ export function AyarlarPage() {
         const v = yilVerisi(y);
         return {
           yil: y,
+          yuklu: yilYuklu(y),
           cari: v?.cariler.length ?? 0,
           hareket: (v?.hareketler.length ?? 0) + (v?.kasaHareketleri.length ?? 0) + (v?.bankaHareketleri.length ?? 0) + (v?.stokHareketleri.length ?? 0),
           fatura: v?.faturalar.length ?? 0,
@@ -44,7 +46,7 @@ export function AyarlarPage() {
           stok: v?.stoklar.length ?? 0,
         };
       }),
-    [yillar, yilVerisi],
+    [yillar, yilVerisi, yilYuklu],
   );
 
   function kapat() {
@@ -53,10 +55,29 @@ export function AyarlarPage() {
     setAnladim(false);
   }
 
-  function sifirla() {
+  const eksikYillar = ozet.filter((o) => !o.yuklu).map((o) => o.yil);
+  // Bulutta yalnızca açılan yıllar indirilir; özet ve sıfırlama için diğer yıllar burada istenince yüklenir.
+  async function digerYillariYukle() {
+    setHata(null);
+    setYukleniyor(true);
+    try {
+      await yillariYukle(eksikYillar);
+    } catch (e) {
+      setHata(e instanceof Error ? e.message : 'Yıllar yüklenemedi.');
+    } finally {
+      setYukleniyor(false);
+    }
+  }
+
+  function sifirlamayiAc() {
+    setAcik(true);
+    if (eksikYillar.length) void digerYillariYukle();
+  }
+
+  async function sifirla() {
     setHata(null);
     try {
-      siteyiSifirla();
+      await siteyiSifirla();
       setSonuc(`${firmaAd} sıfırlandı: ${yillar.join(', ')} çalışma yıllarının tüm kayıtları silindi. Kullanıcılar ve girişler aynen duruyor.`);
       kapat();
     } catch (e) {
@@ -118,21 +139,32 @@ export function AyarlarPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 tabular-nums">
-                {ozet.map((o) => (
-                  <tr key={o.yil}>
-                    <td className="py-1.5 pr-3 font-medium text-slate-800">{o.yil}</td>
-                    <td className="py-1.5 pr-3 text-right">{o.cari.toLocaleString('tr-TR')}</td>
-                    <td className="py-1.5 pr-3 text-right">{o.hareket.toLocaleString('tr-TR')}</td>
-                    <td className="py-1.5 pr-3 text-right">{o.fatura.toLocaleString('tr-TR')}</td>
-                    <td className="py-1.5 pr-3 text-right">{o.cek.toLocaleString('tr-TR')}</td>
-                    <td className="py-1.5 text-right">{o.stok.toLocaleString('tr-TR')}</td>
-                  </tr>
-                ))}
+                {ozet.map((o) => {
+                  const sayi = (n: number) => (o.yuklu ? n.toLocaleString('tr-TR') : '—');
+                  return (
+                    <tr key={o.yil}>
+                      <td className="py-1.5 pr-3 font-medium text-slate-800">{o.yil}</td>
+                      <td className="py-1.5 pr-3 text-right">{sayi(o.cari)}</td>
+                      <td className="py-1.5 pr-3 text-right">{sayi(o.hareket)}</td>
+                      <td className="py-1.5 pr-3 text-right">{sayi(o.fatura)}</td>
+                      <td className="py-1.5 pr-3 text-right">{sayi(o.cek)}</td>
+                      <td className="py-1.5 text-right">{sayi(o.stok)}</td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
         ) : (
           <p className="mt-2 text-sm text-slate-500">Henüz çalışma yılı yok.</p>
+        )}
+        {eksikYillar.length > 0 && (
+          <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+            <span>"—" olan yıllar bu cihazda açılmadı; verileri yalnızca o yıl seçilince indirilir.</span>
+            <Button variant="secondary" className="px-2.5! py-1! text-xs" disabled={yukleniyor} onClick={() => void digerYillariYukle()}>
+              {yukleniyor ? 'Yükleniyor…' : 'Özetlerini yükle'}
+            </Button>
+          </div>
         )}
       </div>
 
@@ -150,7 +182,7 @@ export function AyarlarPage() {
                 silinir; firma boş başlar. Diğer firmalar, kullanıcılar ve giriş bilgileri silinmez.
               </p>
             </div>
-            <Button variant="danger" className="shrink-0" onClick={() => setAcik(true)}>
+            <Button variant="danger" className="shrink-0" onClick={sifirlamayiAc}>
               Siteyi sıfırla
             </Button>
           </div>
@@ -167,7 +199,7 @@ export function AyarlarPage() {
             <Button variant="secondary" onClick={kapat}>
               Vazgeç
             </Button>
-            <Button variant="danger" disabled={!anladim || onay.trim().toLocaleUpperCase('tr-TR') !== ONAY_METNI} onClick={sifirla}>
+            <Button variant="danger" disabled={!anladim || eksikYillar.length > 0 || onay.trim().toLocaleUpperCase('tr-TR') !== ONAY_METNI} onClick={() => void sifirla()}>
               Kalıcı olarak sıfırla
             </Button>
           </div>
@@ -178,7 +210,8 @@ export function AyarlarPage() {
             <b>{firmaAd}</b> firmasının şu kayıtlarının hepsi silinecek (diğer firmalar etkilenmez):
           </p>
           <ul className="list-disc space-y-1 pl-5">
-            {ozet.map((o) => (
+            {eksikYillar.length > 0 && <li className="list-none text-slate-500">Tüm yılların verileri yükleniyor…</li>}
+            {ozet.filter((o) => o.yuklu).map((o) => (
               <li key={o.yil}>
                 <b>{o.yil}</b>: {o.cari.toLocaleString('tr-TR')} cari kartı, {o.hareket.toLocaleString('tr-TR')} hareket, {o.fatura.toLocaleString('tr-TR')} fatura,{' '}
                 {o.cek.toLocaleString('tr-TR')} çek, {o.stok.toLocaleString('tr-TR')} stok kartı

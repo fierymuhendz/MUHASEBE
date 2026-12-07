@@ -164,6 +164,10 @@ export interface SenkronDurumu {
   bilgi?: string;
   /** Son başarısız yazışın sunucu mesajı (bağlantı dışı bir hata ise kullanıcıya gösterilir). */
   kayitHatasi?: string;
+  /** Firmanın bilinen çalışma yılları (sunucudakiler + bu cihazda yeni açılanlar), küçükten büyüğe. */
+  yillar: number[];
+  /** Verisi bu cihaza yüklenmiş yıllar (yıllar ihtiyaç oldukça, ayrı ayrı yüklenir). */
+  yuklenen: number[];
 }
 
 const BEKLEYEN_ANAHTAR = 'muhasebe.bulut.bekleyen';
@@ -236,7 +240,23 @@ export class BulutSenkron {
   private tekTek = new Set<string>();
   private durdu = false;
   private temizlik: (() => void)[] = [];
-  durum: SenkronDurumu = { asama: 'bekliyor', kaydediliyor: false, baglantiYok: false, yeniSurum: false };
+  /**
+   * Sunucudaki yıllar (`donem_durumu`, yalnızca yıl/revizyon: küçük). Yılların SATIRLARI açılışta indirilmez;
+   * yalnızca istenen yıl (`yilIste`: seçili yıl, devir için komşu yıl, bekleyen değişikliği olan yıl) yüklenir.
+   */
+  private sunucu = new Map<string, Durum>();
+  /** `donem_durumu` okundu mu (öncesinde gelen yıl istekleri `istenen`de bekler). */
+  private sunucuOkundu = false;
+  private istenen = new Set<string>();
+  /** Satırları yüklenmiş yıllar. */
+  private yuklenen = new Set<string>();
+  private yuklemeler = new Map<string, Promise<void>>();
+  /** Açılış (yıl listesi + ilk yıllar) bitince çözülür; açılış hata verirse reddedilir. */
+  private acilisBitti!: (hata?: unknown) => void;
+  private acilis = new Promise<void>((coz, red) => {
+    this.acilisBitti = (hata) => (hata === undefined ? coz() : red(hata));
+  });
+  durum: SenkronDurumu = { asama: 'bekliyor', kaydediliyor: false, baglantiYok: false, yeniSurum: false, yillar: [], yuklenen: [] };
 
   constructor(
     private firma: FirmaKimlik,
@@ -276,29 +296,105 @@ export class BulutSenkron {
     return this.yerel;
   }
 
-  /** Sunucudan tüm yılları yükler, anlık bildirimleri açar. */
+  /**
+   * Firmanın yıl listesini alır ve yalnızca gereken yılları yükler: önceden seçilmiş yıl (`yilIste`) ve bu
+   * cihazda kaydedilemeden kalmış değişikliği olan yıllar. Diğer yıllar seçilince (`yilIste`) yüklenir.
+   */
   async baslat() {
     this.durumGuncelle({ asama: 'yukleniyor', hata: undefined });
     try {
       await this.tasimaGerekirse();
       const { data, error } = await supabase().from('donem_durumu').select('yil, revizyon, surum').eq('firma_id', this.firma);
       if (error) throw bulutHatasi(error, 'Veriler buluttan alınamadı');
-      // Önce bu tarayıcının önbelleğinden kurulur; sunucudan yalnızca sonrasında değişen satırlar istenir.
-      // Yıllar sırayla okunur (aynı anda birkaç büyük okuma küçük sunucuyu zaman aşımına sokuyordu).
       for (const d of (data ?? []) as Durum[]) {
-        const k = String(d.yil);
-        const o = await onbellekOku(this.onbellekAnahtari(k));
-        if (o && o.revizyon <= d.revizyon && !this.taban.has(k)) this.taban.set(k, { veri: o.veri, revizyon: o.revizyon, siralar: o.siralar });
-        await this.yilGetir(k, d, false);
+        this.sunucu.set(String(d.yil), d);
+        if (d.surum > BULUT_SURUM) this.durum = { ...this.durum, yeniSurum: true };
       }
+      this.sunucuOkundu = true;
+      // Kaydedilemeden kalmış değişiklikler yılın güncel verisinin üzerine uygulanır: o yıllar da yüklenmeli.
+      // Yıllar sırayla okunur (aynı anda birkaç büyük okuma küçük sunucuyu zaman aşımına sokuyordu).
+      for (const k of new Set([...this.istenen, ...this.sakliBekleyenYillari()])) await this.yilYukle(k, false);
       this.durum = { ...this.durum, bilgi: undefined };
       this.yerelHesapla();
       this.bekleyenleriGeriYukle();
       this.dinle();
       this.durumGuncelle({ asama: 'hazir' });
+      this.acilisBitti();
       this.kaydetPlanla(0);
     } catch (e) {
-      this.durumGuncelle({ asama: 'hata', hata: e instanceof Error ? e.message : String(e) });
+      const hata = e instanceof Error ? e.message : String(e);
+      this.durumGuncelle({ asama: 'hata', hata });
+      this.acilis.catch(() => undefined); // bekleyen yoksa işlenmemiş ret uyarısı vermesin
+      this.acilisBitti(new Error(hata));
+    }
+  }
+
+  /**
+   * Yılın verisini yükler (yüklüyse hemen döner). Sunucuda olmayan yıl için bir şey indirilmez. Açılış henüz
+   * yıl listesini okumadıysa istek sıraya alınır ve açılışta yüklenir.
+   */
+  yilIste(yil: number | string): Promise<void> {
+    const k = String(yil);
+    if (this.yuklenen.has(k)) return Promise.resolve();
+    if (this.durum.asama !== 'hazir') {
+      // Açılış sürüyor: yıl açılışta yüklenir (sonra yine de yüklü değilse burada yüklenir).
+      this.istenen.add(k);
+      return this.acilis.then(() => this.yilIste(k));
+    }
+    return this.yilYukle(k, true);
+  }
+
+  /** Yılın verisi bu cihazda hazır mı (sunucuda olmayan yıl da "hazır" sayılır: yeni açılır). */
+  yilYuklu(yil: number | string): boolean {
+    const k = String(yil);
+    return this.yuklenen.has(k) || (this.sunucuOkundu && !this.sunucu.has(k));
+  }
+
+  /** Bir yılı bir kez yükler (aynı anda gelen istekler aynı yüklemeyi bekler). */
+  private yilYukle(k: string, yay: boolean): Promise<void> {
+    if (this.yuklenen.has(k)) return Promise.resolve();
+    const suren = this.yuklemeler.get(k);
+    if (suren) return suren;
+    const p = (async () => {
+      const d = this.sunucu.get(k);
+      if (d) {
+        // Önce bu tarayıcının önbelleğinden kurulur; sunucudan yalnızca sonrasında değişen satırlar istenir.
+        const o = await onbellekOku(this.onbellekAnahtari(k));
+        if (o && o.revizyon <= d.revizyon && !this.taban.has(k)) this.taban.set(k, { veri: o.veri, revizyon: o.revizyon, siralar: o.siralar });
+        await this.yilGetir(k, d, false, true);
+      }
+      if (this.durdu) return;
+      this.yuklenen.add(k);
+      if (yay) {
+        this.yilHesapla(k);
+        if (this.bekleyen.get(k)?.length) this.kaydetPlanla(0);
+      }
+    })().finally(() => this.yuklemeler.delete(k));
+    this.yuklemeler.set(k, p);
+    return p;
+  }
+
+  /** Bekleyen değişikliği olan yüklenmemiş yılı arkada yükler; olmazsa kayıt döngüsü yeniden dener. */
+  private arkadaYukle(k: string) {
+    if (this.yuklemeler.has(k)) return;
+    void this.yilYukle(k, true).catch((e) => {
+      this.durumGuncelle({ baglantiYok: true, kayitHatasi: e instanceof Error ? e.message : String(e) });
+      this.kaydetPlanla(this.tekrarBekleme);
+    });
+  }
+
+  /** Yılın satırları buraya yüklü değil ama sunucuda var: değişiklik ancak yüklenince hesaplanıp yazılabilir. */
+  private yuklenmedi(k: string) {
+    return !this.yuklenen.has(k) && this.sunucu.has(k);
+  }
+
+  /** Tarayıcıda kaydedilemeden kalmış değişikliği olan yıllar. */
+  private sakliBekleyenYillari(): string[] {
+    try {
+      const ham = localStorage.getItem(this.bekleyenAnahtar) ?? localStorage.getItem(this.eskiAnahtar);
+      return ham ? Object.keys(JSON.parse(ham) as Record<string, unknown>) : [];
+    } catch {
+      return [];
     }
   }
 
@@ -321,19 +417,31 @@ export class BulutSenkron {
 
   /** Sunucuda hiç yıl var mı (ilk kurulumda aktarma sorusu için). */
   get bulutBos() {
-    return this.taban.size === 0;
+    return this.sunucu.size === 0 && this.taban.size === 0;
   }
 
   /** Bir yıla değişiklik uygular; ekran hemen güncellenir, sunucuya arkadan yazılır. */
   uygula(yil: number | string, islem: YilIslemi, aksiyon?: unknown) {
     if (this.durum.yeniSurum) throw new Error('Uygulamanın yeni sürümü yayınlandı. Değişiklik yapmadan önce sayfayı yenileyin.');
+    if (!this.sunucuOkundu) throw new Error('Bulut bağlantısı hazır değil.');
     const k = String(yil);
+    const yuklenmedi = this.yuklenmedi(k);
+    // Yüklenmemiş yıla yalnızca depo aksiyonu sıraya alınabilir (yıl yüklenince güncel verinin üzerine uygulanır);
+    // tam görüntü/hesaplanmış işlem eksik veriyle hesaplanıp sunucudaki yılın üzerine yazılmamalı.
+    if (yuklenmedi && aksiyon === undefined) throw new Error(`${k} yılının verileri henüz yüklenmedi; biraz sonra tekrar deneyin.`);
     const liste = this.bekleyen.get(k) ?? [];
     liste.push(aksiyon === undefined ? islem : Object.assign((s: State | undefined, d: Donemler) => islem(s, d), { aksiyon }));
     this.bekleyen.set(k, liste);
+    if (yuklenmedi) {
+      this.bekleyenleriSakla();
+      this.durumGuncelle({ kaydediliyor: true });
+      this.arkadaYukle(k);
+      return;
+    }
+    if (!this.sunucu.has(k)) this.yuklenen.add(k);
     this.yerel = { yillar: { ...this.yerel.yillar, [k]: islem(this.yerel.yillar[k], this.yerel) } };
     this.bekleyenleriSakla();
-    this.bildir(this.yerel, this.durumGuncelle({ kaydediliyor: true }, false));
+    this.durumGuncelle({ kaydediliyor: true });
     // Art arda yapılan değişiklikler tek yazışta toplanır.
     this.kaydetPlanla(1000);
   }
@@ -342,13 +450,25 @@ export class BulutSenkron {
 
   private durumGuncelle(p: Partial<SenkronDurumu>, yay = true) {
     this.durum = { ...this.durum, ...p };
-    if (yay) this.bildir(this.yerel, this.durum);
+    if (yay) this.yayinla();
     return this.durum;
+  }
+
+  /** Ekrana son hali bildirir (yıl listesi ve yüklenen yıllar durumla birlikte gider). */
+  private yayinla() {
+    const sirala = (l: Iterable<string>) => [...new Set(l)].map(Number).sort((a, b) => a - b);
+    this.durum = {
+      ...this.durum,
+      yillar: sirala([...this.sunucu.keys(), ...Object.keys(this.yerel.yillar)]),
+      yuklenen: sirala([...this.yuklenen].filter((k) => this.yerel.yillar[k] || this.sunucu.has(k))),
+    };
+    this.bildir(this.yerel, this.durum);
   }
 
 
   /** Taban + bekleyenler → ekrandaki hal. */
   private yilHesapla(k: string) {
+    if (this.yuklenmedi(k)) return;
     this.eskiGoruntuleriAyikla(k);
     let s: State | undefined = this.taban.get(k)?.veri;
     const reddedilen: string[] = [];
@@ -376,7 +496,7 @@ export class BulutSenkron {
     if (s) yillar[k] = s;
     else delete yillar[k];
     this.yerel = { yillar };
-    this.bildir(this.yerel, this.durum);
+    this.yayinla();
   }
 
   /**
@@ -417,7 +537,12 @@ export class BulutSenkron {
         if (yeni?.yil == null || (yeni.firma_id && yeni.firma_id !== this.firma)) return;
         if ((yeni.surum ?? 0) > BULUT_SURUM) this.durumGuncelle({ yeniSurum: true });
         const k = String(yeni.yil);
+        if (!this.sunucu.has(k)) {
+          this.sunucu.set(k, { yil: yeni.yil, revizyon: yeni.revizyon ?? 0, surum: yeni.surum ?? 0 });
+          this.yayinla();
+        }
         if ((this.taban.get(k)?.revizyon ?? 0) >= (yeni.revizyon ?? 0)) return; // kendi yazışımız ya da eski
+        if (!this.yuklenen.has(k)) return; // bu cihazda açılmamış yıl: açılınca güncel hali okunur
         if (this.ucusta.has(k)) this.kontrolGerekli.add(k);
         else void this.yilGetir(k).catch(() => undefined);
       })
@@ -445,13 +570,18 @@ export class BulutSenkron {
   private async revizyonKontrol(): Promise<boolean> {
     const { data, error } = await supabase().from('donem_durumu').select('yil, revizyon, surum').eq('firma_id', this.firma);
     if (error || !data) return false;
+    let yeniYil = false;
     for (const r of data as Durum[]) {
       if (r.surum > BULUT_SURUM) this.durumGuncelle({ yeniSurum: true });
       const k = String(r.yil);
+      if (!this.sunucu.has(k)) yeniYil = true;
+      this.sunucu.set(k, r);
+      if (!this.yuklenen.has(k)) continue; // bu cihazda açılmamış yıl indirilmez
       if ((this.taban.get(k)?.revizyon ?? 0) >= r.revizyon) continue;
       if (this.ucusta.has(k)) this.kontrolGerekli.add(k);
       else await this.yilGetir(k).catch(() => undefined);
     }
+    if (yeniYil) this.yayinla();
     return true;
   }
 
@@ -460,13 +590,16 @@ export class BulutSenkron {
    * `durum` verilmezse önce okunur. Revizyon satırlardan ÖNCE okunur: arada başka bir yazış girerse onun
    * satırları da gelebilir; bir sonraki okuma aynı revizyondan başladığı için eksik kalmaz.
    */
-  private async yilGetir(k: string, durum?: Durum, yay = true) {
+  private async yilGetir(k: string, durum?: Durum, yay = true, yukleme = false) {
+    // Yüklenmemiş yıl yalnızca açılırken (`yilYukle`) okunur; arka plan kontrolleri onu indirmez.
+    if (!yukleme && this.yuklenmedi(k)) return;
     if (!durum) {
       const { data, error } = await supabase().from('donem_durumu').select('yil, revizyon, surum').eq('firma_id', this.firma).eq('yil', Number(k)).maybeSingle();
       if (error) throw bulutHatasi(error, 'Veriler buluttan alınamadı');
       if (!data) return;
       durum = data as Durum;
     }
+    this.sunucu.set(k, durum);
     if (durum.surum > BULUT_SURUM) this.durumGuncelle({ yeniSurum: true }, yay);
     const taban = this.taban.get(k);
     if (taban && taban.revizyon >= durum.revizyon) return;
@@ -557,7 +690,9 @@ export class BulutSenkron {
 
   private async kaydet() {
     this.zamanlayici = null;
-    const yillar = [...this.bekleyen.entries()].filter(([k, l]) => l.length && !this.ucusta.has(k)).map(([k]) => k);
+    // Yüklenmemiş yılın bekleyenleri yıl yüklenince yazılır (`yilYukle`).
+    for (const [k, l] of this.bekleyen) if (l.length && this.yuklenmedi(k)) this.arkadaYukle(k);
+    const yillar = [...this.bekleyen.entries()].filter(([k, l]) => l.length && !this.ucusta.has(k) && !this.yuklenmedi(k)).map(([k]) => k);
     if (!yillar.length) return this.bittiMi();
     if (this.durum.yeniSurum) return;
     let agHatasi = false;
@@ -581,7 +716,7 @@ export class BulutSenkron {
     }
     this.tekrarBekleme = 1000;
     if (this.durum.baglantiYok) this.durumGuncelle({ baglantiYok: false, kayitHatasi: undefined });
-    if ([...this.bekleyen.values()].some((l) => l.length)) this.kaydetPlanla(0);
+    if ([...this.bekleyen.entries()].some(([k, l]) => l.length && !this.yuklenmedi(k))) this.kaydetPlanla(0);
     else this.bittiMi();
   }
 

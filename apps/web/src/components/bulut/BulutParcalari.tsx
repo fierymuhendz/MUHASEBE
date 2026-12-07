@@ -124,6 +124,40 @@ export function BulutKapisi({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
+/**
+ * Seçili çalışma yılının verisi gelene kadar bekletir (bulutta yıllar ayrı ayrı, seçilince yüklenir).
+ * Yükleme hata verirse yıl seçimine dönülebilir.
+ */
+export function YilYuklemeKapisi({ yil, yuklu, hata, onYilSec, children }: { yil: number; yuklu: boolean; hata: string | null; onYilSec: () => void; children: ReactNode }) {
+  const { cikis } = useAuth();
+  if (hata) {
+    return (
+      <TamEkran>
+        <p role="alert" className="text-sm text-rose-700">
+          {yil} yılının verileri yüklenemedi: {hata}
+        </p>
+        <div className="mt-5 flex flex-wrap gap-2">
+          <Button onClick={() => location.reload()}>Tekrar dene</Button>
+          <Button variant="secondary" onClick={onYilSec}>
+            Başka yıl seç
+          </Button>
+          <Button variant="secondary" onClick={() => void cikis()}>
+            Çıkış yap
+          </Button>
+        </div>
+      </TamEkran>
+    );
+  }
+  if (!yuklu) {
+    return (
+      <TamEkran>
+        <Yukleniyor metin={`${yil} yılının verileri yükleniyor…`} className="p-0" />
+      </TamEkran>
+    );
+  }
+  return <>{children}</>;
+}
+
 /** Üst çubukta kayıt durumu. */
 export function BulutDurumu() {
   const bulut = useBulut();

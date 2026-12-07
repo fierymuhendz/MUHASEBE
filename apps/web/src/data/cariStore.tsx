@@ -1355,17 +1355,26 @@ export interface CalismaYiliDurumu {
   yil: number | null;
   /** Verisi olan yıllar (küçükten büyüğe). */
   yillar: number[];
-  /** Yılı seçer; yıl yoksa kartlar önceki yıldan kopyalanarak boş açılır. null: seçimi temizler. */
-  yilSec(yil: number | null): void;
-  /** Bir yılın deposu (devir önizlemesi için). */
+  /**
+   * Yılı seçer; yıl yoksa kartlar önceki yıldan kopyalanarak boş açılır. null: seçimi temizler.
+   * Bulutta yalnızca seçilen yılın verisi yüklenir (yeni yıl için kartların kopyalanacağı yıl da); söz bunu bekler.
+   */
+  yilSec(yil: number | null): Promise<void>;
+  /** Bir yılın deposu (devir önizlemesi için). Bulutta yüklenmemiş yıl için undefined (bkz. `yilYuklu`). */
   yilVerisi(yil: number): State | undefined;
+  /** Yılın verisi bu cihazda hazır mı (bulutta yıllar ihtiyaç oldukça ayrı ayrı yüklenir; olmayan yıl hazır sayılır). */
+  yilYuklu(yil: number): boolean;
+  /** Seçili yılın yüklenmesi başarısız olduysa hata metni. */
+  yilHatasi: string | null;
+  /** Yılları yükler (devir, ayarlar); bitince yüklenen yılların depolarını döner. */
+  yillariYukle(yillar: number[]): Promise<Record<string, State>>;
   /** Seçili yıldan sonraki yıla devir yapar (seçilenler açılış fişi olur). */
   devirYap(secim: DevirSecimi, kullanici: string): void;
   /**
    * Siteyi sıfırlar (Ayarlar, yalnızca yönetici): her çalışma yılının deposu boş hale getirilir.
    * Kullanıcılar/giriş etkilenmez. Bulutta normal (revizyonlu) yazışla yapılır; silinen kayıtların önceki hali `kayit_gecmisi`nde kalır.
    */
-  siteyiSifirla(): void;
+  siteyiSifirla(): Promise<void>;
   /** Cari türü listesini tüm çalışma yıllarına yazar (Ayarlar). */
   cariTurleriKaydet(turler: CariTurTanim[]): void;
 }
@@ -1459,13 +1468,25 @@ function FirmaDeposu({ firma, saltOkunur, children }: { firma: FirmaKimlik | nul
       setDonemlerYerel({ yillar: {} });
     };
   }, [oturumId, firma]);
+  // Bulutta yalnızca seçili yılın verisi yüklenir (açılışta tüm yıllar indirilmez).
+  const [yilHatasi, setYilHatasi] = useState<{ yil: number; hata: string } | null>(null);
+  useEffect(() => {
+    if (!senkron || !yil) return;
+    let iptal = false;
+    senkron.yilIste(yil).catch((e: unknown) => {
+      if (!iptal) setYilHatasi({ yil, hata: e instanceof Error ? e.message : String(e) });
+    });
+    return () => {
+      iptal = true;
+    };
+  }, [senkron, yil]);
   // Bulutta seçili yıl yoksa (silinmiş/başka hesap) seçim ekranına dön.
   useEffect(() => {
-    if (BULUT_MODU && senkronDurumu?.asama === 'hazir' && yil && !donemler.yillar[String(yil)]) {
+    if (BULUT_MODU && senkronDurumu?.asama === 'hazir' && yil && !senkronDurumu.yillar.includes(yil) && !donemler.yillar[String(yil)]) {
       aktifYilAyarla(null);
       setYil(null);
     }
-  }, [donemler, yil, senkronDurumu?.asama]);
+  }, [donemler, yil, senkronDurumu]);
   // Bir yıla değişiklik: bulutta senkron üzerinden (sunucuya yazılır), değilse yerel durum.
   const yilDegistir = useCallback(
     (hedefYil: number | string, islem: YilIslemi, aksiyon?: Action) => {
@@ -1501,7 +1522,22 @@ function FirmaDeposu({ firma, saltOkunur, children }: { firma: FirmaKimlik | nul
       yaz();
     };
   }, [firma, yerelKalici]);
-  const yilListesi = useMemo(() => Object.keys(donemler.yillar).map(Number).sort((a, b) => a - b), [donemler]);
+  const yilListesi = useMemo(
+    () => (BULUT_MODU ? (senkronDurumu?.yillar ?? []) : Object.keys(donemler.yillar).map(Number).sort((a, b) => a - b)),
+    [donemler, senkronDurumu?.yillar],
+  );
+  const yuklenenYillar = senkronDurumu?.yuklenen;
+  const yilYuklu = useCallback(
+    (y: number) => !BULUT_MODU || (!!yuklenenYillar && (yuklenenYillar.includes(y) || !yilListesi.includes(y))),
+    [yuklenenYillar, yilListesi],
+  );
+  const yillariYukle = useCallback(
+    async (ys: number[]) => {
+      if (senkron) for (const y of ys) await senkron.yilIste(y); // sırayla: küçük sunucu aynı anda birkaç büyük okumada zaman aşımına düşüyordu
+      return senkron ? senkron.donemler.yillar : sonDonemler.current.yillar;
+    },
+    [senkron],
+  );
   const gosterilenYil = yil ?? yilListesi[yilListesi.length - 1] ?? new Date().getFullYear();
   const state = donemler.yillar[String(gosterilenYil)] ?? BOS_DURUM;
   const hamDispatch = useCallback((a: Action) => yilDegistir(gosterilenYil, (s) => reducer(s ?? BOS_DURUM, a), a), [gosterilenYil, yilDegistir]);
@@ -1509,10 +1545,17 @@ function FirmaDeposu({ firma, saltOkunur, children }: { firma: FirmaKimlik | nul
     () => ({
       yil,
       yillar: yilListesi,
-      yilSec(y) {
+      async yilSec(y) {
+        if (y != null && !yilListesi.includes(y) && !donemler.yillar[String(y)]) {
+          // Yeni yıl: kartlar en yakın yıldan kopyalanır; o yılın verisi önce yüklenmeli.
+          const onceki = yilListesi.filter((x) => x < y).sort((a, b) => b - a)[0];
+          const sonraki = yilListesi.filter((x) => x > y).sort((a, b) => a - b)[0];
+          const kaynak = onceki ?? sonraki;
+          if (kaynak != null) await yillariYukle([kaynak]);
+        }
         aktifYilAyarla(y);
         setYil(y);
-        if (y == null || donemler.yillar[String(y)]) return;
+        if (y == null || yilListesi.includes(y) || donemler.yillar[String(y)]) return;
         yilDegistir(y, (mevcut, d) => {
           if (mevcut) return mevcut;
           const onceki = Object.keys(d.yillar).map(Number).filter((x) => x < y).sort((a, b) => b - a)[0];
@@ -1522,8 +1565,13 @@ function FirmaDeposu({ firma, saltOkunur, children }: { firma: FirmaKimlik | nul
         });
       },
       yilVerisi: (y) => donemler.yillar[String(y)],
+      yilYuklu,
+      yilHatasi: yilHatasi && yilHatasi.yil === yil ? yilHatasi.hata : null,
+      yillariYukle,
       devirYap(secim, kullanici) {
         if (!yil) throw new Error('Önce çalışma yılını seçin.');
+        // Tekrar devirde hedef yılın mevcut hali gerekir (eksi bakiye kontrolü, yeni yılın kayıtları korunur).
+        if (!yilYuklu(yil) || !yilYuklu(yil + 1)) throw new Error(`${yil + 1} yılının verileri henüz yüklenmedi; biraz sonra tekrar deneyin.`);
         if (!donemler.yillar[String(yil)]) return;
         // Tekrar devir önceki açılış fişlerini yenisiyle değiştirir; yeni yılda o parayla yapılmış çıkışlar varsa
         // (ör. devredilen kasa harcandıysa) kasa/banka eksiye düşmemeli.
@@ -1540,8 +1588,9 @@ function FirmaDeposu({ firma, saltOkunur, children }: { firma: FirmaKimlik | nul
           return devirUygula(kaynak, yil, hedef, secim, kullanici);
         });
       },
-      siteyiSifirla() {
-        // Cari türleri bir ayardır; sıfırlamada korunur.
+      async siteyiSifirla() {
+        // Her yıl sıfırlanmadan önce yüklenir (cari türleri bir ayardır; sıfırlamada korunur).
+        await yillariYukle(yilListesi);
         for (const y of yilListesi) yilDegistir(y, (m) => ({ ...BOS_DURUM, cariTurleri: m?.cariTurleri ?? BOS_DURUM.cariTurleri }));
       },
       cariTurleriKaydet(turler) {
@@ -1551,7 +1600,7 @@ function FirmaDeposu({ firma, saltOkunur, children }: { firma: FirmaKimlik | nul
         for (const y of yilListesi.length ? yilListesi : [gosterilenYil]) yilDegistir(y, (s) => reducer(s ?? BOS_DURUM, a), a);
       },
     }),
-    [yil, yilListesi, donemler, yilDegistir, gosterilenYil],
+    [yil, yilListesi, donemler, yilDegistir, gosterilenYil, yilYuklu, yillariYukle, yilHatasi],
   );
   const bulut = useMemo<BulutBaglami | null>(
     () =>

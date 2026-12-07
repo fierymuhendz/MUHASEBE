@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { SABIT_CARI_TURLERI, cariTurKoduOlustur, cariTurleriHatasi, onekOner, type CariTur, type CariTurTanim } from '@muhasebe/shared';
 import { Modal } from '@/components/Modal';
 import { Button, inputClass } from '@/components/form';
-import { useCalismaYili } from '@/data/cariStore';
+import { useCalismaYili, type State } from '@/data/cariStore';
 import { useCariTurleri } from '@/data/cariTurleri';
 import { turStili } from '../cari/cariUi';
 
@@ -14,8 +14,20 @@ const onekTemizle = (v: string) =>
     .replace(/[^A-Z0-9]/g, '')
     .slice(0, 5);
 
+function kullanimSay(yillar: (State | undefined)[]) {
+  const kartlar = new Map<CariTur, Set<string>>();
+  for (const v of yillar) {
+    for (const c of v?.cariler ?? []) {
+      const s = kartlar.get(c.tur) ?? new Set<string>();
+      s.add(c.id);
+      kartlar.set(c.tur, s);
+    }
+  }
+  return new Map([...kartlar].map(([k, s]) => [k, s.size]));
+}
+
 export function CariTurleriAyari() {
-  const { yillar, yilVerisi, cariTurleriKaydet } = useCalismaYili();
+  const { yillar, yilVerisi, yillariYukle, cariTurleriKaydet } = useCalismaYili();
   const { hepsi } = useCariTurleri();
   const [yeniAd, setYeniAd] = useState('');
   const [yeniOnek, setYeniOnek] = useState('');
@@ -24,18 +36,9 @@ export function CariTurleriAyari() {
   const [hata, setHata] = useState<string | null>(null);
   const [bilgi, setBilgi] = useState<string | null>(null);
 
-  // Kullanım tüm çalışma yıllarındaki kartlardan sayılır (aynı kart her yılda bir kez).
-  const kullanim = useMemo(() => {
-    const kartlar = new Map<CariTur, Set<string>>();
-    for (const y of yillar) {
-      for (const c of yilVerisi(y)?.cariler ?? []) {
-        const s = kartlar.get(c.tur) ?? new Set<string>();
-        s.add(c.id);
-        kartlar.set(c.tur, s);
-      }
-    }
-    return new Map([...kartlar].map(([k, s]) => [k, s.size]));
-  }, [yillar, yilVerisi]);
+  // Kullanım çalışma yıllarındaki kartlardan sayılır (aynı kart her yılda bir kez). Bulutta ekranda yalnızca
+  // yüklü yıllar sayılır; silmeden önce tüm yıllar yüklenip yeniden sayılır (`kaldir`).
+  const kullanim = useMemo(() => kullanimSay(yillar.map((y) => yilVerisi(y))), [yillar, yilVerisi]);
 
   function kaydet(liste: CariTurTanim[], mesaj: string) {
     setHata(null);
@@ -64,8 +67,15 @@ export function CariTurleriAyari() {
     }
   }
 
-  function kaldir(t: CariTurTanim) {
-    const adet = kullanim.get(t.kod) ?? 0;
+  async function kaldir(t: CariTurTanim) {
+    let adet: number;
+    try {
+      adet = kullanimSay(Object.values(await yillariYukle(yillar))).get(t.kod) ?? 0;
+    } catch (e) {
+      setBilgi(null);
+      setHata(e instanceof Error ? e.message : 'Çalışma yılları yüklenemedi.');
+      return;
+    }
     if (adet) {
       kaydet(
         hepsi.map((x) => (x.kod === t.kod ? { ...x, pasif: true } : x)),
@@ -120,7 +130,7 @@ export function CariTurleriAyari() {
                   </Button>
                 ) : (
                   !sabit && (
-                    <Button variant="ghost" className="px-2.5! py-1! text-xs text-rose-600! hover:bg-rose-50!" onClick={() => kaldir(t)}>
+                    <Button variant="ghost" className="px-2.5! py-1! text-xs text-rose-600! hover:bg-rose-50!" onClick={() => void kaldir(t)}>
                       {adet ? 'Kaldır' : 'Sil'}
                     </Button>
                   )
