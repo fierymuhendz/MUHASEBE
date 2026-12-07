@@ -80,6 +80,7 @@ const CARI_ISLEM: Record<number, { tur: CariIslemTuru; kisa: string }> = {
   35: { tur: 'odeme', kisa: 'OF' },
   36: { tur: 'tahsilat', kisa: 'GH' },
   37: { tur: 'odeme', kisa: 'GNH' },
+  38: { tur: 'tahsilat', kisa: 'TM' }, // tahsilat makbuzu: kasa/banka yok, yalnızca cari
 };
 /** BORDROCEKLER.DURUM → çek durumu. */
 const CEK_DURUM: Record<number, CekDurum> = { 1: 'portfoy', 2: 'ciro', 3: 'tahsil', 4: 'portfoy', 5: 'portfoy', 7: 'iade', 12: 'verildi', 13: 'verildi', 15: 'odendi', 17: 'iade' };
@@ -380,6 +381,22 @@ export function zirveDokumPaketi(state: State, d: ZirveDokum, simdi = new Date()
       continue;
     }
     switch (i.ISLEMTURU) {
+      case 33: {
+        // cari virman: CARIREF'e B borç / A alacak, CARIREF2'ye tersi
+        const c1 = cariBul(i.CARIREF, `${i.ISLEMAC} ${belgeNo}`);
+        const c2 = cariBul(i.CARIREF2, `${i.ISLEMAC} ${belgeNo}`);
+        const ilk = c1 ?? c2;
+        const islemId = ilk ? islemIdi(ilk, tarih, 'CV', i.REF) : `zdb_${i.REF}`;
+        if (c2 && c2 !== ilk) kullanilanKodlar.add(kodSlug(c2.kod));
+        const tur = (borc: number): CariIslemTuru => (borc ? 'borc-dekontu' : 'alacak-dekontu');
+        if (c1) cariYaz({ cariId: c1.id, tarih, belgeNo, islemTuru: tur(B), aciklama, borc: B, alacak: A, islemId });
+        if (c2) cariYaz({ cariId: c2.id, tarih, belgeNo, islemTuru: tur(A), aciklama, borc: A, alacak: B, islemId });
+        break;
+      }
+      case 41: // kasa tahsil fişi (cari dışı): TUTARB kasaya girer
+      case 42: // kasa ödeme fişi (cari dışı): TUTARA kasadan çıkar
+        if (kasa) kasaYaz({ kasaId: kasa.id, tarih, belgeNo, islemTuru: B >= A ? 'diger-giris' : 'diger-cikis', aciklama, giris: B, cikis: A, islemId: `zkf_${i.REF}` });
+        break;
       case 40: // kasa açılış
         if (kasa) kasaYaz({ kasaId: kasa.id, tarih, belgeNo, islemTuru: 'devir', aciklama, giris: B, cikis: A, islemId: `zkh_ac_${i.REF}` });
         break;
@@ -396,8 +413,9 @@ export function zirveDokumPaketi(state: State, d: ZirveDokum, simdi = new Date()
         if (banka) bankaYaz({ bankaHesapId: banka.id, tarih, belgeNo, islemTuru: yatir ? 'para-yatirma' : 'para-cekme', aciklama, giris: yatir ? t : 0, cikis: yatir ? 0 : t, islemId, ...(kasa ? { kasaId: kasa.id } : {}) });
         break;
       }
-      case 53: {
-        // virman: BANKAREF'e B − A girer, BANKAREF2'den çıkar
+      case 53:
+      case 54: {
+        // virman / döviz fişi: BANKAREF'e B − A girer, BANKAREF2'den çıkar (döviz fişinde TL karşılığı)
         const karsi = i.BANKAREF2 ? bankaRef.get(i.BANKAREF2) : undefined;
         const net = B - A;
         const islemId = `zvr_${i.REF}`;
@@ -415,6 +433,7 @@ export function zirveDokumPaketi(state: State, d: ZirveDokum, simdi = new Date()
         break;
       }
       default:
+        if (!i.ISLEMTURU && !A && !B) break; // Zirve'de boş kalmış kayıt
         bilinmeyen.set(i.ISLEMAC ?? String(i.ISLEMTURU), (bilinmeyen.get(i.ISLEMAC ?? String(i.ISLEMTURU)) ?? 0) + 1);
     }
   }
