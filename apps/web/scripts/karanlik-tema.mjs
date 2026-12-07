@@ -64,7 +64,7 @@ css += `  html.dark body {\n    background-color: ${SAYFA};\n  }\n`;
 
 // 2) beyaz zeminler
 css += `  ${secici('bg-white')} {\n    background-color: ${KART};\n  }\n`;
-for (const a of [50, 60, 70, 80, 90]) css += `  ${secici(`bg-white/${a}`)} {\n    background-color: ${mix(KART, a)};\n  }\n`;
+for (const a of [50, 60, 70, 80, 90, 95]) css += `  ${secici(`bg-white/${a}`)} {\n    background-color: ${mix(KART, a)};\n  }\n`;
 css += `  html.dark .hover\\:bg-white:hover${KAPSAM} {\n    background-color: #1a2539;\n  }\n`;
 
 // 3) koyu slate zeminler (seçili çipler, bildirimler, karartma katmanı) koyu ama ayırt edilebilir kalsın

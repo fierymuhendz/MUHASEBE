@@ -19,7 +19,6 @@ import {
   STOK_HAREKET_ETIKET,
   STOK_HAREKET_YON,
   formatMiktar,
-  formatMoney,
   ibanBicimle,
   ibanBos,
   type CariHareket,
@@ -32,6 +31,7 @@ import {
   type SilmeHedefi,
   type StokHareket,
 } from '@muhasebe/shared';
+import { eksiBakiyeEngeli } from './bakiyeKontrol';
 import type { State } from './cariStore';
 
 export interface SilmePlani {
@@ -72,26 +72,19 @@ export function cekBul(state: State, h: CariHareket): Cek | undefined {
 
 /** Kasa/banka/stok satırları eklenip çıkarıldığında bakiyeler eksiye düşer mi? (işaret: -1 sil, +1 geri yükle) */
 export function bakiyeEngeli(state: State, veri: SilinenVeri, isaret: 1 | -1): string | undefined {
-  const kasaFark = new Map<string, number>();
-  for (const h of veri.kasaHareketleri ?? []) kasaFark.set(h.kasaId, (kasaFark.get(h.kasaId) ?? 0) + isaret * (h.giris - h.cikis));
-  for (const [id, f] of kasaFark) {
-    if (f >= 0) continue;
-    const mevcut = state.kasaHareketleri.reduce((t, h) => (h.kasaId === id ? t + h.giris - h.cikis : t), 0);
-    if (mevcut + f < 0) {
-      const ad = state.kasalar.find((k) => k.id === id)?.ad ?? 'Kasa';
-      return `${ad} eksi bakiyeye düşer (mevcut ${formatMoney(mevcut)}, işlem sonrası ${formatMoney(mevcut + f)}). Kasa eksi bakiye veremez; önce bu parayı kullanan çıkış işlemlerini silin.`;
-    }
-  }
-  const bankaFark = new Map<string, number>();
-  for (const h of veri.bankaHareketleri ?? []) bankaFark.set(h.bankaHesapId, (bankaFark.get(h.bankaHesapId) ?? 0) + isaret * (h.giris - h.cikis));
-  for (const [id, f] of bankaFark) {
-    if (f >= 0) continue;
-    const mevcut = state.bankaHareketleri.reduce((t, h) => (h.bankaHesapId === id ? t + h.giris - h.cikis : t), 0);
-    if (mevcut + f < 0) {
-      const ad = state.bankaHesaplari.find((b) => b.id === id)?.ad ?? 'Banka hesabı';
-      return `${ad} eksi bakiyeye düşer (mevcut ${formatMoney(mevcut)}, işlem sonrası ${formatMoney(mevcut + f)}). Vadesiz hesap eksi bakiye veremez.`;
-    }
-  }
+  // Kasa / vadesiz banka: işlem silinince ya da geri gelince hiçbir gün sonunda eksiye düşülemez (tarih sırasıyla).
+  const kasaSil = new Set((veri.kasaHareketleri ?? []).map((h) => h.id));
+  const bankaSil = new Set((veri.bankaHareketleri ?? []).map((h) => h.id));
+  const sonra = {
+    ...state,
+    kasaHareketleri: [...state.kasaHareketleri.filter((h) => !kasaSil.has(h.id)), ...(isaret > 0 ? (veri.kasaHareketleri ?? []) : [])],
+    bankaHareketleri: [...state.bankaHareketleri.filter((h) => !bankaSil.has(h.id)), ...(isaret > 0 ? (veri.bankaHareketleri ?? []) : [])],
+  };
+  const engel = eksiBakiyeEngeli(state, sonra, {
+    kasa: new Set((veri.kasaHareketleri ?? []).map((h) => h.kasaId)),
+    banka: new Set((veri.bankaHareketleri ?? []).map((h) => h.bankaHesapId)),
+  });
+  if (engel) return `${engel}${isaret < 0 ? ' Önce bu parayı kullanan çıkış işlemlerini silin.' : ''}`;
   const stokFark = new Map<string, number>();
   const yonlu = (h: StokHareket) => (STOK_HAREKET_YON[h.hareketTuru] === 'giris' ? h.miktar : -h.miktar);
   for (const h of veri.stokHareketleri ?? []) stokFark.set(h.stokId, (stokFark.get(h.stokId) ?? 0) + isaret * yonlu(h));
@@ -200,10 +193,12 @@ function islemPlani(state: State, islemId: string, cekModulu = false): SilmePlan
   const ozetParca = [tarihTR(tarih), ...cariIds.map((id) => cariAdi(state.cariler.find((c) => c.id === id)))];
   if (!cariIds.length && fatura?.musteriAdi) ozetParca.push(fatura.musteriAdi);
 
+  let iadeEngeli: string | undefined;
   if (fatura) {
     etkiler.unshift(`Fatura belgesi · ${fatura.satirlar.length} satır`);
-    const iadeler = state.faturalar.filter((x) => x.iadeFaturaNo === fatura.belgeNo);
-    if (iadeler.length) etkiler.push(`Uyarı: bu faturaya bağlı iade faturası silinmez (${iadeler.map((x) => x.belgeNo).join(', ')})`);
+    const iadeler = state.faturalar.filter((x) => x.iadeFaturaNo === fatura.belgeNo && x.cariId === fatura.cariId && x.id !== fatura.id);
+    // Bağlı iade kalırsa aynı numara yeni bir faturaya verildiğinde iade onun kalanından düşer: önce iade silinmeli.
+    if (iadeler.length) iadeEngeli = `Bu faturaya bağlı iade faturası var (${iadeler.map((x) => x.belgeNo).join(', ')}). Önce iade faturasını silin.`;
   }
   if (hareketler.length) etkiler.push(`${sayi(hareketler.length, 'cari satırı')} · ${cariIds.map((id) => cariAdi(state.cariler.find((c) => c.id === id))).join(', ')}`);
   if (kasaHareketleri.length)
@@ -217,6 +212,7 @@ function islemPlani(state: State, islemId: string, cekModulu = false): SilmePlan
   if (belgeler.length) etkiler.push(`${sayi(belgeler.length, 'ekli belge')} · ${belgeler.map((b) => b.ad).join(', ')}`);
 
   const durumEngeli = engel;
+  engel ??= iadeEngeli;
   engel ??= bakiyeEngeli(state, veri, -1);
   return { tur: 'islem', modul, baslik, ozet: ozetParca.join(' · '), tutar, etkiler, veri, engel, durumEngeli };
 }
@@ -303,6 +299,8 @@ export function silmePlaniOlustur(state: State, hedef: SilmeHedefi): SilmePlani 
         state.hareketler.filter((h) => h.cariId === hedef.id || h.karsiCariId === hedef.id).length +
         state.cekler.filter((x) => x.alinanCariId === hedef.id || x.verilenCariId === hedef.id).length +
         state.faturalar.filter((f) => f.cariId === hedef.id).length +
+        // Önceki yıldan devreden (vade takibindeki) faturalar da cariye bağlıdır.
+        state.devredenFaturalar.filter((f) => f.cariId === hedef.id).length +
         state.kasaHareketleri.filter((h) => h.cariId === hedef.id).length +
         state.bankaHareketleri.filter((h) => h.cariId === hedef.id).length +
         state.stokHareketleri.filter((h) => h.cariId === hedef.id).length;
@@ -399,15 +397,13 @@ export function geriYuklemeEngeli(state: State, k: SilinenKayit): string | undef
 }
 
 /** Düzenleme sonrası: etkilenen kasa/banka hesabı eksiye, stok kalanı sıfırın altına düşmüş mü? */
-export function sonBakiyeEngeli(state: State, ids: { kasa: Set<string>; banka: Set<string>; stok: Set<string> }): string | undefined {
-  for (const id of ids.kasa) {
-    const b = state.kasaHareketleri.reduce((t, h) => (h.kasaId === id ? t + h.giris - h.cikis : t), 0);
-    if (b < 0) return `${state.kasalar.find((k) => k.id === id)?.ad ?? 'Kasa'} eksi bakiyeye düşer (${formatMoney(b)}). Kasa eksi bakiye veremez.`;
-  }
-  for (const id of ids.banka) {
-    const b = state.bankaHareketleri.reduce((t, h) => (h.bankaHesapId === id ? t + h.giris - h.cikis : t), 0);
-    if (b < 0) return `${state.bankaHesaplari.find((x) => x.id === id)?.ad ?? 'Banka hesabı'} eksi bakiyeye düşer (${formatMoney(b)}). Vadesiz hesap eksi bakiye veremez.`;
-  }
+export function sonBakiyeEngeli(
+  state: State,
+  ids: { kasa: Set<string>; banka: Set<string>; stok: Set<string> },
+  once?: Pick<State, 'kasaHareketleri' | 'bankaHareketleri'>,
+): string | undefined {
+  const engel = eksiBakiyeEngeli(once ?? { kasaHareketleri: [], bankaHareketleri: [] }, state, ids);
+  if (engel) return engel;
   for (const id of ids.stok) {
     const k = state.stokHareketleri.reduce((t, h) => (h.stokId === id ? t + (STOK_HAREKET_YON[h.hareketTuru] === 'giris' ? h.miktar : -h.miktar) : t), 0);
     if (k < -1e-9) {

@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { TarihInput } from '@/components/TarihInput';
 import {
   BANKA_ISLEM_HESAP,
   BANKA_MASRAF_ETIKET,
@@ -12,6 +13,7 @@ import {
   type BankaMasrafTuru,
 } from '@muhasebe/shared';
 import { Modal } from '@/components/Modal';
+import { useKirli } from '@/components/useKirli';
 import { MoneyInput } from '@/components/MoneyInput';
 import { Button, Field, inputClass } from '@/components/form';
 import { useCariStore, type BankaBelgeTuru } from '@/data/cariStore';
@@ -89,6 +91,9 @@ export function BankaIslemModal({ tur, bankaHesapId, cariId: sabitCariId, duzenl
   const hesaplar = store.bankaHesaplari.filter((b) => b.aktif);
   const ilkHesap = bankaHesapId ?? hesaplar[0]?.id ?? '';
   const kasalar = store.kasalar.filter((k) => k.aktif);
+  // Bakiyeler hareketler değişince bir kez hesaplanır (her tuş vuruşunda yeniden taranmaz).
+  const bankaBakiyeleri = useMemo(() => new Map(store.bankaHesaplari.map((b) => [b.id, store.bankaBakiyesi(b.id)])), [store.bankaHesaplari, store.bankaHareketleri]); // eslint-disable-line react-hooks/exhaustive-deps
+  const kasaBakiyeleri = useMemo(() => new Map(store.kasalar.map((k) => [k.id, store.kasaBakiyesi(k.id)])), [store.kasalar, store.kasaHareketleri]); // eslint-disable-line react-hooks/exhaustive-deps
   const [hesapId, setHesapId] = useState(ilkHesap);
   const [hedefId, setHedefId] = useState(() => duzenle?.hedefBankaHesapId ?? hesaplar.find((b) => b.id !== ilkHesap)?.id ?? '');
   const [kasaId, setKasaId] = useState(duzenle?.kasaId ?? store.varsayilanKasa?.id ?? '');
@@ -119,9 +124,9 @@ export function BankaIslemModal({ tur, bankaHesapId, cariId: sabitCariId, duzenl
   const vergi = bsmv && bsmvUygun ? bsmvHesapla(tur === 'masraf' ? t : ekMasraf) : 0;
   const giris = tur === 'para-yatirma' || tur === 'gelen-havale';
   const hesapFark = giris ? t : -(t + ekMasraf + vergi);
-  const mevcut = store.bankaBakiyesi(hesapId);
+  const mevcut = bankaBakiyeleri.get(hesapId) ?? 0;
   const sonra = mevcut + hesapFark;
-  const kasaMevcut = kasaIslem ? store.kasaBakiyesi(kasaId) : 0;
+  const kasaMevcut = kasaIslem ? (kasaBakiyeleri.get(kasaId) ?? 0) : 0;
   const kasaSonra = kasaMevcut + (tur === 'para-yatirma' ? -t : t);
 
   const hata =
@@ -162,7 +167,7 @@ export function BankaIslemModal({ tur, bankaHesapId, cariId: sabitCariId, duzenl
         .filter((b) => b.id !== haric)
         .map((b) => (
           <option key={b.id} value={b.id}>
-            {b.ad} · {formatMoney(store.bankaBakiyesi(b.id))}
+            {b.ad} · {formatMoney(bankaBakiyeleri.get(b.id) ?? 0)}
           </option>
         ))}
     </select>
@@ -176,8 +181,11 @@ export function BankaIslemModal({ tur, bankaHesapId, cariId: sabitCariId, duzenl
         : BANKA_ISLEM_HESAP[tur];
   const gosterilenHata = (denendi && hata) || kayitHatasi;
 
+  const kirli = useKirli([hesapId, hedefId, kasaId, cariId, masrafTuru, tarih, belgeNo, tutar, masraf, bsmv, aciklama]);
+
   return (
     <Modal
+      kirli={kirli}
       open
       onClose={onClose}
       size={havale || tur === 'masraf' ? 'lg' : 'md'}
@@ -213,7 +221,7 @@ export function BankaIslemModal({ tur, bankaHesapId, cariId: sabitCariId, duzenl
                 <select id={id} className={inputClass} value={kasaId} onChange={(e) => setKasaId(e.target.value)}>
                   {kasalar.map((k) => (
                     <option key={k.id} value={k.id}>
-                      {k.ad} · {formatMoney(store.kasaBakiyesi(k.id))}
+                      {k.ad} · {formatMoney(kasaBakiyeleri.get(k.id) ?? 0)}
                     </option>
                   ))}
                 </select>
@@ -221,10 +229,10 @@ export function BankaIslemModal({ tur, bankaHesapId, cariId: sabitCariId, duzenl
             </Field>
           )}
           <Field label="Tarih" required>
-            {(id) => <input id={id} type="date" className={inputClass} {...yilAraligi()} value={tarih} onChange={(e) => setTarih(e.target.value)} />}
+            {(id) => <TarihInput id={id} className={inputClass} {...yilAraligi()} value={tarih} onChange={(e) => setTarih(e.target.value)} />}
           </Field>
           <Field label="Belge no" required>
-            {(id) => <input id={id} className={`${inputClass} font-mono`} value={belgeNo} onChange={(e) => setBelgeNo(e.target.value)} />}
+            {(id) => <input id={id} autoCapitalize="characters" autoCorrect="off" spellCheck={false} enterKeyHint="next" className={`${inputClass} font-mono`} value={belgeNo} onChange={(e) => setBelgeNo(e.target.value)} />}
           </Field>
         </div>
 
@@ -285,17 +293,17 @@ export function BankaIslemModal({ tur, bankaHesapId, cariId: sabitCariId, duzenl
         {/* Hesap etkisi */}
         <div className="grid grid-cols-3 divide-x divide-slate-200/70 rounded-2xl bg-slate-50 text-center ring-1 ring-slate-200/70 ring-inset">
           <div className="px-2 py-3">
-            <p className="truncate text-[11px] font-medium text-slate-500">{hesap?.banka ?? 'Banka'} bakiyesi</p>
+            <p className="truncate text-xs font-medium text-slate-500">{hesap?.banka ?? 'Banka'} bakiyesi</p>
             <p className="mt-0.5 text-sm font-semibold text-slate-900 tabular-nums">{formatMoney(mevcut)}</p>
           </div>
           <div className="px-2 py-3">
-            <p className="text-[11px] font-medium text-slate-500">{giris ? 'Hesaba giriş' : 'Hesaptan çıkış'}</p>
+            <p className="text-xs font-medium text-slate-500">{giris ? 'Hesaba giriş' : 'Hesaptan çıkış'}</p>
             <p className={`mt-0.5 text-sm font-semibold tabular-nums ${giris ? 'text-emerald-700' : 'text-rose-700'}`}>
               {giris ? '+' : '−'} {formatMoney(Math.abs(hesapFark))}
             </p>
           </div>
           <div className="px-2 py-3">
-            <p className="text-[11px] font-medium text-slate-500">İşlem sonrası</p>
+            <p className="text-xs font-medium text-slate-500">İşlem sonrası</p>
             <p className={`mt-0.5 text-sm font-semibold tabular-nums ${sonra < 0 ? 'text-rose-700' : 'text-slate-900'}`}>{formatMoney(sonra)}</p>
           </div>
         </div>
@@ -306,12 +314,12 @@ export function BankaIslemModal({ tur, bankaHesapId, cariId: sabitCariId, duzenl
         )}
         {tur === 'virman' && hedef && (
           <p className="rounded-xl bg-violet-50/70 px-3 py-2 text-center text-xs text-violet-800 ring-1 ring-violet-500/15 ring-inset">
-            {hedef.ad}: {formatMoney(store.bankaBakiyesi(hedef.id))} → <span className="font-semibold">{formatMoney(store.bankaBakiyesi(hedef.id) + t)}</span>
+            {hedef.ad}: {formatMoney(bankaBakiyeleri.get(hedef.id) ?? 0)} → <span className="font-semibold">{formatMoney((bankaBakiyeleri.get(hedef.id) ?? 0) + t)}</span>
           </p>
         )}
         {havale && cari && <BakiyeEtkisi cari={cari} tur={tur === 'gelen-havale' ? 'tahsilat' : 'odeme'} tutar={tutar} />}
         {belge.alan}
-        <p className="text-center text-[11px] text-slate-400">
+        <p className="text-center text-xs text-slate-400">
           Muhasebe kaydı: <span className="font-medium text-slate-500">{kayit.borc}</span> (B) / <span className="font-medium text-slate-500">{kayit.alacak}</span> (A)
           {masrafli && ekMasraf > 0 && <> · ücret: 770 Genel Yönetim Giderleri (B)</>}
         </p>

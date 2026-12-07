@@ -14,13 +14,15 @@ function okuTercih(): TemaTercihi {
   } catch {
     /* gizli sekme vb. */
   }
-  return 'acik';
+  return 'sistem';
 }
 
 function uygula(tercih: TemaTercihi) {
   const koyu = tercih === 'koyu' || (tercih === 'sistem' && sistemSorgusu().matches);
   document.documentElement.classList.toggle('dark', koyu);
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', koyu ? '#0b1221' : '#ffffff');
+  // Tarayıcı/telefon üst çubuğu rengi (açık temada marka mavisi; ana ekran uygulamasında durum çubuğu da bu renk).
+  // Kullanıcı tercihi sistem temasını ezdiği için her iki (media'lı) etiket de güncellenir.
+  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', koyu ? '#0b1220' : '#1d4ed8'));
 }
 
 const dinleyiciler = new Set<() => void>();

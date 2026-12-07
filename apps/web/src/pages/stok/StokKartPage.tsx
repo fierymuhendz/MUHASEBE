@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { BosDurum } from '@/components/BosDurum';
+import { useMemo, useState, type ReactNode } from 'react';
+import { bildir } from '@/components/islem/Bildirim';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { STOK_TDHP, STOK_TUR_ETIKET, formatMiktar, formatMoney } from '@muhasebe/shared';
 import { Button } from '@/components/form';
-import { ArrowLeftIcon, BoxIcon, CheckIcon, PencilIcon, SwapIcon } from '@/components/icons';
+import { ArrowLeftIcon, BoxIcon, PencilIcon, SwapIcon } from '@/components/icons';
 import { SilDugmesi } from '@/components/silme/SilmeProvider';
 import { useCariStore } from '@/data/cariStore';
 import { NotFoundPage } from '../NotFoundPage';
@@ -20,13 +22,7 @@ export function StokKartPage() {
   const [duzenle, setDuzenle] = useState(false);
   const [duzeltme, setDuzeltme] = useState(false);
   const [cariId, setCariId] = useState('');
-  const [bildirim, setBildirim] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!bildirim) return;
-    const t = setTimeout(() => setBildirim(null), 3500);
-    return () => clearTimeout(t);
-  }, [bildirim]);
 
   const { satirlar, ozet } = store.stokHesabi(id);
   const cariler = useMemo(() => {
@@ -56,7 +52,7 @@ export function StokKartPage() {
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-2xl font-semibold text-slate-900">{stok.ad}</h1>
             <StokTurBadge tur={stok.tur} />
-            {kritik && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-700">Kritik seviyenin altında</span>}
+            {kritik && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-700">Kritik seviyenin altında</span>}
           </div>
           <p className="mt-1 text-sm text-slate-500">
             <span className="font-mono">{stok.kod}</span>
@@ -131,33 +127,24 @@ export function StokKartPage() {
             )}
           </div>
           {gorunen.length === 0 ? (
-            <p className="px-4 py-12 text-center text-sm text-slate-500">{hizmet ? 'Hizmet kartlarında stok hareketi oluşmaz.' : 'Henüz hareket yok. Faturada bu stoku seçtiğinizde hareketler burada görünür.'}</p>
+            <BosDurum baslik={hizmet ? 'Hizmet kartlarında stok hareketi oluşmaz' : 'Henüz hareket yok'} aciklama={hizmet ? undefined : 'Faturada bu stoku seçtiğinizde hareketler burada görünür.'} />
           ) : (
             <StokHareketTablosu satirlar={gorunen} stokSutunu={false} kalanSutunu />
           )}
-          {cariId && <p className="border-t border-slate-100 px-4 py-2 text-[11px] text-slate-400">Kalan ve stok değeri sütunları tüm hareketlere göre yürüyen değerdir.</p>}
+          {cariId && <p className="border-t border-slate-100 px-4 py-2 text-xs text-slate-400">Kalan ve stok değeri sütunları tüm hareketlere göre yürüyen değerdir.</p>}
         </section>
       </div>
 
-      <StokFormModal open={duzenle} stok={stok} onClose={() => setDuzenle(false)} onSaved={() => setBildirim('Stok kartı güncellendi')} />
+      <StokFormModal open={duzenle} stok={stok} onClose={() => setDuzenle(false)} onSaved={() => bildir('Stok kartı güncellendi')} />
       {duzeltme && (
         <StokDuzeltmeModal
           stok={stok}
           onClose={() => setDuzeltme(false)}
           onSaved={(m) => {
             setDuzeltme(false);
-            setBildirim(m);
+            bildir(m);
           }}
         />
-      )}
-
-      {bildirim && (
-        <div role="status" className="login-enter fixed bottom-5 left-1/2 z-[60] flex -translate-x-1/2 items-center gap-2 rounded-full bg-slate-900 px-4 py-2.5 text-sm font-medium text-white shadow-xl">
-          <span className="grid size-5 place-items-center rounded-full bg-emerald-500">
-            <CheckIcon className="size-3.5" />
-          </span>
-          {bildirim}
-        </div>
       )}
     </div>
   );
@@ -166,9 +153,9 @@ export function StokKartPage() {
 function Kpi({ label, value, tone = 'text-slate-900', hint }: { label: string; value: ReactNode; tone?: string; hint?: string }) {
   return (
     <div className="rounded-2xl border border-slate-200/80 bg-white px-4 py-3 shadow-sm">
-      <p className="text-[11px] font-medium text-slate-500 sm:text-xs">{label}</p>
-      <p className={`truncate text-[15px] font-semibold tabular-nums sm:text-lg ${tone}`}>{value}</p>
-      {hint && <p className="truncate text-[11px] text-slate-400">{hint}</p>}
+      <p className="text-xs font-medium text-slate-500 sm:text-xs">{label}</p>
+      <p className={`truncate text-base font-semibold tabular-nums sm:text-lg ${tone}`}>{value}</p>
+      {hint && <p className="truncate text-xs text-slate-400">{hint}</p>}
     </div>
   );
 }

@@ -5,7 +5,20 @@
  * tutunca) "Sil" menüsü açılır. Silme penceresi önce neyin birlikte silineceğini gösterir, açıklama ister,
  * ardından ayrıca onay alır. Silinen kayıtlar "Son Silinenler" sayfasından geri yüklenebilir.
  */
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type HTMLAttributes, type ReactNode, type TouchEvent } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type HTMLAttributes,
+  type KeyboardEvent as TusOlayi,
+  type ReactNode,
+  type TouchEvent,
+} from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { formatMoney, type SilmeHedefi } from '@muhasebe/shared';
 import { useCariStore } from '@/data/cariStore';
@@ -13,8 +26,11 @@ import { useAuth } from '@/auth/AuthContext';
 import { Modal } from '@/components/Modal';
 import { Button, Field, bugunISO, inputClass } from '@/components/form';
 import { OdemeIsaretModal } from '@/components/vade/OdemeIsaretModal';
-import { CheckIcon, ChevronRightIcon, EyeIcon, PaperclipIcon, PencilIcon, PlusIcon, TrashIcon } from '@/components/icons';
+import { CheckIcon, ChevronRightIcon, DotsIcon, EyeIcon, PaperclipIcon, PencilIcon, PlusIcon, TrashIcon } from '@/components/icons';
 import { BelgePenceresi, type BelgeKipi } from '@/components/belge/BelgePenceresi';
+import { bildir, bildirimiKapat } from '@/components/islem/Bildirim';
+import { useGeriTusu } from '@/lib/geriTusu';
+import { darEkran } from '@/lib/cihaz';
 import { DuzenlePenceresi, type Ekran } from './DuzenlePenceresi';
 import { CariFormModal } from '@/pages/cari/forms/CariFormModal';
 import { cariAdi } from '@/pages/cari/cariUi';
@@ -37,9 +53,13 @@ interface SilmeCtx {
   belgeleriAc(islemId: string, kip?: BelgeKipi): void;
   /** Vade takibi: faturanın "Ödendi işaretle" penceresini açar (yalnızca takip işareti). */
   odemeyiAc(faturaId: string): void;
+  /** İşlem menüsünü verilen noktada açar (satırdaki ⋯ düğmesi). */
+  menuyuAc(h: SilmeHedefi, x: number, y: number, secenek?: SilmeSecenek): void;
 }
 
 const Ctx = createContext<SilmeCtx | null>(null);
+/** islemId -> belge sayısı. Tüm satırlar tek haritayı okur (satır başına depo aboneliği yok). */
+const BelgeSayimCtx = createContext<ReadonlyMap<string, number>>(new Map());
 
 export function useSilme(): SilmeCtx {
   const v = useContext(Ctx);
@@ -57,19 +77,34 @@ interface Acik {
 export function SilmeProvider({ children }: { children: ReactNode }) {
   const [menu, setMenu] = useState<(Acik & { x: number; y: number }) | null>(null);
   const [pencere, setPencere] = useState<Acik | null>(null);
-  const [bildirim, setBildirim] = useState<{ id: string; baslik: string } | null>(null);
   const [duzenle, setDuzenle] = useState<Acik | null>(null);
   const [incele, setIncele] = useState<Acik | null>(null);
-  const [mesaj, setMesaj] = useState<string | null>(null);
   const [belge, setBelge] = useState<{ islemId: string; kip: BelgeKipi } | null>(null);
   const [odeme, setOdeme] = useState<string | null>(null);
   const { pathname } = useLocation();
-  const ekran: Ekran = (['cari', 'kasa', 'banka', 'stok', 'cek'] as const).find((e) => pathname.startsWith(`/${e}`)) ?? (pathname.startsWith('/faturalar') ? 'fatura' : 'diger');
+  const store = useCariStore();
+  const { belgeler } = store;
+  const { kullanici } = useAuth();
+  // "Geri al" birkaç saniye sonra basılabilir: o anki depo ve kullanıcıyla çalışsın.
+  const guncel = useRef({ store, kullanici });
   useEffect(() => {
-    if (!mesaj) return;
-    const t = setTimeout(() => setMesaj(null), 3500);
-    return () => clearTimeout(t);
-  }, [mesaj]);
+    guncel.current = { store, kullanici };
+  });
+  const setMesaj = useCallback((m: string) => void bildir(m), []);
+  // "Geri al" bildirimleri bu sağlayıcıya (firma, yıl, oturum) bağlı: sağlayıcı kalkınca (çıkış, firma/yıl
+  // değişimi) eski depoya yazmasınlar diye kapanır.
+  const geriAlBildirimleri = useRef(new Set<number>());
+  useEffect(() => {
+    const acik = geriAlBildirimleri.current;
+    return () => acik.forEach((id) => bildirimiKapat(id));
+  }, []);
+  const belgeSayim = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const b of belgeler) m.set(b.islemId, (m.get(b.islemId) ?? 0) + 1);
+    return m;
+  }, [belgeler]);
+  const ekran: Ekran =
+    (['cari', 'kasa', 'banka', 'stok', 'cek'] as const).find((e) => pathname.startsWith(`/${e}`)) ?? (pathname.startsWith('/faturalar') ? 'fatura' : 'diger');
   const zamanlayici = useRef<ReturnType<typeof setTimeout> | null>(null);
   const baslangic = useRef<{ x: number; y: number } | null>(null);
   const uzunBasildi = useRef(false);
@@ -82,11 +117,21 @@ export function SilmeProvider({ children }: { children: ReactNode }) {
   const hedef = useCallback<SilmeCtx['hedef']>(
     (h, secenek) => ({
       'data-silinebilir': '',
+      // Satır klavyeyle odaklanabilsin (Shift+F10 / ContextMenu ile menü açılır).
+      tabIndex: 0,
       onContextMenu: (e) => {
         e.preventDefault();
         e.stopPropagation();
         iptal();
         setMenu({ hedef: h, secenek, x: e.clientX, y: e.clientY });
+      },
+      // Klavye: odaktaki satırda Shift+F10 ya da ContextMenu tuşu menüyü açar.
+      onKeyDown: (e: TusOlayi<HTMLElement>) => {
+        if (!(e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const r = e.currentTarget.getBoundingClientRect();
+        setMenu({ hedef: h, secenek, x: r.left + Math.min(r.width / 2, 120), y: r.top + Math.min(r.height, 40) });
       },
       onTouchStart: (e: TouchEvent<HTMLElement>) => {
         const t = e.touches[0];
@@ -124,7 +169,6 @@ export function SilmeProvider({ children }: { children: ReactNode }) {
     setPencere({ hedef: h, secenek });
   }, []);
 
-  const bildirimiKapat = useCallback(() => setBildirim(null), []);
   const menuyuKapat = useCallback(() => setMenu(null), []);
   const duzenlemeyiAc = useCallback((h: SilmeHedefi, secenek?: SilmeSecenek) => {
     setMenu(null);
@@ -142,11 +186,18 @@ export function SilmeProvider({ children }: { children: ReactNode }) {
     setMenu(null);
     setOdeme(faturaId);
   }, []);
-  const deger = useMemo(() => ({ hedef, silmeyiAc, duzenlemeyiAc, belgeleriAc, odemeyiAc }), [hedef, silmeyiAc, duzenlemeyiAc, belgeleriAc, odemeyiAc]);
+  const menuyuAc = useCallback((h: SilmeHedefi, x: number, y: number, secenek?: SilmeSecenek) => {
+    iptal();
+    setMenu({ hedef: h, secenek, x, y });
+  }, []);
+  const deger = useMemo(
+    () => ({ hedef, silmeyiAc, duzenlemeyiAc, belgeleriAc, odemeyiAc, menuyuAc }),
+    [hedef, silmeyiAc, duzenlemeyiAc, belgeleriAc, odemeyiAc, menuyuAc],
+  );
 
   return (
     <Ctx.Provider value={deger}>
-      {children}
+      <BelgeSayimCtx.Provider value={belgeSayim}>{children}</BelgeSayimCtx.Provider>
       {menu && (
         <BaglamMenusu
           {...menu}
@@ -183,31 +234,67 @@ export function SilmeProvider({ children }: { children: ReactNode }) {
           }}
         />
       )}
-      {mesaj && (
-        <div role="status" className="login-enter fixed bottom-5 left-1/2 z-[60] flex -translate-x-1/2 items-center gap-2 rounded-full bg-slate-900 px-4 py-2.5 text-sm font-medium text-white shadow-xl print:hidden">
-          <span className="grid size-5 place-items-center rounded-full bg-emerald-500">
-            <CheckIcon className="size-3.5" />
-          </span>
-          {mesaj}
-        </div>
-      )}
       {pencere && (
         <SilmePenceresi
           {...pencere}
           onKapat={() => setPencere(null)}
           onSilindi={(id, baslik) => {
             setPencere(null);
-            setBildirim({ id, baslik });
+            const bildirimId = bildir(`Silindi: ${baslik}`, {
+              tur: 'bilgi',
+              eylem: {
+                etiket: 'Geri al',
+                fn: () => {
+                  const { store: st, kullanici: k } = guncel.current;
+                  try {
+                    st.geriYukle(id, k?.adSoyad || k?.eposta || 'Bilinmeyen kullanıcı');
+                    bildir(`Geri alındı: ${baslik}`);
+                  } catch (e) {
+                    bildir(e instanceof Error ? e.message : 'Geri alınamadı.', { tur: 'hata' });
+                  }
+                },
+              },
+            });
+            geriAlBildirimleri.current.add(bildirimId);
             pencere.secenek?.onSilindi?.();
           }}
         />
       )}
-      {bildirim && <SilindiBildirimi key={bildirim.id} {...bildirim} onKapat={bildirimiKapat} />}
     </Ctx.Provider>
   );
 }
 
 /* ------------------------------------------------------------------ */
+
+/**
+ * Satırın görünür işlem düğmesi (⋯): sağ tık menüsünün aynısını açar (İncele, Düzenle, Belge, Sil…).
+ * Her liste satırının sonuna koyun; sağ tık / uzun basma kısayol olarak kalır.
+ */
+export function SatirMenusu({ hedef: h, secenek, className = '' }: { hedef: SilmeHedefi; secenek?: SilmeSecenek; className?: string }) {
+  const { menuyuAc } = useSilme();
+  return (
+    <button
+      type="button"
+      aria-label="İşlemler"
+      aria-haspopup="menu"
+      onClick={(e) => {
+        e.stopPropagation();
+        const r = e.currentTarget.getBoundingClientRect();
+        menuyuAc(h, r.right - 240, r.bottom + 4, secenek);
+      }}
+      onContextMenu={(e) => {
+        // Düğmeye sağ tık da aynı menüyü açar (tarayıcı menüsü değil).
+        e.preventDefault();
+        e.stopPropagation();
+        const r = e.currentTarget.getBoundingClientRect();
+        menuyuAc(h, r.right - 240, r.bottom + 4, secenek);
+      }}
+      className={`islem-menusu dokunma-serbest dokunma-genis inline-grid size-8 shrink-0 place-items-center rounded-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 focus-visible:bg-slate-100 focus-visible:text-slate-700 ${className}`}
+    >
+      <DotsIcon className="size-5" />
+    </button>
+  );
+}
 
 function BaglamMenusu({
   hedef,
@@ -219,7 +306,16 @@ function BaglamMenusu({
   onIncele,
   onBelge,
   onOdeme,
-}: Acik & { x: number; y: number; onKapat: () => void; onSil: () => void; onDuzenle: () => void; onIncele: () => void; onBelge: (islemId: string, kip: BelgeKipi) => void; onOdeme: (faturaId: string) => void }) {
+}: Acik & {
+  x: number;
+  y: number;
+  onKapat: () => void;
+  onSil: () => void;
+  onDuzenle: () => void;
+  onIncele: () => void;
+  onBelge: (islemId: string, kip: BelgeKipi) => void;
+  onOdeme: (faturaId: string) => void;
+}) {
   const store = useCariStore();
   const ref = useRef<HTMLDivElement>(null);
   const [konum, setKonum] = useState({ left: x, top: y });
@@ -227,13 +323,18 @@ function BaglamMenusu({
   const islemId = store.hedefIslemId(hedef);
   const belgeSayisi = islemId ? store.belgelerOf(islemId).length : 0;
   // Vade takibindeki (vadeli / açık hesap) faturalarda "Ödendi işaretle".
-  const takip = islemId ? (() => {
-    const f = store.faturaOfIslem(islemId);
-    return f ? store.faturaTakibi(f.id, bugunISO()) : undefined;
-  })() : undefined;
+  const takip = islemId
+    ? (() => {
+        const f = store.faturaOfIslem(islemId);
+        return f ? store.faturaTakibi(f.id, bugunISO()) : undefined;
+      })()
+    : undefined;
   const [belgeAcik, setBelgeAcik] = useState(false);
-  // Geniş ekranda alt menü yana açılır (sığmazsa sola); dar ekranda menünün içinde aşağı açılır.
-  const yana = typeof window !== 'undefined' && window.innerWidth >= 560;
+  // Telefonda menü alttan açılan sayfa olur (parmağın altında, ekrandan taşmaz); geniş ekranda tıklanan noktada.
+  const [altSayfa] = useState(darEkran);
+  useGeriTusu(true, onKapat);
+  // Geniş ekranda alt menü yana açılır (sığmazsa sola); alt sayfada menünün içinde aşağı açılır.
+  const yana = !altSayfa;
   const sola = yana && konum.left + 240 + 224 + 8 > window.innerWidth;
 
   const kapatRef = useRef(onKapat);
@@ -241,18 +342,57 @@ function BaglamMenusu({
     kapatRef.current = onKapat;
   });
 
+  // Açılınca ilk öğeye odaklan; kapanınca odağı önceki öğeye geri ver.
+  useEffect(() => {
+    const onceki = document.activeElement as HTMLElement | null;
+    ref.current?.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)')?.focus({ preventScroll: true });
+    return () => {
+      if (onceki && document.contains(onceki)) onceki.focus({ preventScroll: true });
+    };
+  }, []);
+
+  const oklaGez = (e: TusOlayi<HTMLDivElement>) => {
+    const ogeler = Array.from(ref.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)') ?? []);
+    if (!ogeler.length) return;
+    const i = ogeler.indexOf(document.activeElement as HTMLElement);
+    let sonraki: HTMLElement | undefined;
+    if (e.key === 'ArrowDown') sonraki = ogeler[(i + 1) % ogeler.length];
+    else if (e.key === 'ArrowUp') sonraki = ogeler[(i - 1 + ogeler.length) % ogeler.length];
+    else if (e.key === 'Home') sonraki = ogeler[0];
+    else if (e.key === 'End') sonraki = ogeler[ogeler.length - 1];
+    else if (e.key === 'ArrowRight' && (document.activeElement as HTMLElement | null)?.getAttribute('aria-haspopup')) {
+      e.preventDefault();
+      setBelgeAcik(true);
+      return;
+    } else if (e.key === 'ArrowLeft' && belgeAcik) {
+      e.preventDefault();
+      setBelgeAcik(false);
+      return;
+    } else if (e.key === 'Tab') {
+      e.preventDefault();
+      kapatRef.current();
+      return;
+    } else return;
+    e.preventDefault();
+    sonraki?.focus();
+  };
+
   // Menü ekran dışına taşmasın.
   useLayoutEffect(() => {
+    if (altSayfa) return;
     const r = ref.current?.getBoundingClientRect();
     if (r) setKonum({ left: Math.max(8, Math.min(x, window.innerWidth - r.width - 8)), top: Math.max(8, Math.min(y, window.innerHeight - r.height - 8)) });
     // Dar ekranda alt menü aşağı açılınca menü yeniden sığdırılır.
-  }, [x, y, belgeAcik]);
+  }, [x, y, belgeAcik, altSayfa]);
 
   useEffect(() => {
     const kapat = (e: Event) => {
       if (e instanceof KeyboardEvent ? e.key === 'Escape' : !ref.current?.contains(e.target as Node)) kapatRef.current();
     };
-    const kaydir = () => kapatRef.current();
+    // Sayfa kayarsa menü yerinde kalmaz, kapanır; alt sayfanın kendi içinde kaydırması kapatmaz.
+    const kaydir = (e: Event) => {
+      if (!ref.current?.contains(e.target as Node)) kapatRef.current();
+    };
     // Menüyü açan dokunuş/tıklama hemen kapatmasın diye dinleyiciler bir sonraki turda eklenir.
     const t = setTimeout(() => {
       document.addEventListener('pointerdown', kapat, true);
@@ -272,95 +412,136 @@ function BaglamMenusu({
   }, [x, y]);
 
   return (
-    <div
-      ref={ref}
-      role="menu"
-      style={{ left: konum.left, top: konum.top }}
-      className="fixed z-[60] w-60 rounded-xl border border-slate-200 bg-white py-1 text-sm shadow-xl shadow-slate-900/10"
-      onContextMenu={(e) => e.preventDefault()}
-    >
-      <div className="border-b border-slate-100 px-3 py-2">
-        <p className="truncate text-xs font-semibold text-slate-700">{plan.baslik}</p>
-        {plan.ozet && <p className="truncate text-xs text-slate-400">{plan.ozet}</p>}
-      </div>
-      {hedef.tur === 'cari' && (
-        <button type="button" role="menuitem" onClick={onIncele} className="flex w-full items-center gap-2 px-3 py-2.5 text-left font-medium text-slate-700 hover:bg-slate-50">
-          <EyeIcon className="size-4" />
-          İncele
-        </button>
-      )}
-      <button type="button" role="menuitem" onClick={onDuzenle} className="flex w-full items-center gap-2 px-3 py-2.5 text-left font-medium text-slate-700 hover:bg-slate-50">
-        <PencilIcon className="size-4" />
-        Düzenle…
-      </button>
-      {takip && (
-        <button type="button" role="menuitem" onClick={() => onOdeme(takip.fatura.id)} className="flex w-full items-center gap-2 px-3 py-2.5 text-left font-medium text-emerald-700 hover:bg-emerald-50">
-          <CheckIcon className="size-4" />
-          <span className="flex-1">{takip.kalan > 0 ? (takip.yon === 'tahsil' ? 'Tahsil edildi işaretle…' : 'Ödendi işaretle…') : 'Ödeme işaretleri…'}</span>
-          {takip.odenen > 0 && takip.kalan > 0 && <span className="text-[11px] font-normal text-slate-400 tabular-nums">kalan {formatMoney(takip.kalan)}</span>}
-        </button>
-      )}
-      {islemId && (
-        <div className="relative" onMouseEnter={() => yana && setBelgeAcik(true)} onMouseLeave={() => yana && setBelgeAcik(false)}>
+    <>
+      {altSayfa && <div aria-hidden className="fixed inset-0 z-(--z-menu) touch-none bg-slate-900/40" />}
+      <div
+        ref={ref}
+        role="menu"
+        style={altSayfa ? undefined : { left: konum.left, top: konum.top }}
+        className={
+          altSayfa
+            ? 'login-enter fixed inset-x-0 bottom-0 z-(--z-menu) max-h-[80dvh] overscroll-contain overflow-y-auto rounded-t-3xl bg-white px-2 pt-3 pb-[calc(0.5rem+env(safe-area-inset-bottom))] text-base shadow-2xl'
+            : 'fixed z-(--z-menu) w-60 rounded-xl border border-slate-200 bg-white py-1 text-sm shadow-xl shadow-slate-900/10'
+        }
+        onContextMenu={(e) => e.preventDefault()}
+        onKeyDown={oklaGez}
+      >
+        {altSayfa && <span aria-hidden className="mx-auto mb-2 block h-1 w-10 rounded-full bg-slate-200" />}
+        <div className="border-b border-slate-100 px-3 py-2 max-sm:pb-3">
+          <p className="truncate text-xs font-semibold text-slate-700 max-sm:text-sm">{plan.baslik}</p>
+          {plan.ozet && <p className="truncate text-xs text-slate-400">{plan.ozet}</p>}
+        </div>
+        {hedef.tur === 'cari' && (
           <button
             type="button"
             role="menuitem"
-            aria-haspopup="menu"
-            aria-expanded={belgeAcik}
-            onClick={() => setBelgeAcik((a) => yana || !a)}
-            className={`flex w-full items-center gap-2 px-3 py-2.5 text-left font-medium text-slate-700 hover:bg-slate-50 ${belgeAcik ? 'bg-slate-50' : ''}`}
+            onClick={onIncele}
+            className="flex w-full items-center gap-2 px-3 py-2.5 text-left max-sm:min-h-12 max-sm:gap-3 max-sm:rounded-xl font-medium text-slate-700 hover:bg-slate-50"
           >
-            <PaperclipIcon className="size-4" />
-            <span className="flex-1">Belge</span>
-            {belgeSayisi > 0 && <span className="rounded-full bg-brand-50 px-1.5 text-xs font-semibold text-brand-700">{belgeSayisi}</span>}
-            <ChevronRightIcon className={`size-4 text-slate-400 transition ${!yana && belgeAcik ? 'rotate-90' : ''}`} />
+            <EyeIcon className="size-4" />
+            İncele
           </button>
-          {belgeAcik && (
-            <div
-              role="menu"
-              className={
-                yana
-                  ? `absolute top-0 z-[61] w-56 rounded-xl border border-slate-200 bg-white py-1 shadow-xl shadow-slate-900/10 ${sola ? 'right-full mr-1' : 'left-full ml-1'}`
-                  : 'border-y border-slate-100 bg-slate-50/60 py-1 pl-4'
-              }
+        )}
+        <button
+          type="button"
+          role="menuitem"
+          onClick={onDuzenle}
+          className="flex w-full items-center gap-2 px-3 py-2.5 text-left max-sm:min-h-12 max-sm:gap-3 max-sm:rounded-xl font-medium text-slate-700 hover:bg-slate-50"
+        >
+          <PencilIcon className="size-4" />
+          Düzenle…
+        </button>
+        {takip && (
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => onOdeme(takip.fatura.id)}
+            className="flex w-full items-center gap-2 px-3 py-2.5 text-left max-sm:min-h-12 max-sm:gap-3 max-sm:rounded-xl font-medium text-emerald-700 hover:bg-emerald-50"
+          >
+            <CheckIcon className="size-4" />
+            <span className="flex-1">{takip.kalan > 0 ? (takip.yon === 'tahsil' ? 'Tahsil edildi işaretle…' : 'Ödendi işaretle…') : 'Ödeme işaretleri…'}</span>
+            {takip.odenen > 0 && takip.kalan > 0 && <span className="text-xs font-normal text-slate-400 tabular-nums">kalan {formatMoney(takip.kalan)}</span>}
+          </button>
+        )}
+        {islemId && (
+          <div className="relative" onMouseEnter={() => yana && setBelgeAcik(true)} onMouseLeave={() => yana && setBelgeAcik(false)}>
+            <button
+              type="button"
+              role="menuitem"
+              aria-haspopup="menu"
+              aria-expanded={belgeAcik}
+              onClick={() => setBelgeAcik((a) => yana || !a)}
+              className={`flex w-full items-center gap-2 px-3 py-2.5 text-left max-sm:min-h-12 max-sm:gap-3 max-sm:rounded-xl font-medium text-slate-700 hover:bg-slate-50 ${belgeAcik ? 'bg-slate-50' : ''}`}
             >
-              <button type="button" role="menuitem" onClick={() => onBelge(islemId, 'ekle')} className="flex w-full items-center gap-2 px-3 py-2.5 text-left font-medium text-slate-700 hover:bg-slate-100/70">
-                <PlusIcon className="size-4" />
-                Belge ekle…
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                disabled={!belgeSayisi}
-                onClick={() => onBelge(islemId, 'goruntule')}
-                className="flex w-full items-center gap-2 px-3 py-2.5 text-left font-medium text-slate-700 hover:bg-slate-100/70 disabled:cursor-not-allowed disabled:text-slate-300 disabled:hover:bg-transparent"
+              <PaperclipIcon className="size-4" />
+              <span className="flex-1">Belge</span>
+              {belgeSayisi > 0 && <span className="rounded-full bg-brand-50 px-1.5 text-xs font-semibold text-brand-700">{belgeSayisi}</span>}
+              <ChevronRightIcon className={`size-4 text-slate-400 transition ${!yana && belgeAcik ? 'rotate-90' : ''}`} />
+            </button>
+            {belgeAcik && (
+              <div
+                role="menu"
+                className={
+                  yana
+                    ? `absolute top-0 z-(--z-menu) w-56 rounded-xl border border-slate-200 bg-white py-1 shadow-xl shadow-slate-900/10 ${sola ? 'right-full mr-1' : 'left-full ml-1'}`
+                    : 'border-y border-slate-100 bg-slate-50/60 py-1 pl-4'
+                }
               >
-                <EyeIcon className="size-4" />
-                Belge görüntüle{belgeSayisi > 1 ? ` (${belgeSayisi})` : ''}
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                disabled={!belgeSayisi}
-                onClick={() => onBelge(islemId, 'sil')}
-                className="flex w-full items-center gap-2 px-3 py-2.5 text-left font-medium text-rose-600 hover:bg-rose-50 disabled:cursor-not-allowed disabled:text-slate-300 disabled:hover:bg-transparent"
-              >
-                <TrashIcon className="size-4" />
-                Belge sil…
-              </button>
-            </div>
-          )}
-        </div>
-      )}
-      <button type="button" role="menuitem" onClick={onSil} className="flex w-full items-center gap-2 px-3 py-2.5 text-left font-medium text-rose-600 hover:bg-rose-50">
-        <TrashIcon className="size-4" />
-        Sil…
-      </button>
-      <Link to="/son-silinenler" role="menuitem" onClick={onKapat} className="flex w-full items-center gap-2 px-3 py-2.5 text-slate-600 hover:bg-slate-50">
-        <span aria-hidden className="w-4 text-center">↺</span>
-        Son Silinenler
-      </Link>
-    </div>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => onBelge(islemId, 'ekle')}
+                  className="flex w-full items-center gap-2 px-3 py-2.5 text-left max-sm:min-h-12 max-sm:gap-3 max-sm:rounded-xl font-medium text-slate-700 hover:bg-slate-100/70"
+                >
+                  <PlusIcon className="size-4" />
+                  Belge ekle…
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={!belgeSayisi}
+                  onClick={() => onBelge(islemId, 'goruntule')}
+                  className="flex w-full items-center gap-2 px-3 py-2.5 text-left max-sm:min-h-12 max-sm:gap-3 max-sm:rounded-xl font-medium text-slate-700 hover:bg-slate-100/70 disabled:cursor-not-allowed disabled:text-slate-300 disabled:hover:bg-transparent"
+                >
+                  <EyeIcon className="size-4" />
+                  Belge görüntüle{belgeSayisi > 1 ? ` (${belgeSayisi})` : ''}
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={!belgeSayisi}
+                  onClick={() => onBelge(islemId, 'sil')}
+                  className="flex w-full items-center gap-2 px-3 py-2.5 text-left max-sm:min-h-12 max-sm:gap-3 max-sm:rounded-xl font-medium text-rose-600 hover:bg-rose-50 disabled:cursor-not-allowed disabled:text-slate-300 disabled:hover:bg-transparent"
+                >
+                  <TrashIcon className="size-4" />
+                  Belge sil…
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+        <button
+          type="button"
+          role="menuitem"
+          onClick={onSil}
+          className="flex w-full items-center gap-2 px-3 py-2.5 text-left max-sm:min-h-12 max-sm:gap-3 max-sm:rounded-xl font-medium text-rose-600 hover:bg-rose-50"
+        >
+          <TrashIcon className="size-4" />
+          Sil…
+        </button>
+        <Link
+          to="/son-silinenler"
+          role="menuitem"
+          onClick={onKapat}
+          className="flex w-full items-center gap-2 px-3 py-2.5 text-slate-600 hover:bg-slate-50 max-sm:min-h-12 max-sm:gap-3 max-sm:rounded-xl"
+        >
+          <span aria-hidden className="w-4 text-center">
+            ↺
+          </span>
+          Son Silinenler
+        </Link>
+      </div>
+    </>
   );
 }
 
@@ -487,46 +668,18 @@ function SilmePenceresi({ hedef, onKapat, onSilindi }: Acik & { onKapat: () => v
 
 /* ------------------------------------------------------------------ */
 
-function SilindiBildirimi({ id, baslik, onKapat }: { id: string; baslik: string; onKapat: () => void }) {
-  const store = useCariStore();
-  const { kullanici } = useAuth();
-  const [hata, setHata] = useState('');
-  useEffect(() => {
-    const t = setTimeout(onKapat, hata ? 8000 : 6000);
-    return () => clearTimeout(t);
-  }, [onKapat, hata]);
-
-  const geriAl = () => {
-    try {
-      store.geriYukle(id, kullanici?.adSoyad || kullanici?.eposta || 'Bilinmeyen kullanıcı');
-      onKapat();
-    } catch (e) {
-      setHata(e instanceof Error ? e.message : 'Geri alınamadı.');
-    }
-  };
-
-  return (
-    <div className="fixed inset-x-4 bottom-4 z-[60] sm:left-auto sm:right-6 sm:bottom-6 sm:w-96 print:hidden" role="status">
-      <div className="rounded-2xl bg-slate-900 px-4 py-3 text-sm text-white shadow-xl">
-        <div className="flex items-center gap-3">
-          <p className="min-w-0 flex-1 truncate">
-            <span className="text-slate-400">Silindi:</span> {baslik}
-          </p>
-          <button type="button" onClick={geriAl} className="shrink-0 font-semibold text-brand-300 hover:text-brand-200">
-            Geri al
-          </button>
-          <button type="button" onClick={onKapat} aria-label="Kapat" className="shrink-0 text-slate-400 hover:text-white">
-            ✕
-          </button>
-        </div>
-        {hata && <p className="mt-2 text-xs text-rose-300">{hata}</p>}
-      </div>
-    </div>
-  );
-}
-
 /** Mobilde ve detay sayfalarında görünür "Sil" düğmesi (sağ tık olmayan cihazlar için). */
-export function SilDugmesi({ hedef, onSilindi, className = '', etiket = 'Sil' }: { hedef: SilmeHedefi; onSilindi?: () => void; className?: string; etiket?: string }) {
+export function SilDugmesi({
+  hedef,
+  onSilindi,
+  className = '',
+  etiket = 'Sil',
+}: {
+  hedef: SilmeHedefi;
+  onSilindi?: () => void;
+  className?: string;
+  etiket?: string;
+}) {
   const { silmeyiAc } = useSilme();
   return (
     <Button variant="secondary" className={`text-rose-600 hover:bg-rose-50 ${className}`} onClick={() => silmeyiAc(hedef, { onSilindi })}>
@@ -537,7 +690,17 @@ export function SilDugmesi({ hedef, onSilindi, className = '', etiket = 'Sil' }:
 }
 
 /** Detay sayfaları için görünür "Düzenle" düğmesi. */
-export function DuzenleDugmesi({ hedef, onDuzenlendi, className = '', etiket = 'Düzenle' }: { hedef: SilmeHedefi; onDuzenlendi?: () => void; className?: string; etiket?: string }) {
+export function DuzenleDugmesi({
+  hedef,
+  onDuzenlendi,
+  className = '',
+  etiket = 'Düzenle',
+}: {
+  hedef: SilmeHedefi;
+  onDuzenlendi?: () => void;
+  className?: string;
+  etiket?: string;
+}) {
   const { duzenlemeyiAc } = useSilme();
   return (
     <Button variant="secondary" className={className} onClick={() => duzenlemeyiAc(hedef, { onDuzenlendi })}>
@@ -552,9 +715,9 @@ export function DuzenleDugmesi({ hedef, onDuzenlendi, className = '', etiket = '
  * Satırın kendi tıklamasını (ör. karta git) tetiklemez.
  */
 export function BelgeIsareti({ islemId, className = '' }: { islemId: string | undefined; className?: string }) {
-  const store = useCariStore();
+  const sayim = useContext(BelgeSayimCtx);
   const { belgeleriAc } = useSilme();
-  const n = islemId ? store.belgelerOf(islemId).length : 0;
+  const n = islemId ? (sayim.get(islemId) ?? 0) : 0;
   if (!islemId || !n) return null;
   return (
     <button
@@ -566,10 +729,10 @@ export function BelgeIsareti({ islemId, className = '' }: { islemId: string | un
         belgeleriAc(islemId, 'goruntule');
       }}
       onTouchStart={(e) => e.stopPropagation()}
-      className={`inline-flex shrink-0 items-center gap-0.5 rounded-md px-1 py-0.5 align-middle text-slate-400 hover:bg-brand-50 hover:text-brand-600 print:hidden ${className}`}
+      className={`dokunma-serbest dokunma-genis inline-flex shrink-0 items-center gap-0.5 rounded-md px-1 py-0.5 align-middle text-slate-400 hover:bg-brand-50 hover:text-brand-600 print:hidden ${className}`}
     >
       <PaperclipIcon className="size-3.5" />
-      {n > 1 && <span className="text-[11px] font-semibold tabular-nums">{n}</span>}
+      {n > 1 && <span className="text-xs font-semibold tabular-nums">{n}</span>}
     </button>
   );
 }

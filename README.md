@@ -9,11 +9,13 @@ Web tabanlı ön muhasebe ve genel muhasebe uygulaması.
 | Frontend | React 19 + TypeScript + Vite | Yaygın, hızlı geliştirme, geniş ekosistem |
 | Yönlendirme | React Router 7 | Sayfa sayfa geliştirmeye uygun, iç içe layout desteği |
 | Stil | Tailwind CSS 4 | Ek bileşen kütüphanesi olmadan tutarlı arayüz |
+| Yazı tipi | Inter (`@fontsource-variable/inter`) | Her işletim sisteminde aynı görünen, rakamları düzgün hizalanan arayüz yazısı; uygulamayla birlikte paketlenir |
 | Backend | Node.js 22 + Express 5 + TypeScript | Frontend ile aynı dil, tipler paylaşılabilir |
 | Doğrulama | Zod | İstek gövdesi ve ortam değişkenleri için tip güvenli şema |
 | Veritabanı | PostgreSQL 17 (Docker) | Muhasebe için gerekli işlem (transaction) güvenliği ve sayısal hassasiyet |
 | Bulut veri / giriş | Supabase (`@supabase/supabase-js`) | Tüm cihazlarda aynı veri: Postgres + Auth + dosya deposu + anlık senkron, ücretsiz paket yeterli (kurulum `supabase/kurulum.sql`) |
 | PDF okuma | pdf.js (`pdfjs-dist`) | Zirve Finansman raporlarını (PDF) tarayıcıda okuyup içe aktarmak için; yalnızca aktarım ekranında yüklenir |
+| Zirve otomatik aktarım | esbuild (yalnızca derleme) + PowerShell + taşınabilir Node | Zirve bilgisayarında kurulumsuz çalışan tek dosyalık aktarım programı (`tools/zirve-senkron`) |
 | Test | Vitest + Supertest | API uçlarının hızlı testi |
 
 > Tutarlar her yerde **kuruş cinsinden tam sayı** olarak tutulur, gösterimde TL'ye çevrilir

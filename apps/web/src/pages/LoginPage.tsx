@@ -1,7 +1,7 @@
 import { useState, type FormEvent, type InputHTMLAttributes, type ReactNode } from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/auth/AuthContext';
-import { useCalismaYili } from '@/data/cariStore';
+import { useFirma } from '@/data/firma';
 
 /** Yalnızca uygulama içi yollara dönülür (açık yönlendirme engeli). */
 function guvenliDonus(sonra: string | null): string {
@@ -183,7 +183,7 @@ function Field({
         <input
           id={id}
           {...input}
-          className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50/60 pr-11 pl-11 text-[15px] text-slate-900 transition outline-none placeholder:text-slate-400 hover:border-slate-300 focus:border-brand-500 focus:bg-white focus:ring-4 focus:ring-brand-500/15"
+          className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50/60 pr-11 pl-11 text-base text-slate-900 transition outline-none placeholder:text-slate-400 hover:border-slate-300 focus:border-brand-500 focus:bg-white focus:ring-4 focus:ring-brand-500/15"
         />
         {trailing && <span className="absolute inset-y-0 right-0 grid w-11 place-items-center">{trailing}</span>}
       </div>
@@ -199,7 +199,7 @@ export function LoginPage() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const { kullanici, giris, demo } = useAuth();
-  const { yilSec } = useCalismaYili();
+  const { firmaSec } = useFirma();
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -216,9 +216,9 @@ export function LoginPage() {
     setLoading(true);
     try {
       await giris(eposta, password, hatirla);
-      // Girişten sonra çalışma yılı seçilir (seçim ekranı ardından istenen sayfaya döner).
-      yilSec(null);
-      navigate(`/yil-sec${donus !== '/' ? `?sonra=${encodeURIComponent(donus)}` : ''}`, { replace: true });
+      // Girişten sonra firma, ardından çalışma yılı seçilir (seçimler bitince istenen sayfaya dönülür).
+      firmaSec(null);
+      navigate(`/firma-sec${donus !== '/' ? `?sonra=${encodeURIComponent(donus)}` : ''}`, { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Giriş yapılamadı. Lütfen tekrar deneyin.');
       setLoading(false);
@@ -229,7 +229,7 @@ export function LoginPage() {
   if (kullanici && !loading) return <Navigate to={donus} replace />;
 
   return (
-    <div className="acik-tema flex min-h-screen bg-slate-50">
+    <div className="acik-tema ust-guvenli flex min-h-dvh bg-slate-50">
       <Showcase />
 
       <main className="relative flex flex-1 items-center justify-center px-6 py-12 sm:px-10">
@@ -246,7 +246,7 @@ export function LoginPage() {
           </div>
 
           <h1 className="text-3xl font-semibold tracking-tight text-slate-900">Tekrar hoş geldiniz</h1>
-          <p className="mt-2 text-[15px] text-slate-500">Devam etmek için hesabınıza giriş yapın.</p>
+          <p className="mt-2 text-base text-slate-500">Devam etmek için hesabınıza giriş yapın.</p>
 
           <form onSubmit={onSubmit} className="mt-10 space-y-5">
             <Field
@@ -325,21 +325,14 @@ export function LoginPage() {
             </button>
           </form>
 
-          {demo && (
-            <div className="mt-8 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-relaxed text-amber-800">
-              <span className="font-medium">Demo ortamı:</span> Sunucu yok; kullanıcılar ve veriler yalnızca bu
-              tarayıcıda saklanır. Gerçek kullanım için API ile çalıştırın.
-            </div>
-          )}
-
-          {/* Yalnızca admin kullanıcı ekler bilgisi */}
-          <div className="mt-8 flex gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
-            <ShieldIcon className="mt-0.5 size-5 shrink-0 text-brand-600" />
-            <p className="text-sm leading-relaxed text-slate-600">
-              Hesaplar yalnızca <span className="font-medium text-slate-800">sistem yöneticisi</span> tarafından
-              oluşturulur. Erişiminiz yoksa veya şifrenizi unuttuysanız yöneticinize başvurun.
-            </p>
-          </div>
+          {/* Tek, sade bilgi notu */}
+          <p className="mt-6 flex gap-2 text-xs leading-relaxed text-slate-500">
+            <ShieldIcon className="mt-px size-4 shrink-0 text-slate-400" />
+            <span>
+              Hesapları sistem yöneticisi oluşturur; şifrenizi unuttuysanız yöneticinize başvurun.
+              {demo && <> Demo ortamı: veriler yalnızca bu tarayıcıda saklanır.</>}
+            </span>
+          </p>
         </div>
       </main>
     </div>

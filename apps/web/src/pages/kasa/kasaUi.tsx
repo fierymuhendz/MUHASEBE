@@ -1,6 +1,6 @@
 /* Kasa sayfalarında ortak küçük parçalar. */
 import type { ComponentType } from 'react';
-import { KASA_ISLEM_YON, formatMoney, type KasaIslemTuru } from '@muhasebe/shared';
+import { formatMoney, type KasaIslemTuru } from '@muhasebe/shared';
 import { ArrowDownLeftIcon, ArrowUpRightIcon, BankIcon, ChequeIcon, FileIcon, InvoiceIcon } from '@/components/icons';
 
 type IconC = ComponentType<{ className?: string }>;
@@ -23,7 +23,7 @@ export function KasaIslemSimge({ tur, className = 'size-9' }: { tur: KasaIslemTu
   const { icon: Icon, tone } = KASA_ISLEM_STIL[tur];
   return (
     <span className={`grid shrink-0 place-items-center rounded-xl ${tone} ${className}`}>
-      <Icon className="size-[18px]" />
+      <Icon className="size-4.5" />
     </span>
   );
 }
@@ -33,4 +33,3 @@ export function KasaTutar({ kurus, className = '' }: { kurus: number; className?
   return <span className={`tabular-nums ${kurus < 0 ? 'text-rose-700' : 'text-slate-900'} ${className}`}>{formatMoney(kurus)}</span>;
 }
 
-export const kasaYonEtiket = (tur: KasaIslemTuru) => (KASA_ISLEM_YON[tur] === 'giris' ? 'Giriş' : 'Çıkış');

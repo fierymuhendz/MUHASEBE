@@ -1,10 +1,18 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { BosDurum } from '@/components/BosDurum';
+import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
+import { bildir } from '@/components/islem/Bildirim';
 import { Link, useSearchParams } from 'react-router-dom';
 import { formatMoney, type CariKart, type Cek } from '@muhasebe/shared';
 import { PageHeader } from '@/components/PageHeader';
 import { Button, bugunISO, formatTarih, inputClass } from '@/components/form';
-import { ArrowDownLeftIcon, ArrowUpRightIcon, CheckIcon, ChequeIcon, SearchIcon } from '@/components/icons';
-import { BelgeIsareti, useSilme } from '@/components/silme/SilmeProvider';
+import { DahaFazlaGoster, useKademeli } from '@/components/islem/KademeliListe';
+import { useIslemKisayollari } from '@/components/islem/useIslemKisayollari';
+import { Kbd } from '@/components/Kbd';
+import { kisayolMetni } from '@/lib/kisayol';
+import { KISAYOL } from '@/lib/kisayolHaritasi';
+import { ArrowDownLeftIcon, ArrowUpRightIcon, ChequeIcon, SearchIcon } from '@/components/icons';
+import { BelgeIsareti, SatirMenusu, useSilme } from '@/components/silme/SilmeProvider';
+import { useYeniParam } from '@/lib/yeniParam';
 import { useCariStore } from '@/data/cariStore';
 import { IslemSimge, cariAdi, trCompare, trLower } from '../cari/cariUi';
 import { CekCikisModal, CekGirisModal } from '../cari/forms/CekModal';
@@ -57,7 +65,8 @@ export function CekPage() {
   const silme = useSilme();
   const [params, setParams] = useSearchParams();
   const [islem, setIslem] = useState<Islem | null>(null);
-  const [bildirim, setBildirim] = useState<string | null>(null);
+  const araRef = useRef<HTMLInputElement>(null);
+  useYeniParam((d) => setIslem({ tur: 'cari-sec', amac: d === 'cikis' ? 'cikis' : 'giris' }));
 
   const sekmeParam = params.get('sekme') as Sekme | null;
   const sekme: Sekme = sekmeParam && SEKME_KEYS.includes(sekmeParam) ? sekmeParam : 'tumu';
@@ -84,11 +93,6 @@ export function CekPage() {
     [setParams],
   );
 
-  useEffect(() => {
-    if (!bildirim) return;
-    const t = setTimeout(() => setBildirim(null), 3500);
-    return () => clearTimeout(t);
-  }, [bildirim]);
 
   const sinir = useMemo(() => vadeSinirlari(bugunISO()), []);
   const dilim = useCallback((c: Cek) => vadeDilimi(c, sinir), [sinir]);
@@ -165,7 +169,7 @@ export function CekPage() {
           key: id || 'yok',
           ad: cari ? cariAdi(cari) : '',
           baslik: cari ? (
-            <Link to={`/cari/${cari.id}`} className="hover:text-brand-700 hover:underline">
+            <Link to={`/cari/${cari.id}`} className="dokunma-genis hover:text-brand-700 hover:underline">
               {cariAdi(cari)} <span className="font-mono text-xs font-normal text-slate-500">{cari.kod}</span>
             </Link>
           ) : (
@@ -177,12 +181,33 @@ export function CekPage() {
       .sort((a, b) => (!a.ad ? 1 : !b.ad ? -1 : trCompare(a.ad, b.ad)));
   }, [gorunum, gorunen, sira, sinir, dilim, store]);
 
+  const kademeli = useKademeli(gorunen, `${sekme}|${vade}|${cariId}|${q}|${sira}|${gorunum}`);
+  // Kademeli gösterim gruplar üzerinde: toplamlar/sayılar tüm çekler, satırlar yalnızca gösterilen kadar.
+  const gorunenGruplar = useMemo(() => {
+    let butce = kademeli.parca.length;
+    return gruplar
+      .map((g) => {
+        const gosterilen = g.cekler.slice(0, Math.max(0, butce));
+        butce -= gosterilen.length;
+        return { ...g, gosterilen };
+      })
+      .filter((g) => g.gosterilen.length);
+  }, [gruplar, kademeli.parca.length]);
+
   const kasaId = store.varsayilanKasa?.id;
   const kapat = useCallback(() => setIslem(null), []);
   const kaydedildi = useCallback((m: string) => {
     setIslem(null);
-    setBildirim(m);
+    bildir(m);
   }, []);
+
+  useIslemKisayollari<'giris' | 'cikis'>({
+    etkin: !islem,
+    islemler: { giris: KISAYOL.cekGiris, cikis: KISAYOL.cekCikis },
+    islemAc: (amac) => setIslem({ tur: 'cari-sec', amac }),
+    yeni: () => setIslem({ tur: 'cari-sec', amac: 'giris' }),
+    ara: () => araRef.current?.focus(),
+  });
 
   /** Kapanmış çekin kasa kaydı (tahsil/ödeme fişi). */
   const kapanisKaydi = (c: Cek) => store.kasaHareketleri.find((h) => h.cekId === c.id && (h.islemTuru === 'cek-tahsilat' || h.islemTuru === 'cek-odeme'));
@@ -191,7 +216,7 @@ export function CekPage() {
     const alinan = store.cariById(c.alinanCariId);
     const verilen = store.cariById(c.verilenCariId);
     const lnk = (k: CariKart) => (
-      <Link to={`/cari/${k.id}`} className="font-medium text-brand-600 hover:underline">
+      <Link to={`/cari/${k.id}`} className="dokunma-genis font-medium text-brand-600 hover:underline">
         {cariAdi(k)}
       </Link>
     );
@@ -241,16 +266,17 @@ export function CekPage() {
     <div className="mx-auto max-w-7xl">
       <PageHeader
         title="Çek"
-        description="Alınan ve verilen çekler, portföy ve vade takibi"
         actions={
           <>
-            <Button variant="secondary" onClick={() => setIslem({ tur: 'cari-sec', amac: 'cikis' })}>
+            <Button variant="secondary" onClick={() => setIslem({ tur: 'cari-sec', amac: 'cikis' })} title={`Çek çıkışı (${kisayolMetni(KISAYOL.cekCikis)})`} aria-keyshortcuts={kisayolMetni(KISAYOL.cekCikis)}>
               <ArrowUpRightIcon className="size-4" />
               Çek çıkışı
+              <Kbd kisayol={KISAYOL.cekCikis} className="hidden pointer-fine:inline-flex" />
             </Button>
-            <Button onClick={() => setIslem({ tur: 'cari-sec', amac: 'giris' })}>
+            <Button onClick={() => setIslem({ tur: 'cari-sec', amac: 'giris' })} title={`Çek girişi (${kisayolMetni(KISAYOL.cekGiris)} veya ${kisayolMetni(KISAYOL.yeni)})`} aria-keyshortcuts={`${kisayolMetni(KISAYOL.cekGiris)} ${kisayolMetni(KISAYOL.yeni)}`}>
               <ArrowDownLeftIcon className="size-4" />
               Çek girişi
+              <Kbd kisayol={KISAYOL.cekGiris} className="hidden pointer-fine:inline-flex" />
             </Button>
           </>
         }
@@ -260,8 +286,7 @@ export function CekPage() {
       <section aria-label="Çek özeti" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <OzetKart
           baslik="Tahsil edilecek"
-          tone="from-teal-400 to-emerald-500"
-          icon={<ArrowDownLeftIcon className="size-[18px]" />}
+          icon={<ArrowDownLeftIcon className="size-4.5" />}
           tutar={formatMoney(ozet.tahsil.tutar)}
           alt={`${ozet.tahsil.adet} çek portföyde`}
           uyari={ozet.tahsil.gecmisAdet ? `${ozet.tahsil.gecmisAdet} çekin vadesi geçti · ${formatMoney(ozet.tahsil.gecmis)}` : undefined}
@@ -270,8 +295,7 @@ export function CekPage() {
         />
         <OzetKart
           baslik="Ödenecek"
-          tone="from-amber-400 to-orange-500"
-          icon={<ArrowUpRightIcon className="size-[18px]" />}
+          icon={<ArrowUpRightIcon className="size-4.5" />}
           tutar={formatMoney(ozet.odenecek.tutar)}
           alt={`${ozet.odenecek.adet} kendi çekimiz`}
           uyari={ozet.odenecek.gecmisAdet ? `${ozet.odenecek.gecmisAdet} çekin vadesi geçti · ${formatMoney(ozet.odenecek.gecmis)}` : undefined}
@@ -280,13 +304,11 @@ export function CekPage() {
         />
         <OzetKart
           baslik="Bu hafta vadesi gelen"
-          tone="from-sky-500 to-indigo-500"
-          icon={<ChequeIcon className="size-[18px]" />}
+          icon={<ChequeIcon className="size-4.5" />}
           tutar={
-            <span className="flex flex-col text-sm leading-snug sm:flex-row sm:flex-wrap sm:gap-x-1.5 sm:text-base">
-              <span className="text-emerald-700">+{formatMoney(ozet.hafta.tahsil)}</span>
-              <span className="hidden text-slate-300 sm:inline">/</span>
-              <span className="text-rose-700">−{formatMoney(ozet.hafta.odenecek)}</span>
+            <span className="flex flex-col text-sm leading-snug">
+              <span className="text-emerald-700">Tahsil: {formatMoney(ozet.hafta.tahsil)}</span>
+              <span className="text-rose-700">Ödeme: {formatMoney(ozet.hafta.odenecek)}</span>
             </span>
           }
           alt={`${ozet.hafta.adet} çek · ${formatTarih(sinir.bugun)} – ${formatTarih(sinir.haftaSonu)}`}
@@ -295,8 +317,7 @@ export function CekPage() {
         />
         <OzetKart
           baslik="Net çek pozisyonu"
-          tone="from-violet-500 to-fuchsia-500"
-          icon={<ChequeIcon className="size-[18px]" />}
+          icon={<ChequeIcon className="size-4.5" />}
           tutar={<span className={ozet.net < 0 ? 'text-rose-700' : 'text-emerald-700'}>{formatMoney(ozet.net)}</span>}
           alt={`Ciroda: ${formatMoney(ozet.ciro.tutar)} (${ozet.ciro.adet} çek)`}
           onClick={() => guncelle({ sekme: 'ciro', vade: '' })}
@@ -305,77 +326,56 @@ export function CekPage() {
       </section>
 
       {/* Sekmeler */}
-      <div role="tablist" aria-label="Çek listeleri" className="-mx-1 mt-5 flex gap-2 overflow-x-auto px-1 pb-1">
-        {SEKMELER.map((t) => {
-          const l = cekler.filter(t.filtre);
-          const secili = t.key === sekme;
-          return (
-            <button
-              key={t.key}
-              type="button"
-              role="tab"
-              aria-selected={secili}
-              title={t.aciklama}
-              onClick={() => guncelle({ sekme: t.key === 'tumu' ? '' : t.key })}
-              className={`shrink-0 rounded-2xl border px-4 py-2 text-left transition ${
-                secili ? 'border-brand-500 bg-white ring-4 ring-brand-500/10' : 'border-slate-200 bg-white/60 hover:bg-white'
-              }`}
-            >
-              <span className={`block text-sm font-medium ${secili ? 'text-brand-700' : 'text-slate-800'}`}>
-                {t.label} <span className="font-normal text-slate-400">({l.length})</span>
-              </span>
-              <span className="block text-xs text-slate-500 tabular-nums">{formatMoney(l.reduce((s2, c) => s2 + c.tutar, 0))}</span>
-            </button>
-          );
-        })}
+      <div className="kaydir-ipucu mt-5">
+        <div role="tablist" aria-label="Çek listeleri" className="flex gap-5 overflow-x-auto border-b border-slate-200 kaydir-ipucu">
+          {SEKMELER.map((t) => {
+            const secili = t.key === sekme;
+            return (
+              <button
+                key={t.key}
+                type="button"
+                role="tab"
+                aria-selected={secili}
+                title={t.aciklama}
+                onClick={() => guncelle({ sekme: t.key === 'tumu' ? '' : t.key })}
+                className={`-mb-px shrink-0 border-b-2 px-1 py-2.5 text-sm font-medium whitespace-nowrap transition ${
+                  secili ? 'border-brand-600 text-brand-700' : 'border-transparent text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {t.label} <span className="font-normal text-slate-400">{cekler.filter(t.filtre).length}</span>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {/* Liste */}
       <section className="mt-3 overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
-        <div className="space-y-3 border-b border-slate-100 px-4 py-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex max-w-full gap-1.5 overflow-x-auto" aria-label="Vade filtresi">
-              {(['', ...VADE_DILIMLERI] as const).map((d) => {
-                const adet = d ? sekmedeki.filter((c) => dilim(c) === d).length : sekmedeki.length;
-                if (d === 'kapandi' && adet === 0 && vade !== d) return null;
-                return (
-                  <button
-                    key={d || 'hepsi'}
-                    type="button"
-                    onClick={() => guncelle({ vade: d })}
-                    aria-pressed={vade === d}
-                    className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-medium ${
-                      vade === d ? (d === 'gecmis' ? 'bg-rose-600 text-white' : 'bg-slate-900 text-white') : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                    }`}
-                  >
-                    {d ? VADE_DILIM_ETIKET[d] : 'Tüm vadeler'} <span className="opacity-60">{adet}</span>
-                  </button>
-                );
-              })}
-            </div>
-            <div className="flex gap-1 rounded-xl bg-slate-100 p-1 xl:ml-auto" role="group" aria-label="Görünüm">
-              {GORUNUMLER.map(([k, l]) => (
-                <button
-                  key={k}
-                  type="button"
-                  aria-pressed={gorunum === k}
-                  onClick={() => guncelle({ gorunum: k === 'liste' ? '' : k })}
-                  className={`rounded-lg px-2.5 py-1 text-xs font-medium ${gorunum === k ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}
-                >
-                  {l}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="grid gap-2 sm:grid-cols-[1fr_14rem_14rem]">
-            <label className="relative block">
+        <div className="space-y-2 border-b border-slate-100 px-4 py-3">
+          <div className="grid gap-2 sm:grid-cols-2 lg:flex lg:flex-wrap lg:items-center">
+            <label className="relative block lg:min-w-56 lg:flex-1">
               <span className="sr-only">Çeklerde ara</span>
               <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400" />
-              <input type="search" className={`${inputClass} py-1.5 pl-9`} placeholder="Çek no, banka, keşideci, cari…" value={q} onChange={(e) => guncelle({ q: e.target.value })} />
+              <input ref={araRef} aria-keyshortcuts="/" type="search" className={`${inputClass} py-1.5 pl-9`} placeholder="Çek no, banka, keşideci, cari…" value={q} onChange={(e) => guncelle({ q: e.target.value })} />
+            </label>
+            <label className="block">
+              <span className="sr-only">Vade</span>
+              <select className={`${inputClass} py-1.5 sm:w-56`} value={vade} onChange={(e) => guncelle({ vade: e.target.value })}>
+                <option value="">Vade: Tümü ({sekmedeki.length})</option>
+                {VADE_DILIMLERI.map((d) => {
+                  const adet = sekmedeki.filter((c) => dilim(c) === d).length;
+                  if (d === 'kapandi' && adet === 0 && vade !== d) return null;
+                  return (
+                    <option key={d} value={d}>
+                      Vade: {VADE_DILIM_ETIKET[d]} ({adet})
+                    </option>
+                  );
+                })}
+              </select>
             </label>
             <label className="block">
               <span className="sr-only">Cari</span>
-              <select className={`${inputClass} py-1.5`} value={cariId} onChange={(e) => guncelle({ cari: e.target.value })}>
+              <select className={`${inputClass} py-1.5 sm:w-56`} value={cariId} onChange={(e) => guncelle({ cari: e.target.value })}>
                 <option value="">Tüm cariler</option>
                 {cekCarileri.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -386,7 +386,7 @@ export function CekPage() {
             </label>
             <label className="block">
               <span className="sr-only">Sıralama</span>
-              <select className={`${inputClass} py-1.5`} value={sira} onChange={(e) => guncelle({ sira: e.target.value === 'vade-artan' ? '' : e.target.value })}>
+              <select className={`${inputClass} py-1.5 sm:w-56`} value={sira} onChange={(e) => guncelle({ sira: e.target.value === 'vade-artan' ? '' : e.target.value })}>
                 {SIRALAR.map(([k, l]) => (
                   <option key={k} value={k}>
                     {l}
@@ -394,11 +394,27 @@ export function CekPage() {
                 ))}
               </select>
             </label>
+            <div className="flex gap-1 rounded-xl bg-slate-100 p-1 sm:col-span-2 lg:col-span-1 lg:ml-auto" role="group" aria-label="Görünüm">
+              {GORUNUMLER.map(([k, l]) => (
+                <button
+                  key={k}
+                  type="button"
+                  aria-pressed={gorunum === k}
+                  onClick={() => guncelle({ gorunum: k === 'liste' ? '' : k })}
+                  className={`flex-1 rounded-xl px-2.5 py-1 text-xs font-medium whitespace-nowrap ${gorunum === k ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}
+                >
+                  {l}
+                </button>
+              ))}
+            </div>
           </div>
+          <p className="text-xs text-slate-500">
+            {sekmeTanim.label}: {gorunen.length} çek · <span className="tabular-nums">{formatMoney(toplam)}</span>
+          </p>
         </div>
 
         {gorunen.length === 0 ? (
-          <p className="px-4 py-10 text-center text-sm text-slate-500">Seçilen ölçütlere uygun çek yok.</p>
+          <BosDurum baslik="Seçilen ölçütlere uygun çek yok" />
         ) : (
           <>
             <table className="hidden w-full text-sm md:table">
@@ -409,12 +425,13 @@ export function CekPage() {
                   <th className="px-3 py-2.5 font-medium">Cari</th>
                   <th className="px-3 py-2.5 font-medium">Durum</th>
                   <th className="px-3 py-2.5 text-right font-medium">Tutar</th>
-                  <th className="py-2.5 pr-4 text-right font-medium">
+                  <th className="py-2.5 pr-2 text-right font-medium">
                     <span className="sr-only">İşlem</span>
                   </th>
+                  <th className="w-12" />
                 </tr>
               </thead>
-              {gruplar.map((g) => (
+              {gorunenGruplar.map((g) => (
                 <tbody key={g.key} className="divide-y divide-slate-100 border-t border-slate-100">
                   {g.baslik && (
                     <tr className="bg-slate-50/80">
@@ -422,11 +439,12 @@ export function CekPage() {
                         {g.baslik} <span className="ml-1 text-xs font-normal text-slate-500">({g.cekler.length} çek)</span>
                       </td>
                       <td className="px-3 py-2 text-right text-sm font-semibold text-slate-900 tabular-nums">{formatMoney(g.cekler.reduce((t, c) => t + c.tutar, 0))}</td>
-                      <td className="pr-4" />
+                      <td />
+                      <td className="pr-2" />
                     </tr>
                   )}
-                  {g.cekler.map((c) => (
-                    <tr key={c.id} {...silme.hedef({ tur: 'cek', id: c.id })} className={`hover:bg-slate-50/60 ${dilim(c) === 'gecmis' ? 'bg-rose-50/40' : ''}`}>
+                  {g.gosterilen.map((c) => (
+                    <tr key={c.id} {...silme.hedef({ tur: 'cek', id: c.id })} className="hover:bg-slate-50/60">
                       <td className="py-2.5 pl-4 whitespace-nowrap">
                         <p className="text-slate-800 tabular-nums">{formatTarih(c.vadeTarihi)}</p>
                         {acikMi(c) && <KalanGun vade={c.vadeTarihi} bugun={sinir.bugun} />}
@@ -451,7 +469,10 @@ export function CekPage() {
                         <DurumRozet durum={c.durum} />
                       </td>
                       <td className="px-3 py-2.5 text-right font-semibold whitespace-nowrap text-slate-900 tabular-nums">{formatMoney(c.tutar)}</td>
-                      <td className="py-2.5 pr-4">{islemler(c)}</td>
+                      <td className="py-2.5 pr-2">{islemler(c)}</td>
+                      <td className="pr-2">
+                        <SatirMenusu hedef={{ tur: 'cek', id: c.id }} />
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -467,14 +488,18 @@ export function CekPage() {
                     )}
                   </td>
                   <td className="px-3 py-3 text-right font-semibold tabular-nums">{formatMoney(toplam)}</td>
-                  <td className="pr-4" />
+                  <td />
+                  <td className="pr-2" />
                 </tr>
               </tfoot>
             </table>
+            <div className="hidden md:block">
+              <DahaFazlaGoster kalan={kademeli.kalan} onClick={kademeli.dahaFazla} />
+            </div>
 
             {/* Mobil */}
             <div className="md:hidden">
-              {gruplar.map((g) => (
+              {gorunenGruplar.map((g) => (
                 <div key={g.key}>
                   {g.baslik && (
                     <div className="flex items-center justify-between gap-2 border-y border-slate-100 bg-slate-50/80 px-4 py-2 text-sm font-semibold text-slate-800">
@@ -485,8 +510,8 @@ export function CekPage() {
                     </div>
                   )}
                   <ul className="divide-y divide-slate-100">
-                    {g.cekler.map((c) => (
-                      <li key={c.id} {...silme.hedef({ tur: 'cek', id: c.id })} className={`px-4 py-3 ${dilim(c) === 'gecmis' ? 'bg-rose-50/40' : ''}`}>
+                    {g.gosterilen.map((c) => (
+                      <li key={c.id} {...silme.hedef({ tur: 'cek', id: c.id })} className="px-4 py-3">
                         <div className="flex items-start gap-3">
                           <IslemSimge tur={c.kendiCekimiz ? 'cek-cikis' : 'cek-giris'} className="size-9" />
                           <div className="min-w-0 flex-1">
@@ -502,8 +527,9 @@ export function CekPage() {
                           </div>
                           <div className="text-right">
                             <p className="text-sm font-semibold text-slate-900 tabular-nums">{formatMoney(c.tutar)}</p>
-                            <p className="text-[11px] text-slate-500">Vade {formatTarih(c.vadeTarihi)}</p>
+                            <p className="text-xs text-slate-500">Vade {formatTarih(c.vadeTarihi)}</p>
                           </div>
+                          <SatirMenusu hedef={{ tur: 'cek', id: c.id }} className="-mt-1 -mr-2 shrink-0" />
                         </div>
                         {(acikMi(c) || kapanisKaydi(c)) && <div className="mt-2">{islemler(c)}</div>}
                       </li>
@@ -511,6 +537,7 @@ export function CekPage() {
                   </ul>
                 </div>
               ))}
+              <DahaFazlaGoster kalan={kademeli.kalan} onClick={kademeli.dahaFazla} />
               <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50/70 px-4 py-3 text-sm font-semibold text-slate-900">
                 <span>
                   Toplam <span className="font-normal text-slate-500">({gorunen.length} çek)</span>
@@ -543,15 +570,6 @@ export function CekPage() {
       )}
       {islem?.tur === 'giris' && <CekGirisModal cari={islem.cari} onClose={kapat} onSaved={kaydedildi} />}
       {islem?.tur === 'cikis' && <CekCikisModal cari={islem.cari} cekId={islem.cekId} onClose={kapat} onSaved={kaydedildi} />}
-
-      {bildirim && (
-        <div role="status" className="login-enter fixed bottom-5 left-1/2 z-[60] flex -translate-x-1/2 items-center gap-2 rounded-full bg-slate-900 px-4 py-2.5 text-sm font-medium text-white shadow-xl">
-          <span className="grid size-5 place-items-center rounded-full bg-emerald-500">
-            <CheckIcon className="size-3.5" />
-          </span>
-          {bildirim}
-        </div>
-      )}
     </div>
   );
 }
@@ -578,7 +596,7 @@ function SatirDugme({ children, onClick, disabled }: { children: ReactNode; onCl
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className="rounded-lg bg-white px-2.5 py-1 text-xs font-medium whitespace-nowrap text-slate-700 ring-1 ring-slate-200 transition ring-inset hover:text-brand-700 hover:ring-brand-500/40 disabled:cursor-not-allowed disabled:text-slate-400"
+      className="rounded-xl bg-white px-2.5 py-2 text-xs sm:py-1 font-medium whitespace-nowrap text-slate-700 ring-1 ring-slate-200 transition ring-inset hover:text-brand-700 hover:ring-brand-500/40 disabled:cursor-not-allowed disabled:text-slate-400"
     >
       {children}
     </button>
@@ -587,7 +605,6 @@ function SatirDugme({ children, onClick, disabled }: { children: ReactNode; onCl
 
 function OzetKart({
   baslik,
-  tone,
   icon,
   tutar,
   alt,
@@ -596,7 +613,6 @@ function OzetKart({
   secili,
 }: {
   baslik: string;
-  tone: string;
   icon: ReactNode;
   tutar: ReactNode;
   alt: string;
@@ -612,7 +628,7 @@ function OzetKart({
       className={`min-w-0 rounded-2xl border bg-white p-4 text-left shadow-sm transition hover:border-brand-500/40 ${secili ? 'border-brand-500 ring-4 ring-brand-500/10' : 'border-slate-200/80'}`}
     >
       <div className="flex items-center gap-2.5">
-        <span className={`grid size-8 shrink-0 place-items-center rounded-xl bg-gradient-to-br text-white shadow-sm ${tone}`}>{icon}</span>
+        <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-600">{icon}</span>
         <p className="text-xs leading-tight font-medium text-slate-500">{baslik}</p>
       </div>
       <div className="mt-2 text-base font-semibold break-words text-slate-900 tabular-nums sm:text-lg">{tutar}</div>

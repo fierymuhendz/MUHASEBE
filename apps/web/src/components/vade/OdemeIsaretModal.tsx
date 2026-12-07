@@ -4,6 +4,7 @@
  * Daha önce düşülen işaretler buradan tek tek geri alınabilir.
  */
 import { useState } from 'react';
+import { TarihInput } from '@/components/TarihInput';
 import { CARI_ISLEM_ETIKET, VADE_DURUM_ETIKET, formatMoney } from '@muhasebe/shared';
 import { useAuth } from '@/auth/AuthContext';
 import { Modal } from '@/components/Modal';
@@ -88,7 +89,11 @@ export function OdemeIsaretModal({ faturaId, onClose, onMesaj }: { faturaId: str
         </p>
 
         {kapali ? (
-          <p className="rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-800 ring-1 ring-emerald-200 ring-inset">Bu fatura tamamen ödendi; takip listelerinde görünmüyor. Bir işareti geri alırsanız listeye döner.</p>
+          <p className="rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-800 ring-1 ring-emerald-200 ring-inset">
+            {takip.cariKapali
+              ? `Cari hesap bakiyesi sıfır olduğu için bu fatura otomatik olarak ${tahsil ? 'tahsil edildi' : 'ödendi'} sayıldı (${formatMoney(takip.kapanan)}); takip listelerinde görünmüyor. Cariye yeni hareket girilip bakiye sıfırdan çıkarsa listeye döner.`
+              : 'Bu fatura tamamen ödendi; takip listelerinde görünmüyor. Bir işareti geri alırsanız listeye döner.'}
+          </p>
         ) : (
           <>
             <div className="grid gap-3 sm:grid-cols-2">
@@ -103,7 +108,7 @@ export function OdemeIsaretModal({ faturaId, onClose, onMesaj }: { faturaId: str
                 )}
               </Field>
               <Field label="Ödeme tarihi" required>
-                {(id) => <input id={id} type="date" className={inputClass} {...yilAraligi()} value={tarih} onChange={(e) => setTarih(e.target.value)} />}
+                {(id) => <TarihInput id={id} className={inputClass} {...yilAraligi()} value={tarih} onChange={(e) => setTarih(e.target.value)} />}
               </Field>
             </div>
             <Field label="Açıklama">{(id) => <input id={id} className={inputClass} value={aciklama} onChange={(e) => setAciklama(e.target.value)} placeholder="Örn. havale ile ödendi" />}</Field>
@@ -151,7 +156,7 @@ export function OdemeIsaretModal({ faturaId, onClose, onMesaj }: { faturaId: str
 function Kutu({ l, v, vurgu }: { l: string; v: string; vurgu?: boolean }) {
   return (
     <div>
-      <dt className="text-[11px] text-slate-500">{l}</dt>
+      <dt className="text-xs text-slate-500">{l}</dt>
       <dd className={`font-semibold tabular-nums ${vurgu ? 'text-brand-700' : 'text-slate-800'}`}>{v}</dd>
     </div>
   );

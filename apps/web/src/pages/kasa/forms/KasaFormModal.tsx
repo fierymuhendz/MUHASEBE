@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { TarihInput } from '@/components/TarihInput';
 import { formatMoney } from '@muhasebe/shared';
 import { Modal } from '@/components/Modal';
 import { MoneyInput } from '@/components/MoneyInput';
@@ -74,7 +75,7 @@ export function KasaFormModal({ duzenle, onClose, onSaved }: { duzenle?: Kasa; o
             {(id) => <MoneyInput id={id} value={acilis} onChange={setAcilis} />}
           </Field>
           <Field label="Açılış tarihi">
-            {(id) => <input id={id} type="date" className={inputClass} {...yilAraligi()} value={acilisTarihi} onChange={(e) => setAcilisTarihi(e.target.value)} />}
+            {(id) => <TarihInput id={id} className={inputClass} {...yilAraligi()} value={acilisTarihi} onChange={(e) => setAcilisTarihi(e.target.value)} />}
           </Field>
         </div>
         )}

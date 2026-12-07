@@ -1,6 +1,8 @@
 import { useState } from 'react';
+import { TarihInput } from '@/components/TarihInput';
 import { KDV_ORANLARI, STOK_TDHP, STOK_TURLERI, STOK_TUR_ETIKET, formatMoney, type StokKart, type StokTur } from '@muhasebe/shared';
 import { Modal } from '@/components/Modal';
+import { useKirli } from '@/components/useKirli';
 import { MoneyInput } from '@/components/MoneyInput';
 import { Button, Field, inputClass } from '@/components/form';
 import { BoxIcon } from '@/components/icons';
@@ -95,8 +97,11 @@ function StokFormInner({ onClose, stok, onSaved }: Props) {
 
   const acilisTutar = Math.round(parseMiktar(f.acilisMiktari) * (acilisMaliyeti ?? alis ?? 0));
 
+  const kirli = useKirli([tur, kod, f, kdv, alis, satis, acilisMaliyeti]);
+
   return (
     <Modal
+      kirli={kirli}
       open
       onClose={onClose}
       size="lg"
@@ -118,7 +123,7 @@ function StokFormInner({ onClose, stok, onSaved }: Props) {
       }
     >
       <div className="space-y-5">
-        <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1" role="radiogroup" aria-label="Stok türü">
+        <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 kaydir-ipucu" role="radiogroup" aria-label="Stok türü">
           {STOK_TURLERI.map((t) => (
             <button
               key={t}
@@ -215,9 +220,9 @@ function StokFormInner({ onClose, stok, onSaved }: Props) {
               <Field label="Birim maliyet" hint="Boşsa alış fiyatı">
                 {(id) => <MoneyInput id={id} value={acilisMaliyeti} onChange={setAcilisMaliyeti} />}
               </Field>
-              <Field label="Tarih">{(id) => <input id={id} type="date" className={inputClass} {...yilAraligi()} value={f.acilisTarihi} onChange={set('acilisTarihi')} />}</Field>
+              <Field label="Tarih">{(id) => <TarihInput id={id} className={inputClass} {...yilAraligi()} value={f.acilisTarihi} onChange={set('acilisTarihi')} />}</Field>
               <div className="flex flex-col justify-end pb-2 text-right">
-                <p className="text-[11px] text-slate-500">Açılış değeri</p>
+                <p className="text-xs text-slate-500">Açılış değeri</p>
                 <p className="font-semibold text-slate-900 tabular-nums">{formatMoney(acilisTutar)}</p>
               </div>
             </div>

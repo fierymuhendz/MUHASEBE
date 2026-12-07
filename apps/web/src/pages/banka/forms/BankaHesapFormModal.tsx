@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { TarihInput } from '@/components/TarihInput';
 import { formatMoney, ibanBicimle, ibanBos, ibanGecerli, ibanTemizle, type BankaHesabi } from '@muhasebe/shared';
 import { Modal } from '@/components/Modal';
 import { MoneyInput } from '@/components/MoneyInput';
@@ -98,16 +99,19 @@ export function BankaHesapFormModal({ duzenle, onClose, onSaved }: { duzenle?: B
             {(id) => <input id={id} className={inputClass} value={sube} onChange={(e) => setSube(e.target.value)} placeholder="Örn. Levent" />}
           </Field>
           <Field label="Hesap no">
-            {(id) => <input id={id} className={`${inputClass} font-mono`} value={hesapNo} onChange={(e) => setHesapNo(e.target.value)} />}
+            {(id) => <input id={id} inputMode="numeric" className={`${inputClass} font-mono`} value={hesapNo} onChange={(e) => setHesapNo(e.target.value)} />}
           </Field>
         </div>
-        <Field label="IBAN" error={denendi && ibanHata} hint={ibanYok ? 'İsteğe bağlı · boş bırakılabilir' : ibanGecerli(iban) ? '✓ Geçerli IBAN' : undefined}>
+        <Field label="IBAN" error={denendi && ibanHata} hint={ibanYok ? 'İsteğe bağlı · boş bırakılabilir' : ibanGecerli(iban) ? 'Geçerli IBAN' : undefined}>
           {(id) => (
             <input
               id={id}
               className={`${inputClass} font-mono tracking-wide`}
               value={iban}
               inputMode="text"
+              autoCapitalize="characters"
+              autoCorrect="off"
+              spellCheck={false}
               maxLength={32}
               onChange={(e) => setIban(e.target.value.toUpperCase())}
               onBlur={() => setIban((v) => (ibanBos(v) ? v.trim() : ibanBicimle(v)))}
@@ -121,7 +125,7 @@ export function BankaHesapFormModal({ duzenle, onClose, onSaved }: { duzenle?: B
               {(id) => <MoneyInput id={id} value={acilis} onChange={setAcilis} />}
             </Field>
             <Field label="Açılış tarihi">
-              {(id) => <input id={id} type="date" className={inputClass} {...yilAraligi()} value={acilisTarihi} onChange={(e) => setAcilisTarihi(e.target.value)} />}
+              {(id) => <TarihInput id={id} className={inputClass} {...yilAraligi()} value={acilisTarihi} onChange={(e) => setAcilisTarihi(e.target.value)} />}
             </Field>
           </div>
         )}

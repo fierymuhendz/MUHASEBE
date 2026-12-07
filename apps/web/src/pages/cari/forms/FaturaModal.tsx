@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { TarihInput } from '@/components/TarihInput';
 import {
   CARI_ISLEM_ETIKET,
   CARI_ISLEM_YON,
@@ -20,7 +21,9 @@ import {
   type FaturaSatiri,
   type FaturaTuru,
   type StokKart,
+  yuvarlamaSatiriMi,
 } from '@muhasebe/shared';
+import { useKirli } from '@/components/useKirli';
 import { Modal } from '@/components/Modal';
 import { MoneyInput } from '@/components/MoneyInput';
 import { Button, Field, gunEkle, inputClass } from '@/components/form';
@@ -130,6 +133,8 @@ export function FaturaModal({ tur: ilkTur, cari: sabitCari, duzenle, onClose, on
   const [stopajOrani, setStopajOrani] = useState(duzenle?.stopajOrani ?? 2);
   const [sgkOrani, setSgkOrani] = useState(duzenle?.sgkKesintiOrani != null ? sayiYaz(duzenle.sgkKesintiOrani) || '0' : '1');
   const [denendi, setDenendi] = useState(false);
+  // Kaydedilmemiş değişiklik varken Esc / dışarı tıklama onay sorar (çok satırlı fatura yanlışlıkla kaybolmasın).
+  const kirli = useKirli({ tur, cariId, odemeTipi, kasaId, musteriAdi, musteriVergiNo, tarih, vadeTarihi, belgeNo, iadeFaturaNo, aciklama, satirlar, stopajOrani, sgkOrani });
 
   const girisSatirlari: FaturaSatiri[] = useMemo(
     () =>
@@ -160,7 +165,8 @@ export function FaturaModal({ tur: ilkTur, cari: sabitCari, duzenle, onClose, on
     return [...m.entries()].sort((a, b) => a[0] - b[0]);
   }, [girisSatirlari]);
 
-  const gecerliSatirlar = girisSatirlari.filter((s) => s.aciklama && s.miktar > 0 && s.birimFiyat > 0);
+  // Aktarılmış faturadaki yuvarlama satırının birim fiyatı eksi olabilir (Zirve tutarıyla eşit kalsın diye).
+  const gecerliSatirlar = girisSatirlari.filter((s) => s.aciklama && s.miktar > 0 && (s.birimFiyat > 0 || (yuvarlamaSatiriMi(s) && s.birimFiyat !== 0)));
   const kasaBakiye = kasaId ? store.kasaBakiyesi(kasaId) : 0;
   const hata = !belgeNo.trim()
     ? 'Belge no zorunlu.'
@@ -261,38 +267,47 @@ export function FaturaModal({ tur: ilkTur, cari: sabitCari, duzenle, onClose, on
     <Modal
       open
       onClose={onClose}
+      kirli={kirli}
       size="xl"
       title={duzenle ? `${CARI_ISLEM_ETIKET[tur]} · düzenle` : CARI_ISLEM_ETIKET[tur]}
       subtitle={cari ? `${cariAdi(cari)} · ${cari.kod}` : perakende ? musteriAdi.trim() || 'Perakende müşteri' : 'Cari seçilmedi'}
       icon={<IslemSimge tur={tur} className="size-10" />}
       footer={
         <>
-          {((denendi && hata) || kayitHatasi) && <p className="mr-auto text-xs text-rose-600">{kayitHatasi || hata}</p>}
+          {/* Toplamlar her zaman görünür: kaydetmeden önce kaydırmaya gerek yok. */}
+          <div className="mr-auto min-w-0">
+            {((denendi && hata) || kayitHatasi) ? (
+              <p className="text-xs text-rose-600">{kayitHatasi || hata}</p>
+            ) : (
+              <p className="hidden text-xs text-slate-500 tabular-nums sm:block">
+                {mustahsil ? 'Brüt' : 'Ara toplam'} {formatMoney(toplam.araToplam)}
+                {!mustahsil && <> · KDV {formatMoney(toplam.kdvToplam)}</>}
+              </p>
+            )}
+            <p className="text-sm text-slate-600">
+              {mustahsil ? 'Net ödenecek' : 'Genel toplam'} <span className="text-lg font-semibold text-slate-900 tabular-nums">{formatMoney(toplam.cariTutar)}</span>
+            </p>
+          </div>
           <Button variant="secondary" onClick={onClose}>
             Vazgeç
           </Button>
-          <Button onClick={kaydet}>
-            {duzenle ? 'Değişiklikleri kaydet' : 'Kaydet'} · {formatMoney(toplam.cariTutar)}
-          </Button>
+          <Button onClick={kaydet}>{duzenle ? 'Değişiklikleri kaydet' : 'Kaydet'}</Button>
         </>
       }
     >
       <div className="space-y-5">
         {/* Tür seçimi */}
-        <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1" role="radiogroup" aria-label="Fatura türü">
-          {FATURA_TURLERI.map((t) => (
-            <button
-              key={t}
-              type="button"
-              role="radio"
-              aria-checked={tur === t}
-              onClick={() => turDegistir(t)}
-              className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-medium transition ${tur === t ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
-            >
-              {CARI_ISLEM_ETIKET[t]}
-            </button>
-          ))}
-        </div>
+        <Field label="Belge türü" className="sm:max-w-xs">
+          {(id) => (
+            <select id={id} className={inputClass} value={tur} onChange={(e) => turDegistir(e.target.value as FaturaTuru)}>
+              {FATURA_TURLERI.map((t) => (
+                <option key={t} value={t}>
+                  {CARI_ISLEM_ETIKET[t]}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
 
         {/* Cari / perakende müşteri */}
         {!sabitCari && (
@@ -417,9 +432,8 @@ export function FaturaModal({ tur: ilkTur, cari: sabitCari, duzenle, onClose, on
           </Field>
           <Field label="Tarih" required>
             {(id) => (
-              <input
+              <TarihInput
                 id={id}
-                type="date"
                 className={inputClass}
                 {...yilAraligi()}
                 value={tarih}
@@ -447,7 +461,7 @@ export function FaturaModal({ tur: ilkTur, cari: sabitCari, duzenle, onClose, on
             <Field label="Vade">{(id) => <input id={id} disabled className={`${inputClass} bg-slate-50 text-slate-500`} value={odemeTipi === 'pesin' ? 'Peşin' : 'Vadesiz (açık hesap)'} />}</Field>
           ) : (
             <Field label="Vade tarihi" required hint={cari?.vadeGun ? `Kart vadesi: ${cari.vadeGun} gün` : undefined}>
-              {(id) => <input id={id} type="date" className={inputClass} value={vadeTarihi} onChange={(e) => setVadeTarihi(e.target.value)} />}
+              {(id) => <TarihInput id={id} className={inputClass} value={vadeTarihi} onChange={(e) => setVadeTarihi(e.target.value)} />}
             </Field>
           )}
           {!IADE(tur) && <Field label="Açıklama">{(id) => <input id={id} className={inputClass} value={aciklama} onChange={(e) => setAciklama(e.target.value)} />}</Field>}
@@ -492,7 +506,7 @@ export function FaturaModal({ tur: ilkTur, cari: sabitCari, duzenle, onClose, on
                     aria-label={`${i + 1}. satırı sil`}
                     disabled={satirlar.length === 1}
                     onClick={() => setSatirlar((ss) => ss.filter((x) => x.key !== s.key))}
-                    className="col-start-6 grid size-9 place-items-center justify-self-end rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-30 lg:order-last lg:col-start-auto lg:size-8"
+                    className="dokunma-serbest dokunma-genis col-start-6 grid size-9 place-items-center justify-self-end rounded-xl text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-30 lg:order-last lg:col-start-auto lg:size-8"
                   >
                     <TrashIcon className="size-4" />
                   </button>
@@ -640,17 +654,17 @@ function KasaEtkisi({ kasaAd, mevcut, tutar, cariVar }: { kasaAd: string; mevcut
     <div className="space-y-2">
       <div className="grid grid-cols-3 divide-x divide-slate-200/70 rounded-2xl bg-slate-50 text-center ring-1 ring-slate-200/70 ring-inset">
         <div className="px-2 py-3">
-          <p className="truncate text-[11px] font-medium text-slate-500">{kasaAd} bakiyesi</p>
+          <p className="truncate text-xs font-medium text-slate-500">{kasaAd} bakiyesi</p>
           <p className="mt-0.5 text-sm font-semibold text-slate-900 tabular-nums">{formatMoney(mevcut)}</p>
         </div>
         <div className="px-2 py-3">
-          <p className="text-[11px] font-medium text-slate-500">{tutar >= 0 ? 'Kasaya girer' : 'Kasadan çıkar'}</p>
+          <p className="text-xs font-medium text-slate-500">{tutar >= 0 ? 'Kasaya girer' : 'Kasadan çıkar'}</p>
           <p className={`mt-0.5 text-sm font-semibold tabular-nums ${tutar >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
             {tutar >= 0 ? '+' : '−'} {formatMoney(Math.abs(tutar))}
           </p>
         </div>
         <div className="px-2 py-3">
-          <p className="text-[11px] font-medium text-slate-500">İşlem sonrası</p>
+          <p className="text-xs font-medium text-slate-500">İşlem sonrası</p>
           <p className={`mt-0.5 text-sm font-semibold tabular-nums ${mevcut + tutar < 0 ? 'text-rose-700' : 'text-slate-900'}`}>{formatMoney(mevcut + tutar)}</p>
         </div>
       </div>
@@ -677,7 +691,7 @@ function StokBilgisi({ stokId, miktar, cikis, onKaldir }: { stokId?: string; mik
   const kalan = store.stokHesabi(st.id).ozet.kalan;
   const yetersiz = !hizmet && cikis && miktar > kalan;
   return (
-    <div className="col-span-6 -mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] lg:order-last lg:col-span-full">
+    <div className="col-span-6 -mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs lg:order-last lg:col-span-full">
       <span className="inline-flex items-center gap-1 rounded-full bg-brand-50 px-2 py-0.5 font-medium text-brand-700">
         <BoxIcon className="size-3" />
         <span className="font-mono">{st.kod}</span>

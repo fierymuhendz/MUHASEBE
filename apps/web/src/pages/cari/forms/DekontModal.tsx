@@ -1,6 +1,8 @@
 import { useState } from 'react';
+import { TarihInput } from '@/components/TarihInput';
 import { CARI_ISLEM_ETIKET, formatMoney } from '@muhasebe/shared';
 import { Modal } from '@/components/Modal';
+import { useKirli } from '@/components/useKirli';
 import { MoneyInput } from '@/components/MoneyInput';
 import { Button, Field, inputClass } from '@/components/form';
 import { useCariStore } from '@/data/cariStore';
@@ -73,8 +75,11 @@ export function DekontModal({
   ];
   const toplam = (k: 'borc' | 'alacak') => satirlar.reduce((t, s) => t + (s[k] ?? 0), 0);
 
+  const kirli = useKirli([tarih, belgeNo, tutar, aciklama, karsiAciklama, karsiId]);
+
   return (
     <Modal
+      kirli={kirli}
       open
       onClose={kapatIstegi}
       size="lg"
@@ -120,10 +125,10 @@ export function DekontModal({
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-3">
             <Field label="Tarih" required>
-              {(id) => <input id={id} type="date" className={inputClass} {...yilAraligi()} value={tarih} onChange={(e) => setTarih(e.target.value)} />}
+              {(id) => <TarihInput id={id} className={inputClass} {...yilAraligi()} value={tarih} onChange={(e) => setTarih(e.target.value)} />}
             </Field>
             <Field label="Dekont no" required>
-              {(id) => <input id={id} className={`${inputClass} font-mono`} value={belgeNo} onChange={(e) => setBelgeNo(e.target.value)} />}
+              {(id) => <input id={id} autoCapitalize="characters" autoCorrect="off" spellCheck={false} enterKeyHint="next" className={`${inputClass} font-mono`} value={belgeNo} onChange={(e) => setBelgeNo(e.target.value)} />}
             </Field>
           </div>
           <Field label="Tutar" required error={denendi && hata1}>

@@ -1,4 +1,7 @@
-import { useMemo, useState } from 'react';
+import { BosDurum } from '@/components/BosDurum';
+import { TarihInput } from '@/components/TarihInput';
+import { useMemo, useRef, useState, type RefObject } from 'react';
+import { tiklanabilirSatir } from '@/components/tiklanabilirSatir';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   STOK_HAREKET_ETIKET,
@@ -12,8 +15,13 @@ import {
 } from '@muhasebe/shared';
 import { PageHeader } from '@/components/PageHeader';
 import { Button, formatTarih, inputClass } from '@/components/form';
+import { DahaFazlaGoster, useKademeli } from '@/components/islem/KademeliListe';
+import { useIslemKisayollari } from '@/components/islem/useIslemKisayollari';
+import { Kbd } from '@/components/Kbd';
+import { kisayolMetni } from '@/lib/kisayol';
+import { KISAYOL } from '@/lib/kisayolHaritasi';
 import { ArrowDownLeftIcon, ArrowUpRightIcon, BoxIcon, ChartIcon, PlusIcon, SearchIcon } from '@/components/icons';
-import { useSilme } from '@/components/silme/SilmeProvider';
+import { SatirMenusu, useSilme } from '@/components/silme/SilmeProvider';
 import { useCariStore } from '@/data/cariStore';
 import { cariAdi, trCompare, trLower } from '../cari/cariUi';
 import { StokFormModal } from './forms/StokFormModal';
@@ -29,6 +37,13 @@ export function StokPage() {
   const store = useCariStore();
   const navigate = useNavigate();
   const [yeniAcik, setYeniAcik] = useState(false);
+  const araRef = useRef<HTMLInputElement>(null);
+
+  useIslemKisayollari({
+    etkin: !yeniAcik,
+    yeni: () => setYeniAcik(true),
+    ara: sekme === 'kartlar' ? () => araRef.current?.focus() : undefined,
+  });
 
   const setParam = (k: string, v: string | null) =>
     setParams(
@@ -62,19 +77,20 @@ export function StokPage() {
         title="Stok"
         description="Stok kartları, kodlar, giriş-çıkış hareketleri ve stok değeri"
         actions={
-          <Button onClick={() => setYeniAcik(true)}>
+          <Button onClick={() => setYeniAcik(true)} title={`Yeni stok kartı (${kisayolMetni(KISAYOL.yeni)})`} aria-keyshortcuts={kisayolMetni(KISAYOL.yeni)}>
             <PlusIcon className="size-4" />
             Yeni stok kartı
+            <Kbd kisayol={KISAYOL.yeni} className="hidden pointer-fine:inline-flex" />
           </Button>
         }
       />
 
       <section aria-label="Stok özeti" className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <OzetKutu icon={<BoxIcon className="size-[18px]" />} tone="bg-brand-50 text-brand-600" label="Stok kartı" value={store.stoklar.length} hint={`${store.stoklar.filter((s) => s.tur === 'hizmet').length} hizmet`} />
-        <OzetKutu icon={<ChartIcon className="size-[18px]" />} tone="bg-sky-50 text-sky-600" label="Stok değeri (maliyet)" value={formatMoney(genel.deger)} hint="Ağırlıklı ortalama" />
-        <OzetKutu icon={<ArrowUpRightIcon className="size-[18px]" />} tone="bg-emerald-50 text-emerald-600" label="Net satış (KDV hariç)" value={formatMoney(genel.satis)} hint={`Brüt kâr ${formatMoney(genel.kar)}`} />
+        <OzetKutu icon={<BoxIcon className="size-4.5" />} tone="bg-brand-50 text-brand-600" label="Stok kartı" value={store.stoklar.length} hint={`${store.stoklar.filter((s) => s.tur === 'hizmet').length} hizmet`} />
+        <OzetKutu icon={<ChartIcon className="size-4.5" />} tone="bg-sky-50 text-sky-600" label="Stok değeri (maliyet)" value={formatMoney(genel.deger)} hint="Ağırlıklı ortalama" />
+        <OzetKutu icon={<ArrowUpRightIcon className="size-4.5" />} tone="bg-emerald-50 text-emerald-600" label="Net satış (KDV hariç)" value={formatMoney(genel.satis)} hint={`Brüt kâr ${formatMoney(genel.kar)}`} />
         <OzetKutu
-          icon={<ArrowDownLeftIcon className="size-[18px]" />}
+          icon={<ArrowDownLeftIcon className="size-4.5" />}
           tone={genel.kritik ? 'bg-amber-50 text-amber-600' : 'bg-slate-100 text-slate-500'}
           label="Kritik seviyede"
           value={`${genel.kritik} kart`}
@@ -98,14 +114,14 @@ export function StokPage() {
             role="tab"
             aria-selected={sekme === s}
             onClick={() => setParams(s === 'kartlar' ? {} : { sekme: s }, { replace: true })}
-            className={`rounded-lg px-4 py-1.5 text-sm font-medium transition ${sekme === s ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}
+            className={`rounded-xl px-4 py-1.5 text-sm font-medium transition ${sekme === s ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}
           >
             {s === 'kartlar' ? 'Stok kartları' : 'Stok hareketleri'}
           </button>
         ))}
       </div>
 
-      {sekme === 'kartlar' ? <KartListesi params={params} setParam={setParam} /> : <HareketListesi params={params} setParam={setParam} />}
+      {sekme === 'kartlar' ? <KartListesi params={params} setParam={setParam} araRef={araRef} /> : <HareketListesi params={params} setParam={setParam} />}
 
       <StokFormModal open={yeniAcik} onClose={() => setYeniAcik(false)} onSaved={(s) => navigate(`/stok/${s.id}`)} />
     </div>
@@ -118,7 +134,7 @@ type ParamProps = { params: URLSearchParams; setParam: (k: string, v: string | n
 /* Stok kartları                                                        */
 /* ------------------------------------------------------------------ */
 
-function KartListesi({ params, setParam }: ParamProps) {
+function KartListesi({ params, setParam, araRef }: ParamProps & { araRef: RefObject<HTMLInputElement | null> }) {
   const store = useCariStore();
   const silme = useSilme();
   const navigate = useNavigate();
@@ -142,6 +158,7 @@ function KartListesi({ params, setParam }: ParamProps) {
       .sort((a, b) => a.kod.localeCompare(b.kod, 'tr-TR', { numeric: true }));
   }, [store, q, tur, grup, kritik]);
 
+  const kademeli = useKademeli(liste, `${q}|${tur}|${kritik}|${grup}`);
   const toplamDeger = liste.reduce((t, s) => t + store.stokHesabi(s.id).ozet.deger, 0);
 
   return (
@@ -151,7 +168,7 @@ function KartListesi({ params, setParam }: ParamProps) {
           <label className="relative block min-w-0 flex-1">
             <span className="sr-only">Stok ara</span>
             <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400" />
-            <input type="search" value={q} onChange={(e) => setParam('q', e.target.value || null)} placeholder="Stok adı, kodu veya barkod ile ara…" className={`${inputClass} pl-9`} />
+            <input ref={araRef} aria-keyshortcuts="/" type="search" value={q} onChange={(e) => setParam('q', e.target.value || null)} placeholder="Stok adı, kodu veya barkod ile ara…" className={`${inputClass} pl-9`} />
           </label>
           <select aria-label="Stok grubu" className={`${inputClass} md:w-48`} value={grup} onChange={(e) => setParam('grup', e.target.value || null)}>
             <option value="">Tüm gruplar</option>
@@ -164,7 +181,7 @@ function KartListesi({ params, setParam }: ParamProps) {
             Yalnız kritik
           </label>
         </div>
-        <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-0.5" role="tablist" aria-label="Stok türü">
+        <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-0.5 kaydir-ipucu" role="tablist" aria-label="Stok türü">
           <Chip aktif={tur === 'hepsi'} onClick={() => setParam('tur', null)} label="Tümü" sayi={store.stoklar.length} />
           {STOK_TURLERI.map((t) => (
             <Chip key={t} aktif={tur === t} onClick={() => setParam('tur', t)} label={STOK_TUR_ETIKET[t]} sayi={store.stoklar.filter((s) => s.tur === t).length} dot={STOK_TUR_STIL[t].dot} />
@@ -173,7 +190,7 @@ function KartListesi({ params, setParam }: ParamProps) {
       </div>
 
       {liste.length === 0 ? (
-        <Bos mesaj="Aramanıza uygun stok kartı bulunamadı" />
+        <BosDurum baslik="Aramanıza uygun stok kartı bulunamadı" />
       ) : (
         <>
           <div className="hidden overflow-x-auto md:block">
@@ -189,22 +206,23 @@ function KartListesi({ params, setParam }: ParamProps) {
                   <th className="hidden px-3 py-2.5 text-right font-medium lg:table-cell">Giriş</th>
                   <th className="hidden px-3 py-2.5 text-right font-medium lg:table-cell">Çıkış</th>
                   <th className="px-3 py-2.5 text-right font-medium">Kalan</th>
-                  <th className="py-2.5 pr-4 text-right font-medium">Stok değeri</th>
+                  <th className="py-2.5 pr-1 text-right font-medium">Stok değeri</th>
+                  <th className="w-12" />
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {liste.map((s) => {
+                {kademeli.parca.map((s) => {
                   const o = store.stokHesabi(s.id).ozet;
                   const hizmet = s.tur === 'hizmet';
                   const kr = store.stokKritik(s.id);
                   return (
-                    <tr key={s.id} {...silme.hedef({ tur: 'stok', id: s.id })} className="group cursor-pointer hover:bg-brand-50/40" onClick={() => navigate(`/stok/${s.id}`)}>
+                    <tr key={s.id} {...tiklanabilirSatir(() => navigate(`/stok/${s.id}`), silme.hedef({ tur: 'stok', id: s.id }))} className="group cursor-pointer hover:bg-brand-50/40">
                       <td className="py-2.5 pl-4 font-mono text-xs text-slate-500">{s.kod}</td>
                       <td className="px-3 py-2.5">
                         <Link to={`/stok/${s.id}`} onClick={(e) => e.stopPropagation()} className="block font-medium text-slate-900 group-hover:text-brand-700">
                           {s.ad}
                         </Link>
-                        <span className="text-[11px] text-slate-400">
+                        <span className="text-xs text-slate-400">
                           {s.grup ?? '—'} · {s.birim}
                         </span>
                       </td>
@@ -221,19 +239,22 @@ function KartListesi({ params, setParam }: ParamProps) {
                           <span className="text-xs font-normal text-slate-400">Takip yok</span>
                         ) : (
                           <span className={kr ? 'text-amber-600' : 'text-slate-900'}>
-                            {kr && <span className="mr-1 rounded bg-amber-100 px-1 text-[10px] font-semibold">KRİTİK</span>}
-                            {formatMiktar(o.kalan)} <span className="text-[11px] font-normal text-slate-400">{s.birim}</span>
+                            {kr && <span className="mr-1 rounded bg-amber-100 px-1 text-xs font-semibold">KRİTİK</span>}
+                            {formatMiktar(o.kalan)} <span className="text-xs font-normal text-slate-400">{s.birim}</span>
                           </span>
                         )}
                       </td>
-                      <td className="py-2.5 pr-4 text-right font-medium text-slate-900 tabular-nums">{hizmet ? '—' : formatMoney(o.deger)}</td>
+                      <td className="py-2.5 pr-1 text-right font-medium text-slate-900 tabular-nums">{hizmet ? '—' : formatMoney(o.deger)}</td>
+                      <td className="py-2.5 pr-2 text-right">
+                        <SatirMenusu hedef={{ tur: 'stok', id: s.id }} />
+                      </td>
                     </tr>
                   );
                 })}
               </tbody>
               <tfoot className="border-t border-slate-200 bg-slate-50/70 text-sm">
                 <tr>
-                  <td colSpan={10} className="py-2.5 pr-4 text-right text-slate-600">
+                  <td colSpan={11} className="py-2.5 pr-4 text-right text-slate-600">
                     {liste.length} kart · toplam stok değeri <span className="ml-1 font-semibold text-slate-900 tabular-nums">{formatMoney(toplamDeger)}</span>
                   </td>
                 </tr>
@@ -241,12 +262,12 @@ function KartListesi({ params, setParam }: ParamProps) {
             </table>
           </div>
           <ul className="divide-y divide-slate-100 md:hidden">
-            {liste.map((s) => {
+            {kademeli.parca.map((s) => {
               const o = store.stokHesabi(s.id).ozet;
               const kr = store.stokKritik(s.id);
               return (
-                <li key={s.id} {...silme.hedef({ tur: 'stok', id: s.id })}>
-                  <Link to={`/stok/${s.id}`} className="flex items-center gap-3 px-4 py-3 active:bg-slate-50">
+                <li key={s.id} {...silme.hedef({ tur: 'stok', id: s.id })} className="flex items-center gap-1 pr-2">
+                  <Link to={`/stok/${s.id}`} className="flex min-w-0 flex-1 items-center gap-3 py-3 pl-4 active:bg-slate-50">
                     <span className={`grid size-10 shrink-0 place-items-center rounded-xl ${kr ? 'bg-amber-50 text-amber-600' : 'bg-slate-100 text-slate-500'}`}>
                       <BoxIcon className="size-5" />
                     </span>
@@ -262,17 +283,19 @@ function KartListesi({ params, setParam }: ParamProps) {
                       ) : (
                         <>
                           <p className={`text-sm font-semibold tabular-nums ${kr ? 'text-amber-600' : 'text-slate-900'}`}>
-                            {formatMiktar(o.kalan)} <span className="text-[11px] font-normal text-slate-400">{s.birim}</span>
+                            {formatMiktar(o.kalan)} <span className="text-xs font-normal text-slate-400">{s.birim}</span>
                           </p>
-                          <p className="text-[11px] text-slate-500 tabular-nums">{formatMoney(o.deger)}</p>
+                          <p className="text-xs text-slate-500 tabular-nums">{formatMoney(o.deger)}</p>
                         </>
                       )}
                     </div>
                   </Link>
+                  <SatirMenusu hedef={{ tur: 'stok', id: s.id }} />
                 </li>
               );
             })}
           </ul>
+          <DahaFazlaGoster kalan={kademeli.kalan} onClick={kademeli.dahaFazla} />
         </>
       )}
     </section>
@@ -394,12 +417,12 @@ function HareketListesi({ params, setParam }: ParamProps) {
             <option value="cikis">Yalnız çıkış</option>
           </select>
           <label className="col-span-1 lg:col-span-1">
-            <span className="mb-1 block text-[11px] font-medium text-slate-500">Başlangıç</span>
-            <input type="date" className={inputClass} value={bas} onChange={(e) => setParam('bas', e.target.value || null)} />
+            <span className="mb-1 block text-xs font-medium text-slate-500">Başlangıç</span>
+            <TarihInput className={inputClass} value={bas} onChange={(e) => setParam('bas', e.target.value || null)} />
           </label>
           <label className="col-span-1 lg:col-span-1">
-            <span className="mb-1 block text-[11px] font-medium text-slate-500">Bitiş</span>
-            <input type="date" className={inputClass} value={bit} onChange={(e) => setParam('bit', e.target.value || null)} />
+            <span className="mb-1 block text-xs font-medium text-slate-500">Bitiş</span>
+            <TarihInput className={inputClass} value={bit} onChange={(e) => setParam('bit', e.target.value || null)} />
           </label>
           {filtreVar && (
             <div className="col-span-2 flex items-end lg:col-span-4">
@@ -420,9 +443,9 @@ function HareketListesi({ params, setParam }: ParamProps) {
           <Toplam label="Giriş tutarı" value={formatMoney(toplam.girisTutar)} tone="text-emerald-700" />
           <Toplam label="Çıkış tutarı" value={formatMoney(toplam.cikisTutar)} tone="text-rose-700" />
         </div>
-        {!toplam.birim && liste.length > 0 && <p className="border-b border-slate-100 px-4 py-1.5 text-[11px] text-slate-400">Farklı birimler toplanmaz; miktar toplamı için tek bir stok seçin.</p>}
+        {!toplam.birim && liste.length > 0 && <p className="border-b border-slate-100 px-4 py-1.5 text-xs text-slate-400">Farklı birimler toplanmaz; miktar toplamı için tek bir stok seçin.</p>}
 
-        {liste.length === 0 ? <Bos mesaj="Filtreye uygun stok hareketi yok" /> : <StokHareketTablosu satirlar={liste} />}
+        {liste.length === 0 ? <BosDurum baslik="Filtreye uygun stok hareketi yok" /> : <StokHareketTablosu satirlar={liste} />}
       </section>
 
       {secilenCari && cariOzet.length > 0 && (
@@ -438,7 +461,7 @@ function HareketListesi({ params, setParam }: ParamProps) {
               Cari kartı →
             </Link>
           </div>
-          <div className="overflow-x-auto">
+          <div className="tablo-kaydir overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="bg-slate-50/70 text-left text-xs font-medium text-slate-500">
                 <tr>
@@ -457,7 +480,7 @@ function HareketListesi({ params, setParam }: ParamProps) {
                       <Link to={`/stok/${x.stok?.id}`} className="font-medium text-slate-900 hover:text-brand-700">
                         {x.stok?.ad}
                       </Link>
-                      <span className="ml-2 font-mono text-[11px] text-slate-400">{x.stok?.kod}</span>
+                      <span className="ml-2 font-mono text-xs text-slate-400">{x.stok?.kod}</span>
                     </td>
                     <td className="px-3 py-2.5 text-right text-emerald-700">
                       <Miktar m={x.alinan} birim={x.stok?.birim} />
@@ -484,19 +507,9 @@ function HareketListesi({ params, setParam }: ParamProps) {
 function Toplam({ label, value, tone }: { label: string; value: string; tone: string }) {
   return (
     <div className="px-3 py-2.5">
-      <p className="text-[11px] font-medium text-slate-500">{label}</p>
+      <p className="text-xs font-medium text-slate-500">{label}</p>
       <p className={`text-sm font-semibold tabular-nums ${tone}`}>{value}</p>
     </div>
   );
 }
 
-function Bos({ mesaj }: { mesaj: string }) {
-  return (
-    <div className="grid place-items-center gap-2 px-6 py-16 text-center">
-      <span className="grid size-12 place-items-center rounded-2xl bg-slate-100 text-slate-400">
-        <SearchIcon className="size-6" />
-      </span>
-      <p className="font-medium text-slate-700">{mesaj}</p>
-    </div>
-  );
-}

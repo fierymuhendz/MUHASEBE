@@ -8,13 +8,15 @@
  * (toplam kalan, fatura sayısı, en erken vade); satıra tıklayınca faturalar tek tek açılır. ?gorunum=fatura → eski düz liste.
  * "Ödendi işaretle" (sağ tık ya da satırdaki düğme) yalnızca takip işaretidir; hareket oluşturmaz.
  */
+import { BosDurum } from '@/components/BosDurum';
+import { tiklanabilirSatir } from '@/components/tiklanabilirSatir';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { VADE_DURUM_ETIKET, formatMoney, type FaturaTakip, type VadeDurumu, type VadeYonu } from '@muhasebe/shared';
 import { PageHeader } from '@/components/PageHeader';
 import { bugunISO, formatTarih, inputClass } from '@/components/form';
 import { ArrowDownLeftIcon, ArrowUpRightIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, InvoiceIcon } from '@/components/icons';
-import { useSilme } from '@/components/silme/SilmeProvider';
+import { BelgeIsareti, SatirMenusu, useSilme } from '@/components/silme/SilmeProvider';
 import { useCariStore } from '@/data/cariStore';
 import { FaturaTurBadge, faturaTaraf } from '../fatura/faturaUi';
 import { KalanGun } from '../cek/cekUi';
@@ -38,6 +40,9 @@ const SIRALA: Record<VadeDurumu, (a: FaturaTakip, b: FaturaTakip) => number> = {
   'vadesi-gelmeyen': (a, b) => (a.fatura.vadeTarihi ?? '').localeCompare(b.fatura.vadeTarihi ?? '') || b.kalan - a.kalan,
   'acik-hesap': (a, b) => a.fatura.tarih.localeCompare(b.fatura.tarih) || b.kalan - a.kalan,
 };
+
+/** Dar ekranda kart başlığı taşmasın diye kısa adlar. */
+const KISA_ETIKET: Record<VadeDurumu, string> = { 'vadesi-gelen': 'Vadesi gelen', 'vadesi-gelmeyen': 'Gelecek', 'acik-hesap': 'Açık hesap' };
 
 export function VadeTakipPage() {
   const store = useCariStore();
@@ -123,7 +128,7 @@ export function VadeTakipPage() {
   return (
     <div className="mx-auto max-w-7xl">
       <CariSekmeleri />
-      <PageHeader title="Vade Takibi" description="Vadeli ve açık hesap faturaların tahsilat / ödeme takibi. Sağ tık (mobilde basılı tutun) → Ödendi işaretle." />
+      <PageHeader title="Vade Takibi" />
 
       {/* Üç liste */}
       <div role="tablist" aria-label="Liste" className="mb-4 grid grid-cols-3 gap-2 sm:gap-3">
@@ -141,11 +146,14 @@ export function VadeTakipPage() {
             >
               <div className="flex items-center gap-2">
                 <span className={`size-2.5 shrink-0 rounded-full ${s.nokta}`} />
-                <span className="min-w-0 text-sm leading-tight font-semibold text-slate-900 sm:text-base">{VADE_DURUM_ETIKET[l]}</span>
-                <span className="ml-auto self-start rounded-full bg-slate-100 px-2 text-xs font-semibold text-slate-600 tabular-nums">{ozet[l].tahsil.adet + ozet[l].odeme.adet}</span>
+                <span className="min-w-0 text-sm leading-tight font-semibold [overflow-wrap:anywhere] text-slate-900 sm:text-base">
+                  <span className="sm:hidden">{KISA_ETIKET[l]}</span>
+                  <span className="hidden sm:inline">{VADE_DURUM_ETIKET[l]}</span>
+                </span>
+                <span className="ml-auto hidden self-start rounded-full bg-slate-100 px-2 text-xs font-semibold text-slate-600 tabular-nums sm:inline">{ozet[l].tahsil.adet + ozet[l].odeme.adet}</span>
               </div>
               <p className="mt-0.5 hidden text-xs text-slate-500 sm:block">{s.aciklama}</p>
-              <dl className="mt-2 grid gap-1 text-[11px] sm:mt-3 sm:grid-cols-2 sm:gap-2 sm:text-xs">
+              <dl className="mt-2 grid gap-1 text-xs sm:mt-3 sm:grid-cols-2 sm:gap-2 sm:text-xs">
                 <div>
                   <dt className="text-slate-500">
                     Tahsil<span className="hidden sm:inline"> edilecek</span>
@@ -173,11 +181,11 @@ export function VadeTakipPage() {
                 role="radio"
                 aria-checked={yon === y}
                 onClick={() => ayarla({ yon: y === 'tahsil' ? null : y })}
-                className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 sm:px-3 text-sm font-medium whitespace-nowrap transition ${yon === y ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
+                className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl px-2 py-1.5 sm:px-3 text-sm font-medium whitespace-nowrap transition ${yon === y ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
               >
                 {y === 'tahsil' ? <ArrowDownLeftIcon className="size-4 text-emerald-600" /> : <ArrowUpRightIcon className="size-4 text-rose-600" />}
                 {YON_ETIKET[y]} <span className="hidden text-xs text-slate-400 sm:inline">({y === 'tahsil' ? 'satış' : 'alış'})</span>
-                <span className="rounded-full bg-slate-200/70 px-1.5 text-[11px] tabular-nums">{ozet[liste][y].adet}</span>
+                <span className="rounded-full bg-slate-200/70 px-1.5 text-xs tabular-nums">{ozet[liste][y].adet}</span>
               </button>
             ))}
           </div>
@@ -195,7 +203,7 @@ export function VadeTakipPage() {
                   role="radio"
                   aria-checked={gruplu === g}
                   onClick={() => ayarla({ gorunum: g ? null : 'fatura' })}
-                  className={`flex-1 rounded-lg px-2.5 py-1.5 text-sm font-medium whitespace-nowrap transition ${gruplu === g ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
+                  className={`flex-1 rounded-xl px-2.5 py-1.5 text-sm font-medium whitespace-nowrap transition ${gruplu === g ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
                 >
                   {etiket}
                 </button>
@@ -205,7 +213,7 @@ export function VadeTakipPage() {
               <button
                 type="button"
                 onClick={() => setAcikGruplar((prev) => (prev.size ? new Set() : new Set(gruplar.filter((g) => g.faturalar.length > 1).map((g) => g.anahtar))))}
-                className="rounded-lg px-2.5 py-1.5 text-sm font-medium whitespace-nowrap text-slate-600 hover:bg-slate-100"
+                className="rounded-xl px-2.5 py-1.5 text-sm font-medium whitespace-nowrap text-slate-600 hover:bg-slate-100"
               >
                 {acikGruplar.size ? 'Tümünü kapat' : 'Tümünü aç'}
               </button>
@@ -221,24 +229,22 @@ export function VadeTakipPage() {
                 </option>
               ))}
             </select>
-            <ChevronDownIcon className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-slate-400" />
           </label>
         </div>
 
         {satirlar.length === 0 ? (
-          <div className="grid place-items-center gap-2 px-6 py-16 text-center">
-            <span className="grid size-12 place-items-center rounded-2xl bg-emerald-50 text-emerald-500">
-              <CheckIcon className="size-6" />
-            </span>
-            <p className="font-medium text-slate-700">
-              {VADE_DURUM_ETIKET[liste]} listesinde {YON_ETIKET[yon].toLocaleLowerCase('tr-TR')} fatura yok
-            </p>
-            {cariFiltre && (
-              <button type="button" className="text-sm font-medium text-brand-600 hover:underline" onClick={() => ayarla({ cari: null })}>
-                Cari filtresini temizle
-              </button>
-            )}
-          </div>
+          <BosDurum
+            ton="olumlu"
+            simge={<CheckIcon className="size-6" />}
+            baslik={`${VADE_DURUM_ETIKET[liste]} listesinde ${YON_ETIKET[yon].toLocaleLowerCase('tr-TR')} fatura yok`}
+            eylem={
+              cariFiltre && (
+                <button type="button" className="text-sm font-medium text-brand-600 hover:underline" onClick={() => ayarla({ cari: null })}>
+                  Cari filtresini temizle
+                </button>
+              )
+            }
+          />
         ) : (
           <>
             {/* Masaüstü tablo */}
@@ -267,7 +273,7 @@ export function VadeTakipPage() {
                 const ilk = g.ilk;
                 return (
                   <tbody key={g.anahtar} className="border-t border-slate-100 first:border-t-0">
-                    <tr className={`group cursor-pointer transition hover:bg-brand-50/40 ${acik ? 'bg-slate-50/80' : ''}`} onClick={() => degistir(g.anahtar)} aria-expanded={acik}>
+                    <tr {...tiklanabilirSatir(() => degistir(g.anahtar))} className={`group cursor-pointer transition hover:bg-brand-50/40 ${acik ? 'bg-slate-50/80' : ''}`} aria-expanded={acik}>
                       <td className="py-2.5 pl-4">
                         <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700">
                           <ChevronRightIcon className={`size-4 text-slate-400 transition ${acik ? 'rotate-90' : ''}`} />
@@ -279,7 +285,7 @@ export function VadeTakipPage() {
                       </td>
                       <td className="px-3 py-2.5 whitespace-nowrap text-slate-600 tabular-nums">
                         {formatTarih(g.ilkTarih)}
-                        {g.sonTarih !== g.ilkTarih && <p className="text-[11px] text-slate-400">– {formatTarih(g.sonTarih)}</p>}
+                        {g.sonTarih !== g.ilkTarih && <p className="text-xs text-slate-400">– {formatTarih(g.sonTarih)}</p>}
                       </td>
                       {vadeli && (
                         <td className="px-3 py-2.5 whitespace-nowrap">
@@ -291,7 +297,7 @@ export function VadeTakipPage() {
                       <td className="hidden px-3 py-2.5 text-right whitespace-nowrap text-slate-500 tabular-nums lg:table-cell">{g.odenen ? formatMoney(g.odenen) : '—'}</td>
                       <td className={`px-3 py-2.5 text-right font-semibold whitespace-nowrap tabular-nums ${yon === 'tahsil' ? 'text-emerald-700' : 'text-rose-700'}`}>{formatMoney(g.kalan)}</td>
                       <td className="py-2.5 pr-4">
-                        <span className="inline-flex items-center rounded-lg px-2.5 py-1 text-xs font-medium whitespace-nowrap text-slate-500 group-hover:text-brand-700">{acik ? 'Gizle' : 'Faturalar'}</span>
+                        <span className="inline-flex items-center rounded-xl px-2.5 py-1 text-xs font-medium whitespace-nowrap text-slate-500 group-hover:text-brand-700">{acik ? 'Gizle' : 'Faturalar'}</span>
                       </td>
                     </tr>
                     {acik && g.faturalar.map((t) => <FaturaSatiri key={t.fatura.id} t={t} vadeli={vadeli} yon={yon} bugun={bugun} ic />)}
@@ -336,7 +342,7 @@ export function VadeTakipPage() {
                       </div>
                       <div className="flex shrink-0 flex-col items-end gap-0.5">
                         <p className={`font-semibold tabular-nums ${yon === 'tahsil' ? 'text-emerald-700' : 'text-rose-700'}`}>{formatMoney(g.kalan)}</p>
-                        {g.kalan !== g.tutar && <p className="text-[11px] text-slate-400 tabular-nums">/ {formatMoney(g.tutar)}</p>}
+                        {g.kalan !== g.tutar && <p className="text-xs text-slate-400 tabular-nums">/ {formatMoney(g.tutar)}</p>}
                       </div>
                     </button>
                     {acik && (
@@ -393,7 +399,7 @@ export function VadeTakipPage() {
                     </p>
                   </div>
                   {f && (
-                    <button type="button" onClick={() => silme.odemeyiAc(f.id)} className="shrink-0 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100">
+                    <button type="button" onClick={() => silme.odemeyiAc(f.id)} className="shrink-0 rounded-xl px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100">
                       ↺ Geri al…
                     </button>
                   )}
@@ -415,10 +421,11 @@ function OdendiDugmesi({ onClick, yon }: { onClick: () => void; yon: VadeYonu })
         e.stopPropagation();
         onClick();
       }}
-      className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-medium whitespace-nowrap text-emerald-700 transition hover:bg-emerald-100"
+      title={yon === 'tahsil' ? 'Tahsil edildi olarak işaretle' : 'Ödendi olarak işaretle'}
+      className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium whitespace-nowrap text-slate-700 shadow-xs transition hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-800"
     >
-      <CheckIcon className="size-3.5" />
-      {yon === 'tahsil' ? 'Tahsil edildi' : 'Ödendi'}
+      <CheckIcon className="size-3.5 text-emerald-600" />
+      İşaretle
     </button>
   );
 }
@@ -447,9 +454,9 @@ function CariAdi({ taraf }: { taraf: Taraf }): ReactNode {
           {taraf.ad}
         </Link>
       ) : (
-        <p className="truncate font-medium text-slate-700 italic">{taraf.ad}</p>
+        <p className="truncate font-medium text-slate-600">{taraf.ad}</p>
       )}
-      <p className="truncate text-[11px] text-slate-400">{taraf.alt}</p>
+      <p className="truncate text-xs text-slate-400">{taraf.alt}</p>
     </>
   );
 }
@@ -469,11 +476,12 @@ function FaturaSatiri({ t, vadeli, yon, bugun, ic }: SatirProps): ReactNode {
   const navigate = useNavigate();
   const taraf = faturaTaraf(t.fatura, store.cariById);
   return (
-    <tr {...silme.hedef({ tur: 'islem', islemId: t.fatura.islemId })} className={`group cursor-pointer border-t border-slate-100 transition first:border-t-0 hover:bg-brand-50/40 ${ic ? 'bg-slate-50/50' : ''}`} onClick={() => navigate(`/faturalar/${t.fatura.id}`)}>
+    <tr {...tiklanabilirSatir(() => navigate(`/faturalar/${t.fatura.id}`), silme.hedef({ tur: 'islem', islemId: t.fatura.islemId }))} className={`group cursor-pointer border-t border-slate-100 transition first:border-t-0 hover:bg-brand-50/40 ${ic ? 'bg-slate-50/50' : ''}`}>
       <td className={`py-2.5 ${ic ? 'pl-10' : 'pl-4'}`}>
         <Link to={`/faturalar/${t.fatura.id}`} onClick={(e) => e.stopPropagation()} className="font-mono text-xs font-semibold text-slate-800 hover:text-brand-700 hover:underline">
           {t.fatura.belgeNo}
         </Link>
+        <BelgeIsareti islemId={t.fatura.islemId} className="ml-1" />
         <div className="mt-0.5">
           <FaturaTurBadge tur={t.fatura.tur} />
         </div>
@@ -489,11 +497,14 @@ function FaturaSatiri({ t, vadeli, yon, bugun, ic }: SatirProps): ReactNode {
       <td className="hidden px-3 py-2.5 text-right whitespace-nowrap text-slate-600 tabular-nums lg:table-cell">{formatMoney(t.tutar)}</td>
       <td className="hidden px-3 py-2.5 text-right whitespace-nowrap text-slate-500 tabular-nums lg:table-cell">
         {t.odenen + t.iade ? formatMoney(t.odenen + t.iade) : '—'}
-        {t.iade > 0 && <p className="text-[11px] text-slate-400">iade {formatMoney(t.iade)}</p>}
+        {t.iade > 0 && <p className="text-xs text-slate-400">iade {formatMoney(t.iade)}</p>}
       </td>
       <td className={`px-3 py-2.5 text-right whitespace-nowrap tabular-nums ${ic ? 'font-medium' : 'font-semibold'} ${yon === 'tahsil' ? 'text-emerald-700' : 'text-rose-700'}`}>{formatMoney(t.kalan)}</td>
-      <td className="py-2.5 pr-4">
-        <OdendiDugmesi onClick={() => silme.odemeyiAc(t.fatura.id)} yon={yon} />
+      <td className="py-2.5 pr-2">
+        <div className="flex items-center justify-end gap-1">
+          <OdendiDugmesi onClick={() => silme.odemeyiAc(t.fatura.id)} yon={yon} />
+          <SatirMenusu hedef={{ tur: 'islem', islemId: t.fatura.islemId }} />
+        </div>
       </td>
     </tr>
   );
@@ -509,6 +520,7 @@ function FaturaKarti({ t, vadeli, yon, bugun, ic }: SatirProps): ReactNode {
         {ic ? <p className="truncate font-mono text-xs font-semibold text-slate-800">{t.fatura.belgeNo}</p> : <p className="truncate font-medium text-slate-900">{taraf.ad}</p>}
         <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
           {!ic && <span className="font-mono">{t.fatura.belgeNo}</span>}
+          <BelgeIsareti islemId={t.fatura.islemId} />
           <span>
             {ic ? '' : '· '}
             {formatTarih(t.fatura.tarih)}
@@ -522,8 +534,11 @@ function FaturaKarti({ t, vadeli, yon, bugun, ic }: SatirProps): ReactNode {
       </Link>
       <div className="flex shrink-0 flex-col items-end gap-1.5">
         <p className={`font-semibold tabular-nums ${yon === 'tahsil' ? 'text-emerald-700' : 'text-rose-700'}`}>{formatMoney(t.kalan)}</p>
-        {t.kalan !== t.tutar && <p className="text-[11px] text-slate-400 tabular-nums">/ {formatMoney(t.tutar)}</p>}
-        <OdendiDugmesi onClick={() => silme.odemeyiAc(t.fatura.id)} yon={yon} />
+        {t.kalan !== t.tutar && <p className="text-xs text-slate-400 tabular-nums">/ {formatMoney(t.tutar)}</p>}
+        <div className="flex items-center gap-1">
+          <OdendiDugmesi onClick={() => silme.odemeyiAc(t.fatura.id)} yon={yon} />
+          <SatirMenusu hedef={{ tur: 'islem', islemId: t.fatura.islemId }} className="-mr-2" />
+        </div>
       </div>
     </li>
   );

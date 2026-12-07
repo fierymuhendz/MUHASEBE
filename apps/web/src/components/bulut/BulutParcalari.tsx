@@ -2,11 +2,14 @@
  * Bulut modunun arayüz parçaları: yükleme/ilk aktarma kapısı, kayıt durumu rozeti, uyarılar ve
  * Hesabım sayfasındaki "tarayıcıdaki verileri buluta aktar" kartı.
  */
+import { Yukleniyor } from '@/components/Yukleniyor';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Button } from '@/components/form';
 import { useAuth } from '@/auth/AuthContext';
+import { bildir } from '@/components/islem/Bildirim';
 import { useBulut, yerelDonemler, type BulutBaglami } from '@/data/cariStore';
 import { aktarmaHazirla, veriDoluMu, type AktarmaSonucu } from '@/data/bulutAktarma';
+import { yerelKayitHatasiDinle } from '@/data/kalicilik';
 
 function TamEkran({ children }: { children: ReactNode }) {
   return (
@@ -58,7 +61,7 @@ export function BulutKapisi({ children }: { children: ReactNode }) {
   if (durum.asama === 'yukleniyor' || durum.asama === 'bekliyor') {
     return (
       <TamEkran>
-        <p className="text-sm text-slate-600">Veriler buluttan yükleniyor…</p>
+        <Yukleniyor metin={durum.bilgi ?? 'Veriler buluttan yükleniyor…'} className="p-0" />
       </TamEkran>
     );
   }
@@ -139,8 +142,52 @@ export function BulutDurumu() {
   );
 }
 
+/** Mobil menünün altında: bulut durumu + "Şimdi eşitle" (telefonda üst çubukta durum rozeti yok). */
+export function BulutEsitle({ className = '' }: { className?: string }) {
+  const bulut = useBulut();
+  if (!bulut) return null;
+  return (
+    <div className={`flex items-center justify-between gap-2 ${className}`}>
+      <BulutDurumu />
+      <button
+        type="button"
+        onClick={() =>
+          bulut.esitle().then(
+            () => bildir('Veriler güncel'),
+            (e: unknown) => bildir(e instanceof Error ? e.message : 'Eşitlenemedi.', { tur: 'hata' }),
+          )
+        }
+        className="rounded-xl px-3 py-2 text-sm font-medium text-brand-700 hover:bg-brand-50"
+      >
+        Şimdi eşitle
+      </button>
+    </div>
+  );
+}
+
+/** Tarayıcıda (bulutsuz) çalışırken veri kaydedilemezse (depolama dolu) gösterilen uyarı. */
+function YerelKayitUyarisi({ className }: { className: string }) {
+  const [hata, setHata] = useState<string | null>(null);
+  useEffect(() => yerelKayitHatasiDinle(setHata), []);
+  if (!hata) return null;
+  return (
+    <div role="alert" className={`rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm text-rose-800 print:hidden ${className}`}>
+      {hata}
+    </div>
+  );
+}
+
 /** Sayfa üstünde önemli bulut uyarıları; kaydedilmemiş değişiklik varken sayfadan çıkışta uyarır. */
 export function BulutUyarilari({ className = '' }: { className?: string }) {
+  return (
+    <>
+      <YerelKayitUyarisi className={className} />
+      <BulutDurumUyarilari className={className} />
+    </>
+  );
+}
+
+function BulutDurumUyarilari({ className = '' }: { className?: string }) {
   const bulut = useBulut();
   const bekliyor = !!bulut && bulut.durum.kaydediliyor;
   useEffect(() => {

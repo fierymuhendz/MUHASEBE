@@ -6,15 +6,33 @@ import { Modal } from '@/components/Modal';
 import { Button } from '@/components/form';
 import { TransferIcon } from '@/components/icons';
 import { useCalismaYili } from '@/data/cariStore';
-import { DEVIR_ETIKET, DEVIR_KALEMLERI, devirHesapla, type DevirKalemi, type DevirSecimi } from '@/data/donemler';
+import { DEVIR_ETIKET, DEVIR_KALEMLERI, devirFarklari, devirHesapla, type DevirKalemi, type DevirSecimi } from '@/data/donemler';
 
 /** Ana ekrandaki "Devir" düğmesi: seçili yıldan sonraki yıla devir ekranını açar. */
 export function DevirDugmesi() {
-  const { yil } = useCalismaYili();
+  const { yil, yilVerisi } = useCalismaYili();
   const [acik, setAcik] = useState(false);
+  // Devir yapıldıktan sonra kaynak yıl değiştiyse yeni yılın açılışı bayat kalır: kullanıcı uyarılır.
+  const bayat = useMemo(() => {
+    if (!yil) return [];
+    const sonuc: string[] = [];
+    const kontrol = (k: number) => {
+      const kaynak = yilVerisi(k);
+      const hedef = yilVerisi(k + 1);
+      if (kaynak && hedef) for (const f of devirFarklari(kaynak, k, hedef)) sonuc.push(`${k} → ${k + 1} devri güncel değil (${f}).`);
+    };
+    kontrol(yil);
+    kontrol(yil - 1);
+    return sonuc;
+  }, [yil, yilVerisi]);
   if (!yil) return null;
   return (
     <>
+      {bayat.length > 0 && (
+        <p role="status" className="basis-full rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+          {bayat.join(' ')} Devri tekrar yaparak yeni yılın açılış fişlerini güncelleyin.
+        </p>
+      )}
       <button
         type="button"
         onClick={() => setAcik(true)}
@@ -168,7 +186,7 @@ export function DevirModal({ onClose }: { onClose: () => void }) {
                     <span className="block text-xs text-slate-500">{DEVIR_ETIKET[k].aciklama}</span>
                     {ozet[k].adet > 0 && <span className="mt-0.5 block text-xs text-slate-700 tabular-nums">{ozet[k].detay}</span>}
                     {adim === 'onay' && k === 'stok' && h.stok.length > 0 && (
-                      <span className="mt-1 block text-[11px] text-slate-400">
+                      <span className="mt-1 block text-xs text-slate-400">
                         {h.stok.slice(0, 4).map((x) => `${x.kart.ad} ${formatMiktar(x.ozet.kalan)} ${x.kart.birim}`).join(' · ')}
                         {h.stok.length > 4 ? ' …' : ''}
                       </span>

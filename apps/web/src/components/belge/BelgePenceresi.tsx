@@ -2,6 +2,7 @@
  * Sağ tık → Belge alt menüsünün pencereleri: belge ekle, belge görüntüle, belge sil.
  * Silinen belge Son Silinenler'e gider ve oradan geri yüklenebilir.
  */
+import { Yukleniyor } from '@/components/Yukleniyor';
 import { useState, type ReactNode } from 'react';
 import { BELGE_TURU_ETIKET, belgePdfMi, belgeResimMi, formatBoyut, type BelgeKaydi } from '@muhasebe/shared';
 import { useHamDepo } from '@/data/cariStore';
@@ -98,7 +99,7 @@ function GoruntulePenceresi({ belgeler, ikon, altBaslik, onKapat }: { belgeler: 
                     <KucukResim mime={b.mime} kaynak={{ belge: b }} />
                     <span className="min-w-0">
                       <span className="block truncate text-xs font-medium text-slate-700">{b.ad}</span>
-                      <span className="block text-[11px] text-slate-400">{BELGE_TURU_ETIKET[b.tur]}</span>
+                      <span className="block text-xs text-slate-400">{BELGE_TURU_ETIKET[b.tur]}</span>
                     </span>
                   </button>
                 </li>
@@ -126,11 +127,11 @@ function Onizleme({ belge }: { belge: BelgeKaydi }) {
         </div>
         {url && (
           <div className="flex gap-2">
-            <a href={url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50">
+            <a href={url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50">
               <EyeIcon className="size-3.5" />
               Yeni sekmede aç
             </a>
-            <a href={url} download={belge.ad} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50">
+            <a href={url} download={belge.ad} className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50">
               <DownloadIcon className="size-3.5" />
               İndir
             </a>
@@ -139,11 +140,11 @@ function Onizleme({ belge }: { belge: BelgeKaydi }) {
       </div>
       <div className="grid min-h-64 place-items-center overflow-hidden rounded-2xl border border-slate-200 bg-slate-100">
         {!url ? (
-          <p className="p-6 text-sm text-slate-500">{yok ? 'Dosya bu tarayıcıda bulunamadı (başka bir cihazdan ya da tarayıcıdan eklenmiş olabilir).' : 'Yükleniyor…'}</p>
+          yok ? <p className="p-6 text-sm text-slate-500">Dosya bu tarayıcıda bulunamadı (başka bir cihazdan ya da tarayıcıdan eklenmiş olabilir).</p> : <Yukleniyor />
         ) : belgeResimMi(belge.mime) && !resimHatasi ? (
-          <img src={url} alt={belge.ad} className="max-h-[65vh] w-auto max-w-full object-contain" onError={() => setResimHatasi(true)} />
+          <img src={url} alt={belge.ad} className="max-h-[65dvh] w-auto max-w-full object-contain" onError={() => setResimHatasi(true)} />
         ) : belgePdfMi(belge.mime) ? (
-          <iframe src={url} title={belge.ad} className="h-[65vh] w-full bg-white" />
+          <iframe src={url} title={belge.ad} className="h-[65dvh] w-full bg-white" />
         ) : (
           <p className="p-6 text-sm text-slate-500">Bu dosya türü önizlenemiyor; indirerek açabilirsiniz.</p>
         )}

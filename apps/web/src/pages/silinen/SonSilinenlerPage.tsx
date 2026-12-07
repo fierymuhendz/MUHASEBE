@@ -40,7 +40,7 @@ export function SonSilinenlerPage() {
       />
 
       <div className="mb-4 rounded-2xl border border-slate-200 bg-white p-3 sm:p-4">
-        <div className="-mx-1 flex gap-1 overflow-x-auto pb-1">
+        <div className="-mx-1 flex gap-1 overflow-x-auto pb-1 kaydir-ipucu">
           {(['', ...MODULLER] as const).map((m) => (
             <button
               key={m || 'tum'}

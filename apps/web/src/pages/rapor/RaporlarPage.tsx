@@ -1,9 +1,11 @@
 import { useMemo } from 'react';
+import { TarihInput } from '@/components/TarihInput';
 import { useSearchParams } from 'react-router-dom';
-import { CARI_TURLERI, CARI_TUR_ETIKET, type CariTur } from '@muhasebe/shared';
+import { type CariTur } from '@muhasebe/shared';
+import { gorunenTurler, useCariTurleri } from '@/data/cariTurleri';
 import { PageHeader } from '@/components/PageHeader';
 import { Button, bugunISO, formatTarih, inputClass } from '@/components/form';
-import { FileIcon, PrinterIcon } from '@/components/icons';
+import { CheckIcon, FileIcon, PrinterIcon } from '@/components/icons';
 import { useCariStore } from '@/data/cariStore';
 import { aktifYil, islemTarihi } from '@/data/calismaYili';
 import { csvIndir, raporCsv } from './raporBicim';
@@ -13,22 +15,15 @@ import { Bolumler, KpiIzgara } from './raporUi';
 const BASLIK = 'Genel Durum Raporu';
 
 /** Hızlı seçimler; "Tümü" boş listedir. */
-const HAZIR_SECIMLER: { ad: string; turler: CariTur[] }[] = [
-  { ad: 'Tümü', turler: [] },
-  { ad: 'Sadece müşteri', turler: ['musteri'] },
-  { ad: 'Müşteri + personel', turler: ['musteri', 'personel'] },
-  { ad: 'Müşteri + tedarikçi', turler: ['musteri', 'tedarikci'] },
-];
 
-const ayniMi = (a: CariTur[], b: CariTur[]) => a.length === b.length && a.every((t) => b.includes(t));
 
 /** Filtreler URL'de tutulur (`?tarih=&turler=musteri,personel`); rapor linki paylaşılabilir. */
-function useGenelDurumFiltre() {
+function useGenelDurumFiltre(tumTurler: CariTur[]) {
   const [params, setParams] = useSearchParams();
   const tarih = params.get('tarih') ?? islemTarihi();
-  const turler = (params.get('turler') ?? '').split(',').filter((t): t is CariTur => (CARI_TURLERI as readonly string[]).includes(t));
+  const turler = (params.get('turler') ?? '').split(',').filter((t) => tumTurler.includes(t));
   // Tüm türler seçiliyse "Tümü" ile aynıdır.
-  const cariTurleri = turler.length === CARI_TURLERI.length ? [] : CARI_TURLERI.filter((t) => turler.includes(t));
+  const cariTurleri = turler.length === tumTurler.length ? [] : tumTurler.filter((t) => turler.includes(t));
   const ayarla = (degisim: Record<string, string | null>) =>
     setParams(
       (p) => {
@@ -41,13 +36,15 @@ function useGenelDurumFiltre() {
       },
       { replace: true },
     );
-  const turleriAyarla = (l: CariTur[]) => ayarla({ turler: l.length && l.length < CARI_TURLERI.length ? l.join(',') : null });
+  const turleriAyarla = (l: CariTur[]) => ayarla({ turler: l.length && l.length < tumTurler.length ? l.join(',') : null });
   return { tarih, cariTurleri, ayarla, turleriAyarla };
 }
 
 export function RaporlarPage() {
   const store = useCariStore();
-  const { tarih, cariTurleri, ayarla, turleriAyarla } = useGenelDurumFiltre();
+  const turTanimlari = useCariTurleri();
+  const turListesi = useMemo(() => gorunenTurler(turTanimlari.hepsi, new Set(store.cariler.map((c) => c.tur))), [turTanimlari.hepsi, store.cariler]);
+  const { tarih, cariTurleri, ayarla, turleriAyarla } = useGenelDurumFiltre(turListesi.map((t) => t.kod));
   const turAnahtari = cariTurleri.join(',');
   const { sonuc } = useMemo(() => genelDurumRaporu(store, { tarih, cariTurleri: turAnahtari ? (turAnahtari.split(',') as CariTur[]) : [] }), [store, tarih, turAnahtari]);
 
@@ -57,7 +54,7 @@ export function RaporlarPage() {
     return m;
   }, [store.cariler]);
 
-  const turMetni = cariTurleri.length ? cariTurleri.map((t) => CARI_TUR_ETIKET[t]).join(', ') : 'Tümü';
+  const turMetni = cariTurleri.length ? cariTurleri.map((t) => turTanimlari.etiket(t)).join(', ') : 'Tümü';
   const altBaslik = `${formatTarih(tarih)} itibarıyla · Cari türleri: ${turMetni}`;
 
   const turDegistir = (t: CariTur) => turleriAyarla(cariTurleri.includes(t) ? cariTurleri.filter((x) => x !== t) : [...cariTurleri, t]);
@@ -68,7 +65,7 @@ export function RaporlarPage() {
     <div className="rapor-sayfa mx-auto max-w-7xl">
       {/* Yazdırma başlığı */}
       <div className="mb-4 hidden border-b border-slate-300 pb-2 print:block">
-        <div className="flex items-baseline justify-between text-[11px] text-slate-500">
+        <div className="flex items-baseline justify-between text-xs text-slate-500">
           <span>Demo Firma A.Ş. · {aktifYil() ?? ''} Çalışma Yılı</span>
           <span>Oluşturma: {new Date().toLocaleString('tr-TR')}</span>
         </div>
@@ -84,11 +81,11 @@ export function RaporlarPage() {
             <>
               <Button variant="secondary" onClick={disaAktar} title="Excel ile açılabilen CSV dosyası indirir">
                 <FileIcon className="size-4" />
-                <span className="hidden sm:inline">Excel (CSV)</span>
+                <span>CSV<span className="hidden sm:inline"> (Excel)</span></span>
               </Button>
               <Button variant="secondary" onClick={() => window.print()}>
                 <PrinterIcon className="size-4" />
-                <span className="hidden sm:inline">Yazdır / PDF</span>
+                <span>Yazdır<span className="hidden sm:inline"> / PDF</span></span>
               </Button>
             </>
           }
@@ -100,40 +97,36 @@ export function RaporlarPage() {
         <div className="grid gap-4 lg:grid-cols-[12rem_1fr]">
           <label className="block">
             <span className="mb-1 block text-xs font-medium text-slate-600">Tarih itibarıyla</span>
-            <input type="date" className={inputClass} value={tarih} onChange={(e) => e.target.value && ayarla({ tarih: e.target.value })} />
+            <TarihInput className={inputClass} value={tarih} onChange={(e) => e.target.value && ayarla({ tarih: e.target.value })} />
           </label>
           <div className="min-w-0">
             <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-3">
               <span className="text-xs font-medium text-slate-600">Rapora dahil edilecek cari türleri</span>
-              <span className="text-[11px] text-slate-400">Birden fazla seçilebilir; hiçbiri seçili değilse tümü dahil</span>
-            </div>
-            <div className="-mx-1 mb-2 flex gap-1.5 overflow-x-auto px-1 pb-0.5">
-              {HAZIR_SECIMLER.map((h) => {
-                const aktif = ayniMi(h.turler, cariTurleri);
-                return (
-                  <button
-                    key={h.ad}
-                    type="button"
-                    onClick={() => turleriAyarla(h.turler)}
-                    className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-medium transition ${aktif ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
-                  >
-                    {h.ad}
-                  </button>
-                );
-              })}
+              <span className="text-xs text-slate-400">Birden fazla seçilebilir</span>
             </div>
             <div className="flex flex-wrap gap-1.5" role="group" aria-label="Cari türleri">
-              {CARI_TURLERI.map((t) => {
+              <button
+                type="button"
+                aria-pressed={cariTurleri.length === 0}
+                onClick={() => turleriAyarla([])}
+                className={`rounded-xl px-3 py-1.5 text-sm font-medium transition ${cariTurleri.length === 0 ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
+              >
+                Tümü
+              </button>
+              {turListesi.map(({ kod: t, ad }) => {
                 const secili = cariTurleri.includes(t);
                 return (
-                  <label
+                  <button
                     key={t}
-                    className={`inline-flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-1.5 text-sm transition select-none ${secili ? 'border-brand-300 bg-brand-50 text-brand-800' : 'border-slate-200 text-slate-600 hover:border-slate-300'}`}
+                    type="button"
+                    aria-pressed={secili}
+                    onClick={() => turDegistir(t)}
+                    className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-medium transition ${secili ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
                   >
-                    <input type="checkbox" className="size-4 rounded border-slate-300 accent-brand-600" checked={secili} onChange={() => turDegistir(t)} />
-                    {CARI_TUR_ETIKET[t]}
-                    <span className="text-xs text-slate-400 tabular-nums">{turSayisi.get(t) ?? 0}</span>
-                  </label>
+                    {secili && <CheckIcon className="size-3.5" />}
+                    {ad}
+                    <span className={`text-xs tabular-nums ${secili ? 'text-white/60' : 'text-slate-400'}`}>{turSayisi.get(t) ?? 0}</span>
+                  </button>
                 );
               })}
             </div>
