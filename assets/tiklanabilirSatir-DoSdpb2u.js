@@ -1,0 +1,1 @@
+function e(e,t){return{...t,tabIndex:0,onClick:e,onKeyDown:n=>{var r;t==null||(r=t.onKeyDown)==null||r.call(t,n),n.defaultPrevented||n.key===`Enter`&&n.target===n.currentTarget&&(n.preventDefault(),e())}}}export{e as t};

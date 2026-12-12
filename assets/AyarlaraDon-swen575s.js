@@ -1,0 +1,1 @@
+import{r as e,t}from"./react-BGBFKJq-.js";var n=t();function r(){return(0,n.jsxs)(e,{to:`/ayarlar`,className:`mb-2 inline-flex items-center gap-1 text-sm font-medium text-slate-500 hover:text-brand-700`,children:[(0,n.jsx)(`span`,{"aria-hidden":!0,children:`←`}),` Ayarlar`]})}export{r as t};

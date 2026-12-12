@@ -1,0 +1,1 @@
+import{n as e}from"./rolldown-runtime-Dl_DZoUm.js";import{d as t,p as n}from"./react-BGBFKJq-.js";var r=e(n(),1);function i(e){let[n,i]=t(),a=n.get(`yeni`),o=(0,r.useRef)(e);o.current=e,(0,r.useEffect)(()=>{a&&(o.current(a),i(e=>{let t=new URLSearchParams(e);return t.delete(`yeni`),t},{replace:!0}))},[a,i])}export{i as t};
