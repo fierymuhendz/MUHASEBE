@@ -35,7 +35,7 @@ export function bulutHatasi(e: unknown, varsayilan = 'Bulut sunucusuna ulaşıla
   if (/email not confirmed/i.test(m)) {
     return new Error('Bu hesap e-posta doğrulaması bekliyor. Yönetici Supabase panelinde "Confirm email" seçeneğini kapatıp kurulum betiğini (supabase/kurulum.sql) yeniden çalıştırmalı.');
   }
-  if (/error sending confirmation|email address .* is invalid|email_address_invalid/i.test(m)) {
+  if (/error sending confirmation|email address .* is invalid|email_address_invalid|email rate limit/i.test(m)) {
     return new Error('Supabase panelinde e-posta doğrulaması açık. Authentication → Sign In / Providers → Email bölümünde "Confirm email" seçeneğini kapatıp Save deyin, sonra tekrar deneyin.');
   }
   if (/already registered|already been registered/i.test(m)) return new Error('Bu kullanıcı adıyla kayıtlı bir kullanıcı zaten var');
