@@ -958,3 +958,126 @@ grant execute on function public.donem_oku(text, integer, bigint, text, text, in
 revoke execute on function public.donem_gecmisi_seyrelt(text, integer) from public, anon, authenticated;
 revoke execute on function public.en_dusuk_bakiyeler(text, integer, text, text, text[]), public.bakiye_denetle(text, integer, text, text, text, text[], jsonb, text) from public, anon, authenticated;
 revoke all on public.uyeler, public.donemler, public.donem_gecmisi, public.firmalar, public.firma_yetkileri, public.davetler, public.donem_gunlugu, public.firma_tasima, public.donem_durumu, public.kayit_gecmisi from anon;
+
+-- ---------------------------------------------------------------- Zirve'den şimdi eşitle
+-- Ayarlar sayfasındaki düğme `zirve_esitleme`ye bir istek yazar; Zirve bilgisayarındaki program
+-- (`tools/zirve-senkron`, dinleyici) birkaç saniyede bir `zirve_esitle_al` ile sorar, isteği çalıştırır ve ilerlemeyi
+-- `zirve_esitle_bildir` ile yazar. Tablolara doğrudan erişim yoktur; fonksiyonları yalnızca yönetici çağırabilir.
+create table if not exists public.zirve_esitleme (
+  id uuid primary key default gen_random_uuid(),
+  firma_id text not null references public.firmalar (id),
+  yillar integer[] not null,
+  durum text not null default 'bekliyor' check (durum in ('bekliyor', 'calisiyor', 'tamam', 'hata')),
+  ilerleme jsonb not null default '{}'::jsonb,
+  isteyen uuid default auth.uid(),
+  istek timestamptz not null default now(),
+  baslama timestamptz,
+  bitis timestamptz,
+  guncelleme timestamptz not null default now()
+);
+-- Firma başına aynı anda tek açık istek.
+create unique index if not exists zirve_esitleme_acik on public.zirve_esitleme (firma_id) where durum in ('bekliyor', 'calisiyor');
+create index if not exists zirve_esitleme_son on public.zirve_esitleme (firma_id, istek desc);
+alter table public.zirve_esitleme enable row level security;
+
+-- Zirve bilgisayarındaki dinleyicinin son görülme zamanı.
+create table if not exists public.zirve_dinleyici (
+  firma_id text primary key references public.firmalar (id),
+  son_gorulme timestamptz not null default now()
+);
+alter table public.zirve_dinleyici enable row level security;
+
+-- Programı yarıda kesilmiş (2 dakikadır haber vermeyen) istek kapatılır.
+create or replace function public.zirve_esitle_yarim_kapat(f text) returns void
+language sql security definer set search_path = public as $$
+  update public.zirve_esitleme
+  set durum = 'hata', bitis = now(), guncelleme = now(), ilerleme = ilerleme || '{"hata": "yarida-kaldi"}'::jsonb
+  where firma_id = f and durum = 'calisiyor' and guncelleme < now() - interval '2 minutes';
+$$;
+
+create or replace function public.zirve_esitle_iste(f text, istenen integer[]) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare
+  kimlik uuid;
+begin
+  if not public.yonetici_mi() then
+    raise exception using errcode = 'MU403', message = 'Bu işlemi yalnızca yönetici yapabilir.';
+  end if;
+  if coalesce(array_length(istenen, 1), 0) not between 1 and 3
+     or exists (select 1 from unnest(istenen) y where y is null or y < 2000 or y > 2100) then
+    raise exception using errcode = 'MU422', message = 'Geçersiz çalışma yılı.';
+  end if;
+  perform public.zirve_esitle_yarim_kapat(f);
+  insert into public.zirve_esitleme (firma_id, yillar) values (f, istenen)
+  on conflict (firma_id) where durum in ('bekliyor', 'calisiyor') do nothing
+  returning id into kimlik;
+  -- Zaten açık bir istek varsa o izlenir.
+  if kimlik is null then
+    select id into kimlik from public.zirve_esitleme where firma_id = f and durum in ('bekliyor', 'calisiyor');
+  end if;
+  delete from public.zirve_esitleme where firma_id = f and istek < now() - interval '90 days';
+  return kimlik;
+end;
+$$;
+
+-- Dinleyici: görüldüğünü bildirir, bekleyen istek varsa üstlenir.
+create or replace function public.zirve_esitle_al(f text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  r public.zirve_esitleme%rowtype;
+begin
+  if not public.yonetici_mi() then
+    raise exception using errcode = 'MU403', message = 'Bu işlemi yalnızca yönetici yapabilir.';
+  end if;
+  insert into public.zirve_dinleyici as d (firma_id) values (f)
+  on conflict (firma_id) do update set son_gorulme = now() where d.son_gorulme < now() - interval '20 seconds';
+  update public.zirve_esitleme set durum = 'calisiyor', baslama = now(), guncelleme = now()
+  where id = (select id from public.zirve_esitleme where firma_id = f and durum = 'bekliyor' order by istek limit 1 for update skip locked)
+  returning * into r;
+  if r.id is null then
+    return null;
+  end if;
+  return jsonb_build_object('id', r.id, 'yillar', r.yillar);
+end;
+$$;
+
+create or replace function public.zirve_esitle_bildir(kimlik uuid, yeni_durum text, yeni_ilerleme jsonb) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.yonetici_mi() then
+    raise exception using errcode = 'MU403', message = 'Bu işlemi yalnızca yönetici yapabilir.';
+  end if;
+  if yeni_durum not in ('calisiyor', 'tamam', 'hata') or jsonb_typeof(yeni_ilerleme) is distinct from 'object' or octet_length(yeni_ilerleme::text) > 20000 then
+    raise exception using errcode = 'MU422', message = 'Geçersiz eşitleme durumu.';
+  end if;
+  update public.zirve_esitleme e
+  set durum = yeni_durum, ilerleme = yeni_ilerleme, guncelleme = now(), bitis = case when yeni_durum = 'calisiyor' then null else now() end
+  where e.id = kimlik and e.durum = 'calisiyor';
+  -- Uzun süren eşitlemede de dinleyici açık görünsün.
+  update public.zirve_dinleyici d set son_gorulme = now()
+  from public.zirve_esitleme e where e.id = kimlik and d.firma_id = e.firma_id;
+end;
+$$;
+
+-- Ayarlar sayfası: son istek ve dinleyicinin kaç saniye önce görüldüğü (saat farkından etkilenmesin diye sunucuda).
+create or replace function public.zirve_esitle_durumu(f text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.yonetici_mi() then
+    raise exception using errcode = 'MU403', message = 'Bu işlemi yalnızca yönetici yapabilir.';
+  end if;
+  perform public.zirve_esitle_yarim_kapat(f);
+  return jsonb_build_object(
+    'gorulme', (select extract(epoch from now() - son_gorulme)::integer from public.zirve_dinleyici where firma_id = f),
+    'istek', (
+      select jsonb_build_object('id', e.id, 'yillar', e.yillar, 'durum', e.durum, 'ilerleme', e.ilerleme, 'istek', e.istek, 'bitis', e.bitis,
+                                'gecen', extract(epoch from coalesce(e.bitis, now()) - e.istek)::integer)
+      from public.zirve_esitleme e where e.firma_id = f order by e.istek desc limit 1));
+end;
+$$;
+
+revoke all on public.zirve_esitleme, public.zirve_dinleyici from anon, authenticated;
+revoke execute on function public.zirve_esitle_yarim_kapat(text) from public, anon, authenticated;
+revoke execute on function public.zirve_esitle_iste(text, integer[]), public.zirve_esitle_al(text), public.zirve_esitle_bildir(uuid, text, jsonb), public.zirve_esitle_durumu(text) from public, anon;
+grant execute on function public.zirve_esitle_iste(text, integer[]), public.zirve_esitle_al(text), public.zirve_esitle_bildir(uuid, text, jsonb), public.zirve_esitle_durumu(text) to authenticated;
+notify pgrst, 'reload schema';

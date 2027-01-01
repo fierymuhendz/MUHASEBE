@@ -7,16 +7,20 @@
  * Çalıştırma: node senkron.mjs --ayar ayar.json --dokum 2026.json [--deneme]
  *   ayar.json: { "supabaseUrl", "anonKey", "kullanici" (kullanıcı adı ya da e-posta), "sifre", "firma" }
  *   --deneme: yalnızca kaç kaydın değişeceğini yazar, siteye yazmaz.
+ *   --sonuc dosya.json: sonucu (değişen kayıt, eşleşme, hata nedeni) dosyaya da yazar.
+ * Dinleyici: node senkron.mjs --ayar ayar.json --dinle   ("Zirve'den şimdi eşitle", bkz. dinle.ts)
  * Çıkış kodu: 0 başarılı (değişiklik yoksa da), 1 hata, 2 güvenlik nedeniyle yazılmadı.
  */
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { girisEpostasi, zirveDokumMu, type ZirveDokum } from '@muhasebe/shared';
+import { girisEpostasi, zirveDokumMu, type ZirveDokum, type ZirveEsitlemeYil } from '@muhasebe/shared';
 import { BOS_DURUM } from '../../apps/web/src/data/bosDurum';
 import { durumTamamla } from '../../apps/web/src/data/kalicilik';
 import { farkHesapla, satirlariUygula, type Degisiklik, type SunucuSatiri, type Tablo } from '../../apps/web/src/data/satirlar';
-import { zirveSenkronDurumu } from '../../apps/web/src/data/zirveSenkron';
+import { elleGirilenIslemSayisi, zirveSenkronDurumu } from '../../apps/web/src/data/zirveSenkron';
 import type { State } from '../../apps/web/src/data/cariStore';
+import { dinle } from './dinle';
 
 /** Buluttaki veri düzeni sürümü (`bulutSenkron.ts` `BULUT_SURUM` ile aynı olmalı). */
 const BULUT_SURUM = 6;
@@ -43,13 +47,19 @@ const log = (m: string) => console.log(`${new Date().toISOString()} ${m}`);
 
 class GuvenlikHatasi extends Error {}
 
-async function satirlariOku(sb: SupabaseClient, firma: string, yil: number) {
+function sonucYaz(s: Omit<ZirveEsitlemeYil, 'asama'>) {
+  const yol = arg('sonuc');
+  if (yol) writeFileSync(yol, JSON.stringify(s), 'utf8');
+}
+
+/** Yılın satırları; `sonra` verilirse yalnızca o revizyondan sonra değişenler (silinenler dahil). */
+async function satirlariOku(sb: SupabaseClient, firma: string, yil: number, sonra = 0) {
   const satirlar: SunucuSatiri[] = [];
   let imlec: [string, string] | null = null;
   let ilk: { revizyon: number; surum: number } | null = null;
   let sinir = OKUMA_SAYFASI;
   do {
-    const { data, error } = await sb.rpc('donem_oku', { f: firma, y: yil, sonra: 0, imlec_tablo: imlec?.[0] ?? null, imlec_id: imlec?.[1] ?? null, sinir });
+    const { data, error } = await sb.rpc('donem_oku', { f: firma, y: yil, sonra, imlec_tablo: imlec?.[0] ?? null, imlec_id: imlec?.[1] ?? null, sinir });
     if (error && zamanAsimiMi(error) && sinir > EN_KUCUK_OKUMA) {
       sinir = Math.max(EN_KUCUK_OKUMA, Math.floor(sinir / 2));
       continue;
@@ -96,6 +106,9 @@ function devirKaydiVar(s: State) {
 
 async function main() {
   const ayarYolu = arg('ayar');
+  if (ayarYolu && process.argv.includes('--dinle')) {
+    return dinle(JSON.parse(readFileSync(ayarYolu, 'utf8').replace(/^\uFEFF/, '')) as Ayar, dirname(resolve(ayarYolu)));
+  }
   const dokumYolu = arg('dokum');
   const deneme = process.argv.includes('--deneme');
   if (!ayarYolu || !dokumYolu) throw new Error('Kullanım: node senkron.mjs --ayar ayar.json --dokum yil.json [--deneme]');
@@ -103,6 +116,8 @@ async function main() {
   const dokum = JSON.parse(readFileSync(dokumYolu, 'utf8').replace(/^﻿/, '')) as ZirveDokum;
   if (!zirveDokumMu(dokum)) throw new Error('Döküm dosyası Zirve veritabanı dökümü değil');
   const yil = dokum.yil;
+  // Boş okunan kart listesi bütün carileri silinmiş gösterir; gerçek bir Zirve yılında cari kartı hep vardır.
+  if (!dokum.cariler.length) throw new GuvenlikHatasi(`Zirve'nin ${yil} veritabanında hiç cari kartı okunamadı; sitedeki kayıtlar silinmesin diye aktarım yapılmadı.`);
 
   const sb = createClient(ayar.supabaseUrl, ayar.anonKey, { auth: { persistSession: false, autoRefreshToken: false } });
   const { error: girisHatasi } = await sb.auth.signInWithPassword({ email: girisEpostasi(ayar.kullanici), password: ayar.sifre });
@@ -120,6 +135,7 @@ async function main() {
       const { degisiklikler } = farkHesapla(yilVar ? taban.veri : undefined, yilVar ? taban.siralar : undefined, veri);
       if (!degisiklikler.length) {
         log(`${yil}: değişiklik yok`);
+        sonucYaz({ degisen: 0, eslesti: true, elle: elleGirilenIslemSayisi(veri) });
         return 0;
       }
       const ozet: Record<string, number> = {};
@@ -130,6 +146,22 @@ async function main() {
       try {
         const rev = await yaz(sb, ayar.firma, yil, okunan.revizyon, degisiklikler);
         log(`${yil}: yazıldı (revizyon ${rev})`);
+        if (arg('sonuc')) {
+          // Yazılanlar sunucudan geri okunup dökümle yeniden karşılaştırılır: fark kalmadıysa site Zirve ile eşleşmiştir.
+          // Yazış bitti; doğrulama okunamazsa aktarım başarısız sayılmaz.
+          let eslesti: boolean | undefined;
+          try {
+            const sonra = await satirlariOku(sb, ayar.firma, yil, okunan.revizyon);
+            const guncel = satirlariUygula(taban.veri, taban.siralar, sonra.satirlar);
+            const beklenen = zirveSenkronDurumu(durumTamamla(BOS_DURUM, guncel.veri as unknown as Record<string, unknown>), dokum).veri;
+            const kalan = farkHesapla(guncel.veri, guncel.siralar, beklenen).degisiklikler.length;
+            eslesti = kalan === 0;
+            log(eslesti ? `${yil}: doğrulandı, site Zirve ile eşleşiyor` : `${yil}: doğrulamada ${kalan} kayıt farklı`);
+          } catch (e) {
+            log(`${yil}: doğrulama yapılamadı: ${(e as Error).message}`);
+          }
+          sonucYaz({ degisen: degisiklikler.length, ...(eslesti === undefined ? {} : { eslesti }), elle: elleGirilenIslemSayisi(veri) });
+        }
         return 0;
       } catch (e) {
         const kod = (e as { code?: string }).code;
@@ -143,7 +175,8 @@ async function main() {
     }
     throw new Error('Site sürekli değiştiği için yazılamadı; sonraki turda tekrar denenecek');
   } finally {
-    await sb.auth.signOut().catch(() => undefined);
+    // Yalnızca bu oturum: varsayılan (global) çıkış, aynı kullanıcıyla açık duran dinleyicinin oturumunu da kapatır.
+    await sb.auth.signOut({ scope: 'local' }).catch(() => undefined);
   }
 }
 
@@ -151,6 +184,7 @@ main().then(
   (kod) => process.exit(kod),
   (e) => {
     log(`HATA: ${(e as Error).message}`);
+    sonucYaz({ mesaj: (e as Error).message.slice(0, 500) });
     process.exit(e instanceof GuvenlikHatasi ? 2 : 1);
   },
 );

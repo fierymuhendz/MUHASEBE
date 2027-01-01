@@ -37,7 +37,7 @@ import {
   type ZirveDokumIslem,
 } from '@muhasebe/shared';
 import type { State } from './cariStore';
-import { farkSatiri, kodSlug, ZIRVE_KULLANICI, type ZirvePaket } from './zirveAktarim';
+import { farkSatiri, kodSlug, zirveKodu, ZIRVE_KULLANICI, type ZirvePaket } from './zirveAktarim';
 
 /** TL (ondalıklı) → kuruş. */
 const kurus = (tl: number | undefined) => Math.round((tl ?? 0) * 100);
@@ -589,7 +589,8 @@ export function zirveDokumPaketi(state: State, d: ZirveDokum, simdi = new Date()
   bakiyeler.push({ ad: 'Verilen çekler (ödenmemiş)', tutar: acik(['verildi']).reduce((a, c) => a + c.tutar, 0), adet: acik(['verildi']).length });
 
   const paket: ZirvePaket = {
-    kodlar: [...kullanilanKodlar],
+    // Depoda Zirve kaydı olan cariler de yenilenir: Zirve'de tek fişi (ya da kartı) silinen cari dökümde hiç geçmez.
+    kodlar: [...new Set([...kullanilanKodlar, ...state.hareketler.flatMap((h) => zirveKodu(h.islemId) ?? []), ...state.faturalar.flatMap((f) => zirveKodu(f.islemId) ?? [])])],
     cariler,
     stoklar,
     hareketler,

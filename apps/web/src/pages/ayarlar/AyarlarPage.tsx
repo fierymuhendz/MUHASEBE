@@ -11,6 +11,7 @@ import { useCalismaYili } from '@/data/cariStore';
 import { BULUT_MODU } from '@/lib/supabase';
 import { TemaSecimi } from '@/components/TemaDugmesi';
 import { CariTurleriAyari } from './CariTurleriAyari';
+import { ZirveEsitleAyari } from './ZirveEsitleAyari';
 import { MobilUygulamaAyari } from '@/components/pwa/MobilUygulama';
 
 const ONAY_METNI = 'SIFIRLA';
@@ -106,6 +107,8 @@ export function AyarlarPage() {
   return (
     <div className="mx-auto max-w-4xl">
       <PageHeader title="Ayarlar" description="Hesabınız, kullanıcılar, görünüm, mobil uygulama, cari türleri, çalışma yılları ve site verileri" />
+
+      <ZirveEsitleAyari />
 
       <div className="mb-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
         <h2 className="text-sm font-semibold text-slate-900">Hesap ve kullanıcılar</h2>

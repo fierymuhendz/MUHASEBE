@@ -3,7 +3,7 @@ import type { ZirveDokum } from '@muhasebe/shared';
 // Web uygulamasının Zirve veritabanı dökümü çevirisi (saf fonksiyon).
 import { zirveDokumPaketi } from '../../web/src/data/zirveVeritabani';
 import { zirvePaketiUygula } from '../../web/src/data/zirveAktarim';
-import { zirveSenkronDurumu } from '../../web/src/data/zirveSenkron';
+import { elleGirilenIslemSayisi, zirveSenkronDurumu } from '../../web/src/data/zirveSenkron';
 import { degisikliktenSatir, farkHesapla, satirlariUygula } from '../../web/src/data/satirlar';
 import { durumTamamla } from '../../web/src/data/kalicilik';
 import { BOS_DURUM } from '../../web/src/data/bosDurum';
@@ -165,5 +165,24 @@ describe('Zirve otomatik aktarımı (zirveSenkronDurumu)', () => {
     const elle = { id: 'elle-1', islemId: 'elle-1', cariId: 'zc_0001', tarih: '2025-02-01', belgeNo: 'X', islemTuru: 'dekont-borc', aciklama: 'elle', borc: 5, alacak: 0 };
     const sonra = zirveSenkronDurumu({ ...ilk, hareketler: [...ilk.hareketler, elle] } as never, DOKUM).veri;
     expect(sonra.hareketler.some((h) => h.id === 'elle-1')).toBe(true);
+  });
+
+  it('Zirve\'de tek fişi ya da kartı silinen carinin kayıtları sitede kalmaz', () => {
+    const ilk = zirveSenkronDurumu(bos(), DOKUM, '2025-03-01T08:00:00Z').veri;
+    expect(ilk.hareketler.some((h) => h.cariId === 'zc_F.001')).toBe(true);
+    // F.001'in tek fişi (REF 5) silindi, kartı duruyor.
+    const fisSiz = { ...DOKUM, islemler: DOKUM.islemler.filter((i) => i.REF !== 5) };
+    const a = zirveSenkronDurumu(ilk, fisSiz).veri;
+    expect(a.hareketler.some((h) => h.cariId === 'zc_F.001')).toBe(false);
+    expect(a.cariler.some((c) => c.id === 'zc_F.001')).toBe(true);
+    // Kart da silindi.
+    const kartSiz = { ...fisSiz, cariler: DOKUM.cariler.filter((c) => c.CRK !== 'F.001') };
+    expect(zirveSenkronDurumu(ilk, kartSiz).veri.cariler.some((c) => c.id === 'zc_F.001')).toBe(false);
+    // Elle girilen kayıt karta bağlıysa kart kalır.
+    const elle = { id: 'e1', islemId: 'e1', cariId: 'zc_F.001', tarih: '2025-02-01', belgeNo: 'X', islemTuru: 'dekont-borc', aciklama: '', borc: 5, alacak: 0 };
+    const b = zirveSenkronDurumu({ ...ilk, hareketler: [...ilk.hareketler, elle] } as never, kartSiz).veri;
+    expect(b.cariler.some((c) => c.id === 'zc_F.001')).toBe(true);
+    expect(elleGirilenIslemSayisi(b)).toBe(1);
+    expect(elleGirilenIslemSayisi(ilk)).toBe(0);
   });
 });

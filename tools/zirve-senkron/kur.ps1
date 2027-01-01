@@ -3,10 +3,11 @@
   - Dosyaları sitenin yayınından indirir, taşınabilir Node'u (kurulumsuz, tek klasör) indirir.
   - ayar.json'u yazar (site aktarım kullanıcısının şifresi yalnızca bu bilgisayarda; klasör yalnızca
     SYSTEM ve Yöneticiler tarafından okunabilir).
-  - Görev Zamanlayıcı'ya SYSTEM hesabıyla üç görev ekler:
+  - Görev Zamanlayıcı'ya SYSTEM hesabıyla dört görev ekler:
       "Site Zirve Aktarımı"            her 5 dakikada (18:50–19:05 arası ve SQL kapalıyken kendisi bekler)
       "Site SQL Başlat - yedek bitince" Azure yedeği tamamlandı olayında SQL'i başlatır
       "Site SQL Başlat - 19.45"        güvence: SQL hâlâ kapalıysa başlatır
+      "Site Zirve Dinleyici"           sürekli açık: sitedeki "Zirve'den şimdi eşitle" düğmesini saniyeler içinde görür
   Mevcut SQLDURDUR görevine ve yedek ayarlarına dokunmaz. Tekrar çalıştırılabilir (görevleri yeniler).
 
   Örnek:
@@ -34,7 +35,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-$Gorevler = 'Site Zirve Aktarımı', 'Site SQL Başlat - yedek bitince', 'Site SQL Başlat - 19.45'
+$Gorevler = 'Site Zirve Aktarımı', 'Site SQL Başlat - yedek bitince', 'Site SQL Başlat - 19.45', 'Site Zirve Dinleyici'
 
 $yonetici = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $yonetici) { throw 'Kurulum yönetici olarak çalıştırılmalı (PowerShell → Yönetici olarak çalıştır).' }
@@ -44,6 +45,9 @@ if ($Kaldir) {
   Write-Output "Görevler kaldırıldı. Klasör ($Klasor) silinmedi."
   return
 }
+
+# Açık dinleyici eski programla kalmasın; kurulum sonunda yeniden başlar.
+Stop-ScheduledTask -TaskName $Gorevler[3] -ErrorAction SilentlyContinue
 
 New-Item -ItemType Directory -Force -Path $Klasor, (Join-Path $Klasor 'log'), (Join-Path $Klasor 'durum') | Out-Null
 
@@ -108,6 +112,12 @@ try {
 # 3) 19:45 güvencesi.
 $t3 = New-ScheduledTaskTrigger -Daily -At '19:45'
 Register-ScheduledTask -TaskName $Gorevler[2] -Action (PsEylem 'sql-baslat.ps1') -Trigger $t3 -Principal $sistem -Settings $ayarlar -Description 'Güvence: SQL hâlâ kapalıysa 19:45''te başlatır.' -Force | Out-Null
+
+# 4) Sitedeki "Zirve'den şimdi eşitle" düğmesi: dinleyici sürekli açık durur; kapanırsa 5 dakika içinde yeniden başlar.
+$dinleyiciEylem = New-ScheduledTaskAction -Execute $nodeExe -Argument "`"$(Join-Path $Klasor 'senkron.mjs')`" --ayar `"$ayarYolu`" --dinle" -WorkingDirectory $Klasor
+$dinleyiciAyar = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit ([TimeSpan]::Zero)
+Register-ScheduledTask -TaskName $Gorevler[3] -Action $dinleyiciEylem -Trigger $t -Principal $sistem -Settings $dinleyiciAyar -Description 'Sitedeki "Zirve''den şimdi eşitle" düğmesini bekler. Kapanırsa 5 dakikada bir yeniden başlatılır.' -Force | Out-Null
+Start-ScheduledTask -TaskName $Gorevler[3]
 
 Write-Output "Kurulum tamam: $Klasor"
 Write-Output ('Görevler: ' + ($Gorevler -join ', '))
