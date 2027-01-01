@@ -67,6 +67,69 @@ function JsonDeger($v) {
   return ([System.Convert]::ToString($v, $inv))
 }
 
+# Hızlı yazıcı: aynı kurallar derlenmiş C# ile. PowerShell döngüsü yüz binlerce satırda dakikalar sürüyor;
+# okuma kısaldıkça Zirve'de o sırada kayıt yapılma (yarım fiş) olasılığı da düşer. Derlenemezse eski yol kullanılır.
+# Windows PowerShell 5.1 derleyicisi C# 5'tir: yeni söz dizimi kullanmayın.
+$Hizli = $false
+if (-not $ParmakIzi) {
+  try {
+    Add-Type -ReferencedAssemblies 'System.Data', 'System.Xml' -TypeDefinition @'
+using System;
+using System.Data;
+using System.Globalization;
+using System.IO;
+public static class ZirveJsonYazici {
+  static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
+  public static void Metin(TextWriter y, string s) {
+    y.Write('"');
+    foreach (char c in s) {
+      switch (c) {
+        case '"': y.Write("\\\""); break;
+        case '\\': y.Write("\\\\"); break;
+        case '\n': y.Write("\\n"); break;
+        case '\r': y.Write("\\r"); break;
+        case '\t': y.Write("\\t"); break;
+        default:
+          if (c < 32) { y.Write("\\u"); y.Write(((int)c).ToString("x4", Inv)); } else { y.Write(c); }
+          break;
+      }
+    }
+    y.Write('"');
+  }
+  public static int Satirlar(IDataReader o, TextWriter y) {
+    int adet = 0;
+    int n = o.FieldCount;
+    while (o.Read()) {
+      if (adet > 0) y.Write(',');
+      y.Write('{');
+      bool ilk = true;
+      for (int i = 0; i < n; i++) {
+        object v = o.GetValue(i);
+        if (v == null || v is DBNull || v is byte[]) continue;
+        string m = v as string;
+        if (m != null) { m = m.Trim(); if (m.Length == 0) continue; }
+        if (v is DateTime && ((DateTime)v).Year < 1950) continue;
+        if (!ilk) y.Write(',');
+        ilk = false;
+        Metin(y, o.GetName(i));
+        y.Write(':');
+        if (m != null) Metin(y, m);
+        else if (v is DateTime) { y.Write('"'); y.Write(((DateTime)v).ToString("yyyy-MM-dd", Inv)); y.Write('"'); }
+        else if (v is bool) y.Write((bool)v ? "true" : "false");
+        else if (v is decimal || v is double || v is float) y.Write(Convert.ToDouble(v, Inv).ToString("R", Inv));
+        else y.Write(Convert.ToString(v, Inv));
+      }
+      y.Write('}');
+      adet++;
+    }
+    return adet;
+  }
+}
+'@
+    $Hizli = $true
+  } catch { $Hizli = $false }
+}
+
 $baglanti = New-Object System.Data.SqlClient.SqlConnection "Server=$Sunucu;Database=master;Integrated Security=True;Application Name=Site Zirve Aktarimi (salt okunur);Connect Timeout=15"
 $baglanti.Open()
 $var = $baglanti.CreateCommand()
@@ -110,7 +173,8 @@ try {
       try {
         $alanlar = @(); for ($i = 0; $i -lt $okuyucu.FieldCount; $i++) { $alanlar += (JsonMetin $okuyucu.GetName($i)) }
         $yazici.Write(',"' + $ad + '":[')
-        while ($okuyucu.Read()) {
+        if ($Hizli) { $adet = [ZirveJsonYazici]::Satirlar($okuyucu, $yazici) }
+        while (-not $Hizli -and $okuyucu.Read()) {
           if ($adet -gt 0) { $yazici.Write(',') }
           $yazici.Write('{')
           $ilk = $true

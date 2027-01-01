@@ -53,14 +53,48 @@ export function oncekiHaliKoru(eski: State, yeni: State): State {
   return sonuc as unknown as State;
 }
 
+/** Zirve'den gelen kart dizileri ve kimlik önekleri. */
+const ZIRVE_KARTLARI = { cariler: 'zc_', stoklar: 'zs_', kasalar: 'zk_', bankaHesaplari: 'zb_' } as const;
+
+function metinleriTopla(x: unknown, hedef: Set<string>) {
+  if (typeof x === 'string') hedef.add(x);
+  else if (x && typeof x === 'object') for (const v of Object.values(x)) metinleriTopla(v, hedef);
+}
+
+/**
+ * Zirve'de artık olmayan Zirve kartlarını çıkarır. Sitede elle girilen bir kayıt (ya da devir, çek, stok fiyatı)
+ * karta bağlıysa kart kalır; bağlantı hiçbir zaman kopmaz.
+ */
+function silinenKartlariCikar(s: State, paket: ZirveDokumOnizleme['paket']): State {
+  const anahtarlar = Object.keys(ZIRVE_KARTLARI) as (keyof typeof ZIRVE_KARTLARI)[];
+  const adaylar = new Set<string>();
+  for (const a of anahtarlar) {
+    const dokumde = new Set((paket[a] ?? []).map((k) => k.id));
+    for (const k of s[a]) if (k.id.startsWith(ZIRVE_KARTLARI[a]) && !dokumde.has(k.id)) adaylar.add(k.id);
+  }
+  if (!adaylar.size) return s;
+  const kullanilan = new Set<string>();
+  for (const [a, dizi] of Object.entries(s)) if (!(a in ZIRVE_KARTLARI) && a !== 'silinenler') metinleriTopla(dizi, kullanilan);
+  const kalir = (k: { id: string }) => !adaylar.has(k.id) || kullanilan.has(k.id);
+  return { ...s, cariler: s.cariler.filter(kalir), stoklar: s.stoklar.filter(kalir), kasalar: s.kasalar.filter(kalir), bankaHesaplari: s.bankaHesaplari.filter(kalir) };
+}
+
+/** Sitede elle girilmiş (Zirve'den gelmeyen) işlem sayısı: eşitleme bunlara dokunmaz. */
+export function elleGirilenIslemSayisi(s: State): number {
+  const idler = new Set<string>();
+  for (const dizi of [s.hareketler, s.kasaHareketleri, s.bankaHareketleri, s.stokHareketleri, s.faturalar])
+    for (const x of dizi as { id: string; islemId?: string }[]) if (!/^z[a-z]*_/.test(x.islemId ?? x.id)) idler.add(x.islemId ?? x.id);
+  return idler.size;
+}
+
 export interface ZirveSenkronSonucu {
   veri: State;
   onizleme: ZirveDokumOnizleme;
 }
 
-/** Dökümü yılın deposuna uygular (Zirve kayıtları yenilenir, elle girilenler kalır). */
+/** Dökümü yılın deposuna uygular (Zirve kayıtları yenilenir, Zirve'de silinenler çıkar, elle girilenler kalır). */
 export function zirveSenkronDurumu(state: State, d: ZirveDokum, simdi = new Date().toISOString()): ZirveSenkronSonucu {
   const onizleme = zirveDokumPaketi(state, d, simdi);
-  const yeni = zirvePaketiUygula(state, onizleme.paket);
+  const yeni = silinenKartlariCikar(zirvePaketiUygula(state, onizleme.paket), onizleme.paket);
   return { veri: oncekiHaliKoru(state, yeni), onizleme };
 }
